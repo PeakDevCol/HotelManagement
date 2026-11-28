@@ -228,7 +228,15 @@ class DesignSystemLayoutTest {
                     Triple(1_204, "Familiar", RoomStatus.CLEANING),
                 )
                 items(rooms) { (number, type, status) ->
-                    RoomTile(number = number, typeName = type, status = status, onClick = {}, detail = if (status == RoomStatus.OCCUPIED) "Sale el dom 22 nov" else null)
+                    val occupied = status == RoomStatus.OCCUPIED
+                    RoomTile(
+                        number = number,
+                        typeName = type,
+                        status = status,
+                        onClick = {},
+                        detail = if (occupied) "Sale el dom 22 nov" else null,
+                        guest = if (occupied) "Ana María Rojas Restrepo de la Cruz" else null,
+                    )
                 }
                 item { RoomTile(number = 101, typeName = "Doble", status = RoomStatus.AVAILABLE, onClick = {}, inactive = true) }
             }

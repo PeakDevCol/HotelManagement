@@ -14,9 +14,10 @@ import kotlinx.coroutines.flow.flow
 import kotlin.time.Clock
 
 /**
- * RF-RES-07 and RF-RES-09: "Hoy", live: the arrivals of the operational day with how their room
- * is, the departures of the day and the reservations whose day of arrival is over. Only what is
- * open is listened to (RNF-12): the confirmed reservations until today and the guests in the hotel.
+ * RF-RES-07, RF-RES-09 and RF-EST-04: "Hoy" and "En casa", live: the arrivals of the operational
+ * day with how their room is, the departures of the day, the reservations whose day of arrival is
+ * over and every guest in the hotel. Only what is open is listened to (RNF-12): the confirmed
+ * reservations until today and the guests in the hotel.
  */
 class ObserveTodayReservationsUseCase(
     private val reservationRepository: ReservationRepository,
@@ -40,6 +41,7 @@ class ObserveTodayReservationsUseCase(
                         .map { TodayArrival(it, roomsById[it.roomId]?.status) },
                     departures = checkedIn.filter { it.stay.checkOut <= today }.sortedWith(byRoom),
                     overdue = confirmed.filter { it.stay.checkIn < today }.sortedWith(compareBy({ it.stay.checkIn }, { it.roomNumber })),
+                    inHouse = checkedIn.sortedWith(byRoom),
                 )
             },
         )

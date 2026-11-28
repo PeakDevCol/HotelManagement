@@ -37,6 +37,8 @@ internal data class RoomDto(
     val occupancy: String = VACANT,
     val housekeeping: String = DIRTY,
     val expectedCheckOutDate: String? = null,
+    /** Only while occupied: the reservation of the guest in it (decision 2A of M12). */
+    val stayReservationId: String? = null,
     val active: Boolean = true,
     val housekeepingChangedBy: String? = null,
     val housekeepingChangedAt: BaseTimestamp? = null,
@@ -49,6 +51,7 @@ internal fun Room.toDto() = RoomDto(
     occupancy = occupancy.code(),
     housekeeping = housekeeping.code(),
     expectedCheckOutDate = expectedCheckOutDate?.isoText,
+    stayReservationId = stayReservationId,
     active = active,
 )
 
@@ -60,6 +63,7 @@ internal fun RoomDto.toRoom(id: String) = Room(
     occupancy = if (occupancy == OCCUPIED) Occupancy.OCCUPIED else Occupancy.VACANT,
     housekeeping = housekeepingOf(housekeeping),
     expectedCheckOutDate = expectedCheckOutDate?.let(CalendarDate::parse),
+    stayReservationId = stayReservationId,
     active = active,
     housekeepingChangedBy = housekeepingChangedBy,
     housekeepingChangedAt = (housekeepingChangedAt as? Timestamp)?.toInstant(),

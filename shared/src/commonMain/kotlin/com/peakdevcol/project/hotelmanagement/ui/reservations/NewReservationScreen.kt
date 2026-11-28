@@ -25,7 +25,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.peakdevcol.project.hotelmanagement.domain.model.AvailableRoom
 import com.peakdevcol.project.hotelmanagement.domain.model.Guest
+import com.peakdevcol.project.hotelmanagement.domain.model.MAX_RESERVATION_NIGHTS
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_ROOM_CAPACITY
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
+import com.peakdevcol.project.hotelmanagement.domain.model.status
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationSource
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationStart
 import com.peakdevcol.project.hotelmanagement.domain.model.formatDayRange
@@ -35,6 +38,12 @@ import com.peakdevcol.project.hotelmanagement.resources.change_reservation_done
 import com.peakdevcol.project.hotelmanagement.resources.change_reservation_error_title
 import com.peakdevcol.project.hotelmanagement.resources.change_reservation_save
 import com.peakdevcol.project.hotelmanagement.resources.change_reservation_title
+import com.peakdevcol.project.hotelmanagement.resources.check_in_confirm
+import com.peakdevcol.project.hotelmanagement.resources.check_in_done
+import com.peakdevcol.project.hotelmanagement.resources.new_reservation_nights
+import com.peakdevcol.project.hotelmanagement.resources.new_reservation_room_not_ready
+import com.peakdevcol.project.hotelmanagement.resources.new_reservation_walk_in
+import com.peakdevcol.project.hotelmanagement.resources.new_reservation_walk_in_hint
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_adults
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_children
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_dates
@@ -80,6 +89,8 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Majesti
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticIcon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticSwitchRow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomStatusBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTextField
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTopBar
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MoneyField
@@ -109,8 +120,10 @@ fun NewReservationScreen(
     onBack: () -> Unit,
     reservationId: String? = null,
     start: ReservationStart? = null,
-    viewModel: NewReservationViewModel = koinViewModel(key = screenKey(reservationId, start)) {
-        parametersOf(NewReservationArguments(reservationId, start))
+    walkIn: Boolean = false,
+    walkInRoomId: String? = null,
+    viewModel: NewReservationViewModel = koinViewModel(key = screenKey(reservationId, start, walkIn, walkInRoomId)) {
+        parametersOf(NewReservationArguments(reservationId, start, walkIn, walkInRoomId))
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -125,6 +138,10 @@ fun NewReservationScreen(
                 }
                 is NewReservationEffect.Changed -> {
                     messages.show(getString(Res.string.change_reservation_done, effect.guestName, effect.roomNumber))
+                    onBack()
+                }
+                is NewReservationEffect.CheckedIn -> {
+                    messages.show(getString(Res.string.check_in_done, effect.guestName, effect.roomNumber))
                     onBack()
                 }
                 is NewReservationEffect.GuestFailed -> messages.show(getString(effect.error.message()))
@@ -192,6 +209,14 @@ private fun NewReservationForm(state: NewReservationState, onIntent: (NewReserva
         RoomChoice(state = state, onIntent = onIntent)
         SectionLabel(text = stringResource(Res.string.new_reservation_guest), modifier = Modifier.padding(top = MajesticSpacing.space2))
         GuestChoice(state = state, onIntent = onIntent)
+        if (state.walkIn && state.guest != null) {
+            CheckInFormFields(
+                form = state.checkInForm,
+                error = state.error,
+                showHandoverReason = state.needsHandoverReason,
+                onChange = { onIntent(NewReservationIntent.CheckInFormChange(it)) },
+            )
+        }
         SectionLabel(text = stringResource(Res.string.new_reservation_rate_and_source), modifier = Modifier.padding(top = MajesticSpacing.space2))
         RateAndSource(state = state, onIntent = onIntent)
         Summary(state = state, onIntent = onIntent)
@@ -201,15 +226,34 @@ private fun NewReservationForm(state: NewReservationState, onIntent: (NewReserva
 @Composable
 private fun StayAndPeople(state: NewReservationState, onIntent: (NewReservationIntent) -> Unit) {
     val stay = state.stay
-    SectionCard(help = stringResource(Res.string.new_reservation_dates_hint)) {
-        MajesticButton(
-            text = stay?.let { formatDayRange(it.checkIn, it.checkOut) } ?: stringResource(Res.string.new_reservation_pick_dates),
-            onClick = { onIntent(NewReservationIntent.PickDates) },
-            style = if (stay == null) ButtonStyle.Primary else ButtonStyle.Outline,
-            icon = MajesticIcons.calendar,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        stay?.let { Text(text = nightsLabel(it.nightCount), style = MajesticTheme.typography.label, color = MajesticTheme.colors.ink, maxLines = 1) }
+    SectionCard(help = if (state.walkIn) null else stringResource(Res.string.new_reservation_dates_hint)) {
+        if (!state.isChange) {
+            MajesticSwitchRow(
+                title = stringResource(Res.string.new_reservation_walk_in),
+                help = stringResource(Res.string.new_reservation_walk_in_hint),
+                checked = state.walkIn,
+                onCheckedChange = { onIntent(NewReservationIntent.WalkInChange(it)) },
+            )
+        }
+        if (state.walkIn && stay != null) {
+            Text(text = formatDayRange(stay.checkIn, stay.checkOut), style = MajesticTheme.typography.label, color = MajesticTheme.colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            CountStepper(
+                label = stringResource(Res.string.new_reservation_nights),
+                count = stay.nightCount,
+                onCountChange = { onIntent(NewReservationIntent.NightsChange(it)) },
+                minimum = 1,
+                maximum = MAX_RESERVATION_NIGHTS,
+            )
+        } else {
+            MajesticButton(
+                text = stay?.let { formatDayRange(it.checkIn, it.checkOut) } ?: stringResource(Res.string.new_reservation_pick_dates),
+                onClick = { onIntent(NewReservationIntent.PickDates) },
+                style = if (stay == null) ButtonStyle.Primary else ButtonStyle.Outline,
+                icon = MajesticIcons.calendar,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            stay?.let { Text(text = nightsLabel(it.nightCount), style = MajesticTheme.typography.label, color = MajesticTheme.colors.ink, maxLines = 1) }
+        }
         CountStepper(
             label = stringResource(Res.string.new_reservation_adults),
             count = state.adults,
@@ -238,11 +282,11 @@ private fun RoomChoice(state: NewReservationState, onIntent: (NewReservationInte
             actionText = stringResource(Res.string.retry),
             onAction = { onIntent(NewReservationIntent.RetryRooms) },
         )
-        is RoomSearch.Found -> if (search.rooms.isEmpty()) {
+        is RoomSearch.Found -> if (state.availableRooms.isEmpty()) {
             Hint(stringResource(Res.string.new_reservation_rooms_empty))
         } else {
             ListGroup {
-                search.rooms.forEachIndexed { index, room ->
+                state.availableRooms.forEachIndexed { index, room ->
                     if (index > 0) ListDivider()
                     RoomOption(room = room, selected = room.room.id == state.roomId, onClick = { onIntent(NewReservationIntent.SelectRoom(room.room.id)) })
                 }
@@ -251,13 +295,23 @@ private fun RoomChoice(state: NewReservationState, onIntent: (NewReservationInte
     }
 }
 
+// RF-EST-03: a room that is not Disponible says so, since only an administrator hands it over like that.
 @Composable
 private fun RoomOption(room: AvailableRoom, selected: Boolean, onClick: () -> Unit) {
+    val notReady = room.room.status.takeIf { it != RoomStatus.AVAILABLE }
     ListRow(
         title = stringResource(Res.string.new_reservation_room_title, room.room.number, room.type.name),
-        subtitle = stringResource(Res.string.new_reservation_room_option, capacityLabel(room.type.capacity), formatPesos(room.nightlyRate)),
+        subtitle = if (notReady != null && selected) {
+            stringResource(Res.string.new_reservation_room_not_ready)
+        } else {
+            stringResource(Res.string.new_reservation_room_option, capacityLabel(room.type.capacity), formatPesos(room.nightlyRate))
+        },
         leading = { MajesticIcon(icon = if (selected) MajesticIcons.roomFilled else MajesticIcons.room, contentDescription = null, tint = MajesticTheme.colors.inkMuted) },
-        trailing = if (selected) ({ MajesticIcon(icon = MajesticIcons.checkCircle, contentDescription = null, tint = MajesticTheme.colors.primary) }) else null,
+        trailing = when {
+            selected -> ({ MajesticIcon(icon = MajesticIcons.checkCircle, contentDescription = null, tint = MajesticTheme.colors.primary) })
+            notReady != null -> ({ RoomStatusBadge(status = notReady) })
+            else -> null
+        },
         onClick = onClick,
     )
 }
@@ -385,9 +439,14 @@ private fun Summary(state: NewReservationState, onIntent: (NewReservationIntent)
             ListDivider()
             AmountRow(label = stringResource(Res.string.reservation_total), amount = price.total, emphasized = true)
         }
-        state.error?.let { error -> Banner(tone = BannerTone.Danger, message = error.text()) }
+        state.error?.takeUnless { state.walkIn && it.isCheckInFieldError }?.let { error -> Banner(tone = BannerTone.Danger, message = error.text()) }
+        val action = when {
+            state.isChange -> Res.string.change_reservation_save
+            state.walkIn -> Res.string.check_in_confirm
+            else -> Res.string.new_reservation_reserve
+        }
         MajesticButton(
-            text = stringResource(if (state.isChange) Res.string.change_reservation_save else Res.string.new_reservation_reserve),
+            text = stringResource(action),
             onClick = { onIntent(NewReservationIntent.Reserve) },
             size = ButtonSize.Large,
             icon = MajesticIcons.reservation,
@@ -404,8 +463,9 @@ private fun Hint(text: String) {
 }
 
 // One screen for each way it opens, so a reservation being changed never shows another one.
-private fun screenKey(reservationId: String?, start: ReservationStart?): String = when {
+private fun screenKey(reservationId: String?, start: ReservationStart?, walkIn: Boolean, walkInRoomId: String?): String = when {
     reservationId != null -> "change-$reservationId"
+    walkIn -> "walk-in-$walkInRoomId"
     start != null -> "new-${start.roomId}-${start.checkIn.isoText}"
     else -> "new-reservation"
 }

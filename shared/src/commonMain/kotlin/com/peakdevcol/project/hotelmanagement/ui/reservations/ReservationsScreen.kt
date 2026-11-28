@@ -74,6 +74,14 @@ import com.peakdevcol.project.hotelmanagement.ui.main.LocalAppMessages
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
+import com.peakdevcol.project.hotelmanagement.resources.in_house_empty_message
+import com.peakdevcol.project.hotelmanagement.resources.in_house_empty_title
+import com.peakdevcol.project.hotelmanagement.resources.in_house_hint
+import com.peakdevcol.project.hotelmanagement.resources.in_house_subtitle
+import com.peakdevcol.project.hotelmanagement.resources.in_house_subtitle_overdue
+import com.peakdevcol.project.hotelmanagement.resources.in_house_subtitle_today
+import com.peakdevcol.project.hotelmanagement.resources.reservations_tab_in_house
 
 /**
  * Decision 2A of M11: the reservations, for reception and the administrators. [onBack] is the
@@ -83,8 +91,10 @@ import org.koin.compose.viewmodel.koinViewModel
 fun ReservationsScreen(
     onNewReservation: (start: ReservationStart?) -> Unit,
     onChangeReservation: (reservationId: String) -> Unit,
+    onCheckIn: (reservationId: String) -> Unit,
     onBack: (() -> Unit)? = null,
-    viewModel: ReservationsViewModel = koinViewModel(),
+    openReservationId: String? = null,
+    viewModel: ReservationsViewModel = koinViewModel { parametersOf(ReservationsArguments(openReservationId)) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val messages = LocalAppMessages.current
@@ -94,6 +104,7 @@ fun ReservationsScreen(
             when (effect) {
                 is ReservationsEffect.NavigateToNewReservation -> onNewReservation(effect.start)
                 is ReservationsEffect.NavigateToChange -> onChangeReservation(effect.reservationId)
+                is ReservationsEffect.NavigateToCheckIn -> onCheckIn(effect.reservationId)
                 is ReservationsEffect.Cancelled -> messages.show(getString(Res.string.reservation_cancelled, effect.guestName))
                 is ReservationsEffect.MarkedNoShow -> messages.show(getString(Res.string.reservation_marked_no_show, effect.guestName))
             }
@@ -143,6 +154,7 @@ fun ReservationsContent(state: ReservationsState, onIntent: (ReservationsIntent)
             val contentModifier = Modifier.widthIn(max = MajesticSizes.content)
             when (state.tab) {
                 ReservationsTab.TODAY -> TodayReservationsList(state = state, onIntent = onIntent, bottomClearance = bottomClearance, modifier = contentModifier)
+                ReservationsTab.IN_HOUSE -> GuestsInHouse(state = state, onIntent = onIntent, bottomClearance = bottomClearance, modifier = contentModifier)
                 ReservationsTab.UPCOMING -> UpcomingReservations(state = state, onIntent = onIntent, bottomClearance = bottomClearance, modifier = contentModifier)
                 // The grid takes the whole width: more days fit on a wide window.
                 ReservationsTab.CALENDAR -> OccupancyCalendarTab(state = state, onIntent = onIntent, bottomClearance = bottomClearance)
@@ -154,6 +166,7 @@ fun ReservationsContent(state: ReservationsState, onIntent: (ReservationsIntent)
 
 private fun ReservationsTab.label(): StringResource = when (this) {
     ReservationsTab.TODAY -> Res.string.reservations_tab_today
+    ReservationsTab.IN_HOUSE -> Res.string.reservations_tab_in_house
     ReservationsTab.UPCOMING -> Res.string.reservations_tab_upcoming
     ReservationsTab.CALENDAR -> Res.string.reservations_tab_calendar
 }
@@ -226,6 +239,61 @@ private fun TodayReservationsList(state: ReservationsState, onIntent: (Reservati
                                 onClick = { onIntent(ReservationsIntent.OpenReservation(reservation.id)) },
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** RF-EST-04: the guests in the hotel, by room, with the day they leave. Those who should have left already go marked. */
+@Composable
+private fun GuestsInHouse(state: ReservationsState, onIntent: (ReservationsIntent) -> Unit, bottomClearance: Dp, modifier: Modifier = Modifier) {
+    val today = state.today
+    when {
+        state.todayFailed -> EmptyState(
+            icon = MajesticIcons.error,
+            title = stringResource(Res.string.today_error),
+            message = stringResource(Res.string.error_check_connection),
+            actionText = stringResource(Res.string.retry),
+            onAction = { onIntent(ReservationsIntent.Retry) },
+            modifier = modifier,
+        )
+        today == null -> MajesticLoading(modifier)
+        today.inHouse.isEmpty() -> EmptyState(
+            icon = MajesticIcons.person,
+            title = stringResource(Res.string.in_house_empty_title),
+            message = stringResource(Res.string.in_house_empty_message),
+            modifier = modifier,
+        )
+        else -> LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = MajesticSpacing.space4, end = MajesticSpacing.space4, top = MajesticSpacing.space2, bottom = bottomClearance),
+            verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
+        ) {
+            item(key = "in-house-hint") { Hint(stringResource(Res.string.in_house_hint)) }
+            item(key = "in-house") {
+                ListGroup {
+                    today.inHouse.forEachIndexed { index, reservation ->
+                        if (index > 0) ListDivider()
+                        val checkOut = reservation.stay.checkOut
+                        val leaving = checkOut <= today.today
+                        ListRow(
+                            title = reservation.guestName,
+                            subtitle = when {
+                                checkOut == today.today -> stringResource(Res.string.in_house_subtitle_today, reservation.roomNumber)
+                                checkOut < today.today -> stringResource(Res.string.in_house_subtitle_overdue, reservation.roomNumber, formatWeekday(checkOut))
+                                else -> stringResource(Res.string.in_house_subtitle, reservation.roomNumber, formatWeekday(checkOut))
+                            },
+                            leading = {
+                                MajesticIcon(
+                                    icon = if (leaving) MajesticIcons.warning else MajesticIcons.person,
+                                    contentDescription = null,
+                                    tint = if (leaving) MajesticTheme.colors.warning else MajesticTheme.colors.inkMuted,
+                                )
+                            },
+                            onClick = { onIntent(ReservationsIntent.OpenReservation(reservation.id)) },
+                        )
                     }
                 }
             }

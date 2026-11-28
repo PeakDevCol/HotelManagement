@@ -1,42 +1,63 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
 import com.peakdevcol.project.hotelmanagement.domain.model.BoardRoom
+import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomBoard
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTypeRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.UserRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * RF-HAB-04: the rooms with their state, live, for every employee. Only an administrator sets them
- * up (RF-HAB-02), so only they get the inactive rooms (decision 1A).
+ * up (RF-HAB-02), so only they get the inactive rooms (decision 1A). Reception and the
+ * administrators also get the guest in each occupied room (RNF-14): the rules let only them read
+ * the reservations, so nobody else listens to them.
  */
 class ObserveRoomBoardUseCase(
     private val authRepository: AuthRepository,
     private val userRepository: UserRepository,
     private val roomRepository: RoomRepository,
     private val roomTypeRepository: RoomTypeRepository,
+    private val reservationRepository: ReservationRepository,
 ) {
-    operator fun invoke(): Flow<RoomBoard> = combine(
-        roomRepository.observeRooms(),
-        roomTypeRepository.observeRoomTypes(),
-        userRepository.observeEmployees(),
-    ) { rooms, types, employees ->
+    operator fun invoke(): Flow<RoomBoard> = flow {
         val userId = authRepository.currentUserId()
-        val canManage = employees.any { it.id == userId && it.type == UserType.ADMIN }
-        val typesById = types.associateBy { it.id }
-        val names = employees.associate { it.id to it.fullName }
-        val boardRooms = rooms
-            .sortedWith(compareBy({ it.floor }, { it.number }))
-            .map { room -> BoardRoom(room, typesById[room.roomTypeId], room.housekeepingChangedBy?.let(names::get)) }
-        RoomBoard(
-            rooms = boardRooms.filter { it.room.active },
-            inactiveRooms = if (canManage) boardRooms.filterNot { it.room.active } else emptyList(),
-            types = types.sortedBy { it.name.lowercase() },
-            canManage = canManage,
+        val userType = userId?.let { userRepository.observeUser(it).first()?.type }
+        val canReceiveGuests = userType == UserType.RECEPTION || userType == UserType.ADMIN
+        val stays = if (canReceiveGuests) reservationRepository.observeCheckedIn() else flowOf(emptyList())
+        emitAll(
+            combine(roomRepository.observeRooms(), roomTypeRepository.observeRoomTypes(), userRepository.observeEmployees(), stays) { rooms, types, employees, checkedIn ->
+                val canManage = employees.any { it.id == userId && it.type == UserType.ADMIN }
+                val typesById = types.associateBy { it.id }
+                val names = employees.associate { it.id to it.fullName }
+                val staysByRoom = checkedIn.associateBy(Reservation::roomId)
+                val boardRooms = rooms
+                    .sortedWith(compareBy({ it.floor }, { it.number }))
+                    .map { room ->
+                        BoardRoom(
+                            room = room,
+                            type = typesById[room.roomTypeId],
+                            housekeepingChangedByName = room.housekeepingChangedBy?.let(names::get),
+                            stay = staysByRoom[room.id],
+                        )
+                    }
+                RoomBoard(
+                    rooms = boardRooms.filter { it.room.active },
+                    inactiveRooms = if (canManage) boardRooms.filterNot { it.room.active } else emptyList(),
+                    types = types.sortedBy { it.name.lowercase() },
+                    canManage = canManage,
+                    canReceiveGuests = canReceiveGuests,
+                )
+            },
         )
     }
 }

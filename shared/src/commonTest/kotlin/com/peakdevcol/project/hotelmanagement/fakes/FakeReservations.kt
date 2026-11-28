@@ -2,6 +2,8 @@ package com.peakdevcol.project.hotelmanagement.fakes
 
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.Guest
+import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
+import com.peakdevcol.project.hotelmanagement.domain.model.Room
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
@@ -11,6 +13,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.searchKeys
+import com.peakdevcol.project.hotelmanagement.domain.repository.CheckInRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.GuestRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationChangeRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationHistoryRepository
@@ -166,5 +169,68 @@ class FakeReservationRepository(vararg reservations: Reservation) :
     override suspend fun nightsBetween(from: CalendarDate, until: CalendarDate): Result<List<RoomNight>> {
         readFailure?.let { return Result.failure(it) }
         return Result.success(nights.value.filter { it.date >= from && it.date < until })
+    }
+}
+
+/**
+ * RF-EST-01 and RF-EST-02: the check-in over the same fakes the board and the reservations read.
+ * Like the transaction, it fails when the reservation or the room are no longer as seen, and like
+ * the rules, when a night is held by another reservation; then nothing of it is stored.
+ */
+class FakeCheckInRepository(
+    private val reservations: FakeReservationRepository,
+    private val rooms: FakeRoomRepository,
+    private val guests: FakeGuestRepository,
+    private val now: Instant = Instant.parse("2026-11-22T15:00:00Z"),
+) : CheckInRepository {
+    var failure: Throwable? = null
+    val checkedInGuests = mutableListOf<Guest>()
+
+    override suspend fun checkIn(original: Reservation, checkedIn: Reservation, guest: Guest, room: Room, event: ReservationEvent): Result<Unit> {
+        failure?.let { return Result.failure(it) }
+        reservations.nightTakenMeanwhile?.let { reservations.nights.value += it }
+        if (reservations.reservations.value.firstOrNull { it.id == original.id } != original || !isAsSeen(room)) return Result.failure(ReservationError.Changed)
+        if (heldByOthers(checkedIn)) return Result.failure(ReservationError.NotAllowed)
+        val stored = checkedIn.copy(checkedInAt = now)
+        reservations.reservations.value = reservations.reservations.value.map { if (it.id == original.id) stored else it }
+        reservations.nights.value = reservations.nights.value.filter { it.reservationId != original.id } + checkedIn.roomNights
+        writeRest(stored, guest, event)
+        return Result.success(Unit)
+    }
+
+    override suspend fun walkIn(reservation: Reservation, guest: Guest, room: Room, event: ReservationEvent): Result<Unit> {
+        failure?.let { return Result.failure(it) }
+        reservations.nightTakenMeanwhile?.let { reservations.nights.value += it }
+        if (!isAsSeen(room)) return Result.failure(ReservationError.Changed)
+        if (heldByOthers(reservation)) return Result.failure(ReservationError.NotAllowed)
+        val stored = reservation.copy(checkedInAt = now, createdAt = now)
+        reservations.reservations.value += stored
+        reservations.nights.value += reservation.roomNights
+        writeRest(stored, guest, event)
+        return Result.success(Unit)
+    }
+
+    private fun isAsSeen(seen: Room): Boolean {
+        val current = rooms.rooms.value.firstOrNull { it.id == seen.id } ?: return false
+        return current.active && current.occupancy == Occupancy.VACANT && current.housekeeping == seen.housekeeping
+    }
+
+    private fun heldByOthers(reservation: Reservation): Boolean {
+        val held = reservations.nights.value.filter { it.reservationId != reservation.id }.map { it.id }.toSet()
+        return reservation.roomNights.any { it.id in held }
+    }
+
+    private fun writeRest(reservation: Reservation, guest: Guest, event: ReservationEvent) {
+        val consented = guest.copy(dataConsentAt = now)
+        checkedInGuests += consented
+        guests.guests.value = guests.guests.value.map { if (it.id == guest.id) consented else it }
+        reservations.events[reservation.id] = reservations.events[reservation.id].orEmpty() + event.copy(at = now)
+        rooms.rooms.value = rooms.rooms.value.map { stored ->
+            if (stored.id == reservation.roomId) {
+                stored.copy(occupancy = Occupancy.OCCUPIED, expectedCheckOutDate = reservation.stay.checkOut, stayReservationId = reservation.id)
+            } else {
+                stored
+            }
+        }
     }
 }

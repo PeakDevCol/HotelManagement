@@ -43,6 +43,11 @@ import com.peakdevcol.project.hotelmanagement.resources.rooms_mark_clean_hint
 import com.peakdevcol.project.hotelmanagement.resources.rooms_mark_dirty
 import com.peakdevcol.project.hotelmanagement.resources.rooms_mark_dirty_hint
 import com.peakdevcol.project.hotelmanagement.resources.rooms_occupied_hint
+import com.peakdevcol.project.hotelmanagement.resources.rooms_guest
+import com.peakdevcol.project.hotelmanagement.resources.rooms_open_stay
+import com.peakdevcol.project.hotelmanagement.resources.rooms_walk_in
+import com.peakdevcol.project.hotelmanagement.ui.reservations.peopleLabel
+import androidx.compose.ui.text.style.TextOverflow
 import com.peakdevcol.project.hotelmanagement.resources.save
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonSize
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
@@ -85,7 +90,27 @@ fun RoomDetailFields(room: BoardRoom, state: RoomsState, onIntent: (RoomsIntent)
     data.expectedCheckOutDate?.takeIf { data.occupancy == Occupancy.OCCUPIED }?.let { date ->
         Text(text = stringResource(Res.string.rooms_expected_check_out, formatWeekday(date)), style = typography.body, color = colors.ink)
     }
+    room.stay?.let { stay ->
+        Text(text = stringResource(Res.string.rooms_guest, stay.guestName), style = typography.bodyLarge, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(text = peopleLabel(stay.adults, stay.children), style = typography.body, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        MajesticButton(
+            text = stringResource(Res.string.rooms_open_stay),
+            onClick = { onIntent(RoomsIntent.OpenStay(stay.id)) },
+            style = ButtonStyle.Outline,
+            icon = MajesticIcons.reservation,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     room.lastChangeLabel()?.let { Text(text = it, style = typography.caption, color = colors.inkMuted) }
+    if (state.canWalkIn(room)) {
+        MajesticButton(
+            text = stringResource(Res.string.rooms_walk_in),
+            onClick = { onIntent(RoomsIntent.WalkIn(data.id)) },
+            size = ButtonSize.Large,
+            icon = MajesticIcons.checkCircle,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     HousekeepingAction(room = room, marking = state.markingRoomId == data.id, onIntent = onIntent)
     if (state.board.canManage) {
         MajesticButton(

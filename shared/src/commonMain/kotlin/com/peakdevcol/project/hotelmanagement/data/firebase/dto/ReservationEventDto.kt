@@ -62,6 +62,7 @@ internal fun ReservationEventType.code(): String = when (this) {
     ReservationEventType.MODIFIED -> "modified"
     ReservationEventType.CANCELLED -> "cancelled"
     ReservationEventType.NO_SHOW -> "no_show"
+    ReservationEventType.CHECKED_IN -> "checked_in"
 }
 
 private fun ReservationSnapshot.toDto() = ReservationSnapshotDto(

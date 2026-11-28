@@ -69,7 +69,13 @@ import org.koin.compose.viewmodel.koinViewModel
  * section was opened from there on the phone.
  */
 @Composable
-fun RoomsScreen(onTypesClick: () -> Unit, onBack: (() -> Unit)? = null, viewModel: RoomsViewModel = koinViewModel()) {
+fun RoomsScreen(
+    onTypesClick: () -> Unit,
+    onOpenStay: (reservationId: String) -> Unit,
+    onWalkIn: (roomId: String) -> Unit,
+    onBack: (() -> Unit)? = null,
+    viewModel: RoomsViewModel = koinViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val messages = LocalAppMessages.current
 
@@ -77,6 +83,8 @@ fun RoomsScreen(onTypesClick: () -> Unit, onBack: (() -> Unit)? = null, viewMode
         viewModel.effects.collect { effect ->
             when (effect) {
                 RoomsEffect.NavigateToRoomTypes -> onTypesClick()
+                is RoomsEffect.NavigateToStay -> onOpenStay(effect.reservationId)
+                is RoomsEffect.NavigateToWalkIn -> onWalkIn(effect.roomId)
                 is RoomsEffect.Marked -> {
                     val message = if (effect.housekeeping == Housekeeping.CLEAN) Res.string.rooms_marked_clean else Res.string.rooms_marked_dirty
                     messages.show(getString(message, effect.number))
@@ -198,6 +206,7 @@ private fun BoardRoomTile(room: BoardRoom, onIntent: (RoomsIntent) -> Unit) {
         status = room.status,
         detail = room.checkOutLabel(),
         inactive = !room.room.active,
+        guest = room.stay?.guestName,
         onClick = { onIntent(RoomsIntent.OpenRoom(room.room.id)) },
     )
 }

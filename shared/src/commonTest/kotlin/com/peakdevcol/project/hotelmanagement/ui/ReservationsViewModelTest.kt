@@ -23,6 +23,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.FakeUserRepository
 import com.peakdevcol.project.hotelmanagement.fakes.employee
 import com.peakdevcol.project.hotelmanagement.fakes.room
 import com.peakdevcol.project.hotelmanagement.ui.reservations.HistoryLoad
+import com.peakdevcol.project.hotelmanagement.ui.reservations.ReservationsArguments
 import com.peakdevcol.project.hotelmanagement.ui.reservations.ReservationsTab
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -35,6 +36,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTypeRepository
 import com.peakdevcol.project.hotelmanagement.fakes.roomType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -55,7 +57,8 @@ class ReservationsViewModelTest : MainDispatcherTest() {
     private val users = FakeUserRepository(employee("reception", "Carlos Gómez", UserType.RECEPTION))
     private val auth = FakeAuthRepository("reception")
 
-    private fun viewModel() = ReservationsViewModel(
+    private fun viewModel(openReservationId: String? = null) = ReservationsViewModel(
+        arguments = ReservationsArguments(openReservationId),
         observeUpcomingReservations = ObserveUpcomingReservationsUseCase(reservations, settings, clock),
         observeTodayReservations = ObserveTodayReservationsUseCase(reservations, rooms, settings, clock),
         loadReservationHistory = LoadReservationHistoryUseCase(reservations, users),
@@ -245,5 +248,37 @@ class ReservationsViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(ReservationsIntent.Retry)
 
         assertEquals(3, viewModel.state.value.reservations.size)
+    }
+
+    // ---- M12: the check-in (RF-EST-01) and the guests in the hotel (RF-EST-04)
+
+    @Test
+    fun aReservationThatArrivesTodayGoesToItsCheckIn() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(ReservationsIntent.OpenReservation("luis"))
+        assertFalse(viewModel.state.value.canCheckInOpen, "Luis arrives on the 25th")
+
+        viewModel.onIntent(ReservationsIntent.OpenReservation("ana"))
+        assertTrue(viewModel.state.value.canCheckInOpen)
+        viewModel.onIntent(ReservationsIntent.CheckIn)
+
+        assertEquals(ReservationsEffect.NavigateToCheckIn("ana"), viewModel.effects.first())
+        assertNull(viewModel.state.value.openReservation)
+    }
+
+    @Test
+    fun theGuestsInTheHotelAreInHouseAndTheBoardOpensTheirStay() {
+        reservations.reservations.value += reservation("pedro", roomId = "r-101", checkIn = "2026-11-21", checkOut = "2026-11-23", roomNumber = 101, guestName = "Pedro Ruiz")
+            .copy(state = ReservationState.CHECKED_IN)
+
+        val viewModel = viewModel(openReservationId = "pedro")
+
+        val state = viewModel.state.value
+        assertEquals(ReservationsTab.IN_HOUSE, state.tab)
+        assertEquals(listOf("pedro"), state.today?.inHouse?.map { it.id })
+        assertEquals("Pedro Ruiz", state.openReservation?.guestName)
+        assertIs<HistoryLoad.Loaded>(state.history)
+        assertFalse(state.canChangeOpenReservation, "a stay is not changed like a reservation")
     }
 }

@@ -57,6 +57,9 @@ data class RoomsState(
 
     val canAddRooms: Boolean get() = board.canManage && !needsTypes
 
+    /** Decision 3A of M12: reception and the administrators receive a guest without a reservation in a Disponible room. */
+    fun canWalkIn(room: BoardRoom): Boolean = board.canReceiveGuests && room.room.active && room.status == RoomStatus.AVAILABLE
+
     /** How many rooms a filter chip would show: every active room for a null [status]. */
     fun countOf(status: RoomStatus?): Int = board.rooms.count { status == null || it.status == status }
 
@@ -86,10 +89,18 @@ sealed interface RoomsIntent {
     data object SaveRoom : RoomsIntent
     data object DismissForm : RoomsIntent
     data object Retry : RoomsIntent
+
+    /** Decision 2A of M12: the stay of an occupied room, for reception and the administrators. */
+    data class OpenStay(val reservationId: String) : RoomsIntent
+
+    /** Decision 3A of M12: the check-in without a reservation, from a Disponible room. */
+    data class WalkIn(val roomId: String) : RoomsIntent
 }
 
 sealed interface RoomsEffect {
     data object NavigateToRoomTypes : RoomsEffect
+    data class NavigateToStay(val reservationId: String) : RoomsEffect
+    data class NavigateToWalkIn(val roomId: String) : RoomsEffect
     data class Marked(val number: Int, val housekeeping: Housekeeping) : RoomsEffect
     data class Failed(val error: RoomError) : RoomsEffect
 }
@@ -129,7 +140,24 @@ class RoomsViewModel(
             RoomsIntent.SaveRoom -> save()
             RoomsIntent.DismissForm -> _state.update { it.copy(form = null) }
             RoomsIntent.Retry -> listenToBoard()
+            is RoomsIntent.OpenStay -> openStay(intent.reservationId)
+            is RoomsIntent.WalkIn -> walkIn(intent.roomId)
         }
+    }
+
+    private fun openStay(reservationId: String) {
+        val state = _state.value
+        if (!state.board.canReceiveGuests || state.board.rooms.none { it.stay?.id == reservationId }) return
+        _state.update { it.copy(openRoomId = null) }
+        _effects.trySend(RoomsEffect.NavigateToStay(reservationId))
+    }
+
+    private fun walkIn(roomId: String) {
+        val state = _state.value
+        val room = state.board.roomOf(roomId) ?: return
+        if (!state.canWalkIn(room)) return
+        _state.update { it.copy(openRoomId = null) }
+        _effects.trySend(RoomsEffect.NavigateToWalkIn(roomId))
     }
 
     private fun listenToBoard() {

@@ -78,6 +78,12 @@ import com.peakdevcol.project.hotelmanagement.resources.reservation_history_sour
 import com.peakdevcol.project.hotelmanagement.resources.reservation_history_total
 import com.peakdevcol.project.hotelmanagement.resources.reservation_no_show
 import com.peakdevcol.project.hotelmanagement.resources.reservation_no_show_hint
+import com.peakdevcol.project.hotelmanagement.resources.reservation_check_in
+import com.peakdevcol.project.hotelmanagement.resources.reservation_check_in_hint
+import com.peakdevcol.project.hotelmanagement.resources.reservation_checked_in_at
+import com.peakdevcol.project.hotelmanagement.resources.reservation_companion_line
+import com.peakdevcol.project.hotelmanagement.resources.reservation_companions
+import com.peakdevcol.project.hotelmanagement.resources.reservation_history_checked_in
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerTone
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonSize
@@ -108,12 +114,52 @@ fun ReservationDetailContent(reservation: Reservation, state: ReservationsState,
         reason != null -> CancelForm(reason = reason, isClosing = state.isClosing, onIntent = onIntent)
         state.canChangeOpenReservation -> ReservationActions(state = state, onIntent = onIntent)
     }
+    StayFields(reservation)
     ReservationHistorySection(reservation = reservation, history = state.history)
 }
 
-/** RF-RES-05 to RF-RES-07. "No llegó" goes first when the day of the arrival is over, since that is what is pending. */
+/** RF-EST-01: when the guest arrived and who stays with them (decision 5A of M12). */
+@Composable
+private fun StayFields(reservation: Reservation) {
+    val colors = MajesticTheme.colors
+    val typography = MajesticTheme.typography
+    reservation.checkedInAt?.let { at ->
+        Text(text = stringResource(Res.string.reservation_checked_in_at, formatBogotaDateTime(at)), style = typography.body, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    if (reservation.companions.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
+        FieldLabel(text = stringResource(Res.string.reservation_companions))
+        reservation.companions.forEach { companion ->
+            val type = companion.documentType
+            val number = companion.documentNumber
+            val line = if (type != null && number != null) {
+                stringResource(Res.string.reservation_companion_line, companion.fullName, "${stringResource(type.label())} $number")
+            } else {
+                companion.fullName
+            }
+            Text(text = line, style = typography.body, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * RF-RES-05 to RF-RES-07 and RF-EST-01. What is pending goes first: the check-in on the day of the
+ * arrival, or "No llegó" once that day is over.
+ */
 @Composable
 private fun ReservationActions(state: ReservationsState, onIntent: (ReservationsIntent) -> Unit) {
+    if (state.canCheckInOpen) {
+        Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+            MajesticButton(
+                text = stringResource(Res.string.reservation_check_in),
+                onClick = { onIntent(ReservationsIntent.CheckIn) },
+                size = ButtonSize.Large,
+                icon = MajesticIcons.checkCircle,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(text = stringResource(Res.string.reservation_check_in_hint), style = MajesticTheme.typography.caption, color = MajesticTheme.colors.inkMuted)
+        }
+    }
     if (state.canMarkOpenAsNoShow) {
         Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
             MajesticButton(
@@ -196,6 +242,7 @@ private fun HistoryEntry(entry: ReservationHistoryEntry) {
         ReservationEventType.MODIFIED -> Res.string.reservation_history_modified
         ReservationEventType.CANCELLED -> Res.string.reservation_history_cancelled
         ReservationEventType.NO_SHOW -> Res.string.reservation_history_no_show
+        ReservationEventType.CHECKED_IN -> Res.string.reservation_history_checked_in
     }
     Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
         HistoryLine(stringResource(title, who, at))

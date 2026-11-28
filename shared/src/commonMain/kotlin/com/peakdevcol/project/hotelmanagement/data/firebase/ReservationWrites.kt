@@ -1,8 +1,14 @@
 package com.peakdevcol.project.hotelmanagement.data.firebase
 
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewDto
 import com.peakdevcol.project.hotelmanagement.domain.model.GuestError
+import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
+import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
+import dev.gitlive.firebase.firestore.CollectionReference
 import dev.gitlive.firebase.firestore.FirebaseFirestoreException
+import dev.gitlive.firebase.firestore.Transaction
 import dev.gitlive.firebase.firestore.FirestoreExceptionCode
 import dev.gitlive.firebase.firestore.code
 import kotlin.time.Duration
@@ -15,6 +21,7 @@ internal const val GUEST_DOCUMENT_NUMBER_FIELD = "documentNumber"
 internal const val GUEST_NATIONALITY_FIELD = "nationality"
 internal const val GUEST_EMAIL_FIELD = "email"
 internal const val GUEST_SEARCH_KEYS_FIELD = "searchKeys"
+internal const val GUEST_DATA_CONSENT_AT_FIELD = "dataConsentAt"
 internal const val GUEST_UPDATED_BY_FIELD = "updatedBy"
 internal const val GUEST_UPDATED_AT_FIELD = "updatedAt"
 internal const val RESERVATION_STATE_FIELD = "state"
@@ -37,4 +44,20 @@ internal fun Exception.toGuestError(): GuestError = when ((this as? FirebaseFire
     FirestoreExceptionCode.UNAVAILABLE, FirestoreExceptionCode.DEADLINE_EXCEEDED -> GuestError.NoConnection
     FirestoreExceptionCode.PERMISSION_DENIED -> GuestError.NotAllowed
     else -> GuestError.Unknown
+}
+
+/** Writes [event] in the history of the reservation, in the same transaction as the change it explains (decision 1A of M11). */
+internal fun Transaction.setEvent(reservations: CollectionReference, reservationId: String, event: ReservationEvent) {
+    set(reservations.document(reservationId).collection(RESERVATION_EVENTS).document(event.id), event.toNewDto())
+}
+
+/** RF-RES-05: moves the nights of [original] to those of [updated]. Only what differs: the nights both hold stay, with the mark of the arrival corrected. */
+internal fun Transaction.moveNights(nights: CollectionReference, original: Reservation, updated: Reservation) {
+    val before = original.roomNights.associateBy { it.id }
+    val after = updated.roomNights.associateBy { it.id }
+    (before.keys - after.keys).forEach { id -> delete(nights.document(id)) }
+    (after.keys - before.keys).forEach { id -> set(nights.document(id), after.getValue(id).toDto()) }
+    (after.keys intersect before.keys)
+        .filter { id -> after.getValue(id).arrival != before.getValue(id).arrival }
+        .forEach { id -> update(nights.document(id), ROOM_NIGHT_ARRIVAL_FIELD to after.getValue(id).arrival) }
 }

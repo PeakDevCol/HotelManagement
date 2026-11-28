@@ -6,6 +6,8 @@ data class BoardRoom(
     /** Null when the type no longer exists. The room is still shown, so nothing gets lost from sight. */
     val type: RoomType?,
     val housekeepingChangedByName: String? = null,
+    /** RF-HAB-04: the guest in the room, only for reception and the administrators (RNF-14). */
+    val stay: Reservation? = null,
 ) {
     val status: RoomStatus get() = room.status
 }
@@ -23,6 +25,8 @@ data class RoomBoard(
     /** Every type, active or not, by name. */
     val types: List<RoomType> = emptyList(),
     val canManage: Boolean = false,
+    /** Reception and the administrators see the guests and make the check-in (RNF-14, decision 3A of M12). */
+    val canReceiveGuests: Boolean = false,
 ) {
     fun roomOf(roomId: String): BoardRoom? = (rooms + inactiveRooms).firstOrNull { it.room.id == roomId }
 }

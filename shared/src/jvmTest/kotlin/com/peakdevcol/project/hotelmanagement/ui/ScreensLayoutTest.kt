@@ -204,6 +204,12 @@ import com.peakdevcol.project.hotelmanagement.domain.model.OccupancyPeriod
 import com.peakdevcol.project.hotelmanagement.domain.model.OccupancyRoom
 import com.peakdevcol.project.hotelmanagement.domain.model.OccupancySpan
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
+import com.peakdevcol.project.hotelmanagement.domain.model.CompanionFields
+import com.peakdevcol.project.hotelmanagement.domain.model.StayCompanion
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInStart
+import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInContent
+import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInForm
+import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInState
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -803,7 +809,24 @@ class ScreensLayoutTest {
             suiteType,
             housekeepingChangedByName = employeeName,
         ),
-        BoardRoom(Room("r-1204", 1_204, "suite", floor = 12, occupancy = Occupancy.OCCUPIED, expectedCheckOutDate = CalendarDate(2026, 11, 22)), suiteType),
+        BoardRoom(
+            Room("r-1204", 1_204, "suite", floor = 12, occupancy = Occupancy.OCCUPIED, expectedCheckOutDate = CalendarDate(2026, 11, 22), stayReservationId = "stay"),
+            suiteType,
+            stay = Reservation(
+                id = "stay",
+                guestId = "g-ana",
+                guestName = "Ana María Rojas Restrepo de la Cruz",
+                roomId = "r-1204",
+                roomNumber = 1_204,
+                stay = Stay(CalendarDate(2026, 11, 20), CalendarDate(2026, 11, 22)),
+                adults = 12,
+                children = 8,
+                nightlyRates = listOf(1_284_000, 1_284_000),
+                taxAmount = 0,
+                source = ReservationSource.DIRECT,
+                state = ReservationState.CHECKED_IN,
+            ),
+        ),
         BoardRoom(Room("r-9999", 9_999, "gone", floor = 99, housekeeping = Housekeeping.CLEANING), type = null),
     )
     private val roomBoard = RoomBoard(
@@ -811,6 +834,7 @@ class ScreensLayoutTest {
         inactiveRooms = listOf(BoardRoom(Room("r-305", 305, "old", floor = 3, active = false), oldType)),
         types = listOf(doubleType, oldType, suiteType),
         canManage = true,
+        canReceiveGuests = true,
     )
     private val roomsState = RoomsState(isLoading = false, board = roomBoard)
     private val roomTypeCatalog = RoomTypeCatalog(types = listOf(doubleType, oldType, suiteType), taxes = taxes)
@@ -838,6 +862,11 @@ class ScreensLayoutTest {
     @Test
     fun roomDetailOccupied() = checkEveryFrame("habitación ocupada") {
         EditorFrame { RoomDetailFields(room = boardRooms[2], state = roomsState, onIntent = {}) }
+    }
+
+    @Test
+    fun roomDetailAvailableForACheckIn() = checkEveryFrame("habitación disponible para check-in") {
+        EditorFrame { RoomDetailFields(room = boardRooms[0], state = roomsState, onIntent = {}) }
     }
 
     @Test
@@ -1086,6 +1115,137 @@ class ScreensLayoutTest {
     @Test
     fun more() = checkEveryFrame("más") {
         MoreScreen(state = MainState(employee = admin, navigation = navigationFor(admin)), onOpenSection = {}, onIntent = {})
+    }
+
+    // ---- Stays (M12): the check-in and the guests in the hotel, long on purpose
+
+    private val longCompanions = listOf(
+        StayCompanion("Juan Sebastián Rojas Restrepo de la Cruz", adult = true, documentType = DocumentType.PASSPORT, documentNumber = "AB1234567890"),
+        StayCompanion("Sofía", adult = false),
+    )
+    private val checkedInStay = reservationsList.first().copy(
+        state = ReservationState.CHECKED_IN,
+        companions = longCompanions,
+        checkedInAt = Instant.parse("2026-12-28T23:59:00Z"),
+        stay = Stay(CalendarDate(2026, 12, 24), CalendarDate(2026, 12, 27)),
+    )
+    private val longCheckInForm = CheckInForm(
+        documentType = DocumentType.PASSPORT,
+        documentNumber = "AB1234567890",
+        nationality = "República Bolivariana de Venezuela",
+        companions = listOf(
+            CompanionFields(adult = true, fullName = "Juan Sebastián Rojas Restrepo de la Cruz", documentType = DocumentType.PPT, documentNumber = "PPT-1234567890123"),
+            CompanionFields(adult = false, fullName = "Sofía Rojas Restrepo de la Cruz y Martínez"),
+        ),
+        handoverReason = reservationsList.first().notes,
+    )
+
+    private fun checkInStart(byAdministrator: Boolean) = CheckInStart(
+        reservation = reservationsList.first().copy(adults = 2, children = 1),
+        guest = longGuest,
+        room = freeRooms.first().room.copy(housekeeping = Housekeeping.CLEANING),
+        today = CalendarDate(2026, 12, 28),
+        byAdministrator = byAdministrator,
+    )
+
+    @Test
+    fun reservationsInHouse() = checkEveryFrame("huéspedes en casa") {
+        val leavingToday = reservationsList.last().copy(id = "today", state = ReservationState.CHECKED_IN, stay = Stay(CalendarDate(2026, 12, 27), CalendarDate(2026, 12, 28)))
+        ReservationsContent(
+            state = ReservationsState(tab = ReservationsTab.IN_HOUSE, isLoading = false, today = longToday.copy(inHouse = listOf(checkedInStay, leavingToday))),
+            onIntent = {},
+        )
+    }
+
+    @Test
+    fun reservationsInHouseEmpty() = checkEveryFrame("nadie en casa") {
+        ReservationsContent(state = ReservationsState(tab = ReservationsTab.IN_HOUSE, isLoading = false, today = TodayReservations(CalendarDate(2026, 12, 28))), onIntent = {})
+    }
+
+    @Test
+    fun stayDetail() = checkEveryFrame("detalle de la estadía") {
+        val history = longHistory.copy(
+            entries = listOf(
+                ReservationHistoryEntry(
+                    ReservationEvent(id = "e3", type = ReservationEventType.CHECKED_IN, by = "admin", at = Instant.parse("2026-12-24T23:59:00Z"), reason = reservationsList.first().notes),
+                    byName = employeeName,
+                ),
+            ),
+        )
+        val state = ReservationsState(isLoading = false, today = longToday.copy(inHouse = listOf(checkedInStay)), openReservationId = checkedInStay.id, history = HistoryLoad.Loaded(history))
+        EditorFrame { ReservationDetailContent(reservation = checkedInStay, state = state, onIntent = {}) }
+    }
+
+    @Test
+    fun arrivalReadyForTheCheckIn() = checkEveryFrame("llegada lista para el check-in") {
+        val arriving = reservationsList.first().copy(stay = Stay(CalendarDate(2026, 12, 28), CalendarDate(2027, 1, 27)))
+        val state = ReservationsState(
+            isLoading = false,
+            today = longToday.copy(arrivals = listOf(TodayArrival(arriving, RoomStatus.AVAILABLE))),
+            openReservationId = arriving.id,
+            history = HistoryLoad.Loading,
+        )
+        EditorFrame { ReservationDetailContent(reservation = arriving, state = state, onIntent = {}) }
+    }
+
+    @Test
+    fun checkInHandedOverByAnAdministrator() = checkEveryFrame("check-in de una habitación sin limpiar") {
+        CheckInContent(
+            state = CheckInState(
+                isLoading = false,
+                start = checkInStart(byAdministrator = true),
+                alternatives = RoomSearch.Found(freeRooms),
+                handOverAnyway = true,
+                form = longCheckInForm,
+                error = ReservationError.BlankReason,
+            ),
+            onIntent = {},
+            onBack = {},
+        )
+    }
+
+    @Test
+    fun checkInInAnotherRoom() = checkEveryFrame("check-in en otra habitación") {
+        CheckInContent(
+            state = CheckInState(
+                isLoading = false,
+                start = checkInStart(byAdministrator = false),
+                alternatives = RoomSearch.Found(freeRooms.map { it.copy(room = it.room.copy(id = it.room.id + "-other")) }),
+                otherRoomId = "r-9999-other",
+                form = longCheckInForm.copy(dataConsent = true),
+                error = ReservationError.IncompleteCompanion(0),
+            ),
+            onIntent = {},
+            onBack = {},
+        )
+    }
+
+    @Test
+    fun checkInOfAnotherDay() = checkEveryFrame("check-in de otro día") {
+        CheckInContent(state = CheckInState(isLoading = false, loadError = ReservationError.NotArrivalDay), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun walkInOfAnAdministrator() = checkEveryFrame("llega ahora") {
+        NewReservationContent(
+            state = NewReservationState(
+                isStarting = false,
+                today = CalendarDate(2026, 12, 28),
+                canChangeRate = true,
+                walkIn = true,
+                stay = Stay(CalendarDate(2026, 12, 28), CalendarDate(2027, 1, 27)),
+                adults = 2,
+                children = 1,
+                roomSearch = RoomSearch.Found(freeRooms.map { it.copy(room = it.room.copy(housekeeping = Housekeeping.DIRTY)) }),
+                roomId = "r-1204",
+                guest = longGuest,
+                rateText = "1284000",
+                checkInForm = longCheckInForm,
+                error = ReservationError.NoDataConsent,
+            ),
+            onIntent = {},
+            onBack = {},
+        )
     }
 }
 

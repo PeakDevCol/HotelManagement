@@ -26,9 +26,20 @@ data object RoomTypesRoute
 @Serializable
 data object ReservationsRoute
 
-/** A reservation from nothing, or from a free night of the calendar: [roomId] and [checkIn] (`2026-11-22`). */
+/**
+ * A reservation from nothing, or from a free night of the calendar: [roomId] and [checkIn]
+ * (`2026-11-22`). With [walkIn], the guest arrives now, in [roomId] if given (decision 3A of M12).
+ */
 @Serializable
-data class NewReservationRoute(val roomId: String? = null, val checkIn: String? = null)
+data class NewReservationRoute(val roomId: String? = null, val checkIn: String? = null, val walkIn: Boolean = false)
+
+/** RF-EST-01: the check-in of a reservation that arrives today. */
+@Serializable
+data class CheckInRoute(val reservationId: String)
+
+/** Decision 2A of M12: "Reservas" opened on the stay of an occupied room of the board. */
+@Serializable
+data class ReservationStayRoute(val reservationId: String)
 
 /** RF-RES-05: the screen of a new reservation, changing this one. */
 @Serializable
@@ -104,7 +115,8 @@ fun NavDestination.section(): AppSection? = when {
     hasRoute(OrdersRoute::class) || hasRoute(OrderDetailRoute::class) ||
         hasRoute(NewOrderRoute::class) || hasRoute(AddProductsRoute::class) -> AppSection.ORDERS
     hasRoute(RoomsRoute::class) || hasRoute(RoomTypesRoute::class) -> AppSection.ROOMS
-    hasRoute(ReservationsRoute::class) || hasRoute(NewReservationRoute::class) || hasRoute(ChangeReservationRoute::class) -> AppSection.RESERVATIONS
+    hasRoute(ReservationsRoute::class) || hasRoute(NewReservationRoute::class) || hasRoute(ChangeReservationRoute::class) ||
+        hasRoute(CheckInRoute::class) || hasRoute(ReservationStayRoute::class) -> AppSection.RESERVATIONS
     hasRoute(AttendanceRoute::class) -> AppSection.ATTENDANCE
     hasRoute(BalanceRoute::class) || hasRoute(CashClosingRoute::class) -> AppSection.BALANCE
     hasRoute(SchedulesRoute::class) -> AppSection.SCHEDULES

@@ -39,6 +39,11 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ModifyReservationUs
 import com.peakdevcol.project.hotelmanagement.fakes.reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationStart
 import com.peakdevcol.project.hotelmanagement.ui.reservations.NewReservationArguments
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
+import com.peakdevcol.project.hotelmanagement.domain.usecase.WalkInUseCase
+import com.peakdevcol.project.hotelmanagement.fakes.FakeCheckInRepository
+import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
+import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInFormIntent
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -65,11 +70,19 @@ class NewReservationViewModelTest : MainDispatcherTest() {
     private val nov22 = day("2026-11-22").epochDay
     private val nov24 = day("2026-11-24").epochDay
 
-    private fun viewModel(userId: String = "reception", reservationId: String? = null, start: ReservationStart? = null): NewReservationViewModel {
+    private val checkIns = FakeCheckInRepository(reservations, rooms, guests)
+
+    private fun viewModel(
+        userId: String = "reception",
+        reservationId: String? = null,
+        start: ReservationStart? = null,
+        walkIn: Boolean = false,
+        walkInRoomId: String? = null,
+    ): NewReservationViewModel {
         val auth = FakeAuthRepository(userId)
         val planner = StayPlanner(rooms, types, taxes, reservations, settings, clock)
         return NewReservationViewModel(
-            arguments = NewReservationArguments(reservationId, start),
+            arguments = NewReservationArguments(reservationId, start, walkIn, walkInRoomId),
             getReservationContext = GetReservationContextUseCase(auth, users, settings, clock),
             findAvailableRooms = FindAvailableRoomsUseCase(rooms, types, taxes, reservations, settings, clock),
             searchGuests = SearchGuestsUseCase(guests),
@@ -77,6 +90,7 @@ class NewReservationViewModelTest : MainDispatcherTest() {
             createReservation = CreateReservationUseCase(auth, users, planner, reservations),
             loadReservationToChange = LoadReservationToChangeUseCase(reservations, guests),
             modifyReservation = ModifyReservationUseCase(auth, users, planner, reservations),
+            walkInGuest = WalkInUseCase(CheckInPreparer(auth, users, guests), planner, settings, checkIns, clock),
             guestSearchDelay = Duration.ZERO,
         )
     }
@@ -308,5 +322,69 @@ class NewReservationViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(NewReservationIntent.DocumentTypeSelect(DocumentType.CC))
 
         assertNull(viewModel.state.value.guestForm?.documentType)
+    }
+
+    // ---- RF-EST-02 with decision 3A of M12: "Llega ahora"
+
+    @Test
+    fun fromABoardRoomTheStayStartsTodayInThatRoomForOneNight() {
+        val state = viewModel(walkIn = true, walkInRoomId = "r-204").state.value
+
+        assertTrue(state.walkIn)
+        assertEquals(Stay(day("2026-11-22"), day("2026-11-23")), state.stay)
+        assertEquals("r-204", state.roomId)
+    }
+
+    @Test
+    fun theNightsAreCountedFromToday() {
+        val viewModel = viewModel()
+        viewModel.onIntent(NewReservationIntent.WalkInChange(true))
+
+        viewModel.onIntent(NewReservationIntent.NightsChange(3))
+
+        assertEquals(Stay(day("2026-11-22"), day("2026-11-25")), viewModel.state.value.stay)
+    }
+
+    @Test
+    fun onlyAnAdministratorSeesTheRoomsStillToBeCleanedAndGivesAReason() {
+        rooms.rooms.value = rooms.rooms.value.map { if (it.id == "r-101") it.copy(housekeeping = Housekeeping.DIRTY) else it }
+
+        assertEquals(listOf(204), viewModel(walkIn = true).state.value.availableRooms.map { it.room.number })
+
+        val admin = viewModel("admin", walkIn = true)
+        assertEquals(listOf(101, 204), admin.state.value.availableRooms.map { it.room.number })
+        admin.onIntent(NewReservationIntent.SelectRoom("r-101"))
+        assertTrue(admin.state.value.needsHandoverReason)
+    }
+
+    @Test
+    fun theGuestOfAWalkInBringsTheFormOfTheCheckInWithOneCompanionPerPerson() {
+        val viewModel = viewModel(walkIn = true, walkInRoomId = "r-204")
+        viewModel.onIntent(NewReservationIntent.AdultsChange(2))
+        viewModel.onIntent(NewReservationIntent.GuestQueryChange("ana"))
+        viewModel.onIntent(NewReservationIntent.SelectGuest("g-ana"))
+
+        val form = viewModel.state.value.checkInForm
+        assertEquals("1020304", form.documentNumber, "what the guest already gave comes filled")
+        assertEquals(listOf(true), form.companions.map { it.adult })
+
+        viewModel.onIntent(NewReservationIntent.ChildrenChange(1))
+        assertEquals(listOf(true, false), viewModel.state.value.checkInForm.companions.map { it.adult })
+    }
+
+    @Test
+    fun aWalkInIsCheckedInAndTheScreenSaysSo() = runTest {
+        val viewModel = viewModel(walkIn = true, walkInRoomId = "r-204")
+        viewModel.onIntent(NewReservationIntent.GuestQueryChange("ana"))
+        viewModel.onIntent(NewReservationIntent.SelectGuest("g-ana"))
+
+        viewModel.onIntent(NewReservationIntent.Reserve)
+        assertEquals(ReservationError.NoDataConsent, viewModel.state.value.error, "the authorization of the data is required")
+
+        viewModel.onIntent(NewReservationIntent.CheckInFormChange(CheckInFormIntent.DataConsentChange(true)))
+        viewModel.onIntent(NewReservationIntent.Reserve)
+
+        assertEquals(NewReservationEffect.CheckedIn("Ana María Rojas", 204), viewModel.effects.first())
+        assertEquals(ReservationState.CHECKED_IN, reservations.reservations.value.single().state)
     }
 }

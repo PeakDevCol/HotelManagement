@@ -7,6 +7,10 @@ import com.peakdevcol.project.hotelmanagement.domain.model.RoomError
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
 import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.room_status_available
+import com.peakdevcol.project.hotelmanagement.resources.room_status_cleaning
+import com.peakdevcol.project.hotelmanagement.resources.room_status_dirty
+import com.peakdevcol.project.hotelmanagement.resources.room_status_occupied
 import com.peakdevcol.project.hotelmanagement.resources.room_capacity
 import com.peakdevcol.project.hotelmanagement.resources.room_error_blank_name
 import com.peakdevcol.project.hotelmanagement.resources.room_error_capacity
@@ -48,6 +52,14 @@ fun RoomError.message(): StringResource = when (this) {
 }
 
 /** The name of a state in the filters of the board, in plural: "Disponibles". */
+/** The state of one room, as its badge says it: "Por limpiar". */
+fun RoomStatus.label(): StringResource = when (this) {
+    RoomStatus.AVAILABLE -> Res.string.room_status_available
+    RoomStatus.OCCUPIED -> Res.string.room_status_occupied
+    RoomStatus.DIRTY -> Res.string.room_status_dirty
+    RoomStatus.CLEANING -> Res.string.room_status_cleaning
+}
+
 fun RoomStatus.filterLabel(): StringResource = when (this) {
     RoomStatus.AVAILABLE -> Res.string.rooms_filter_available
     RoomStatus.OCCUPIED -> Res.string.rooms_filter_occupied

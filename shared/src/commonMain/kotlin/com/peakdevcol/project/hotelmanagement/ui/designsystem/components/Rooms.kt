@@ -45,9 +45,10 @@ fun RoomStatusBadge(status: RoomStatus, modifier: Modifier = Modifier) {
 
 /**
  * A room of the board (RF-HAB-04): its number first and largest, on the color of its state, with
- * the word and the icon of the state. Then its type and, when there is one, a [detail] like the
- * expected check-out. An [inactive] room, which only administrators see, shows that instead of its
- * state. The number shrinks before it is cut.
+ * the word and the icon of the state. Then its type, the [guest] in it when reception or an
+ * administrator looks, and, when there is one, a [detail] like the expected check-out. An
+ * [inactive] room, which only administrators see, shows that instead of its state. The number
+ * shrinks before it is cut.
  */
 @Composable
 fun RoomTile(
@@ -58,6 +59,7 @@ fun RoomTile(
     modifier: Modifier = Modifier,
     detail: String? = null,
     inactive: Boolean = false,
+    guest: String? = null,
 ) {
     val colors = MajesticTheme.colors
     val typography = MajesticTheme.typography
@@ -86,6 +88,9 @@ fun RoomTile(
             }
             Text(text = stringResource(look.label), style = typography.label, color = look.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(text = typeName, style = typography.caption, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (guest != null) {
+                Text(text = guest, style = typography.caption, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (detail != null) {
                 Text(text = detail, style = typography.caption, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
