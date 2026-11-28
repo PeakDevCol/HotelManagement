@@ -875,9 +875,14 @@ service cloud.firestore {
           && isCheckInOf(after);
       }
 
+      // Firestore evaluates at most 1,000 expressions per request, and a check-in also checks its
+      // room, its guest and its event: each write goes only through the rule of the state it leaves.
       allow read: if isReceptionOrAdmin();
-      allow create: if isReceptionOrAdmin() && (isNewReservation(request.resource.data) || isWalkIn(request.resource.data));
-      allow update: if isReceptionOrAdmin() && (isModification() || isClosing() || isCheckIn());
+      allow create: if isReceptionOrAdmin()
+        && (request.resource.data.state == 'checked_in' ? isWalkIn(request.resource.data) : isNewReservation(request.resource.data));
+      allow update: if isReceptionOrAdmin()
+        && (request.resource.data.state == 'checked_in' ? isCheckIn()
+          : request.resource.data.state == 'confirmed' ? isModification() : isClosing());
       // Reservations are never deleted (RNF-11): they are cancelled with a reason.
       allow delete: if false;
 
