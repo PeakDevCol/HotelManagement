@@ -44,6 +44,8 @@ data class Room(
     val housekeeping: Housekeeping = Housekeeping.CLEAN,
     /** Only while occupied: the check-in sets it and the check-out clears it (M12). */
     val expectedCheckOutDate: CalendarDate? = null,
+    /** Only while occupied: the reservation of the guest in it, so the board opens the stay (decision 2A of M12). */
+    val stayReservationId: String? = null,
     /** A room is deactivated, never deleted: its reservations keep pointing to it. */
     val active: Boolean = true,
     /** Decision 5A: who marked the housekeeping by hand the last time, and when. */

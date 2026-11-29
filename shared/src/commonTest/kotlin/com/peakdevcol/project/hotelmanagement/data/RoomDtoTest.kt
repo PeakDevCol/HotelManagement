@@ -42,9 +42,11 @@ class RoomDtoTest {
             occupancy = Occupancy.OCCUPIED,
             housekeeping = Housekeeping.CLEANING,
             expectedCheckOutDate = CalendarDate(2026, 11, 22),
+            stayReservationId = "ana",
         )
 
         assertEquals("2026-11-22", room.toDto().expectedCheckOutDate)
+        assertEquals("ana", room.toDto().stayReservationId)
         assertEquals(room, room.toDto().toRoom("r-204"))
     }
 

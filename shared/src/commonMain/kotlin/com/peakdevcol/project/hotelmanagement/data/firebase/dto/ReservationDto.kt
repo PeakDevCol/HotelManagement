@@ -8,6 +8,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationSource
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
+import com.peakdevcol.project.hotelmanagement.domain.model.StayCompanion
 import com.peakdevcol.project.hotelmanagement.domain.model.searchKeys
 import dev.gitlive.firebase.firestore.BaseTimestamp
 import dev.gitlive.firebase.firestore.Timestamp
@@ -90,6 +91,11 @@ internal data class ReservationDto(
     val source: String = "",
     val state: String = "",
     val notes: String = "",
+    /** Decision 5A of M12: who stays with the guest, from the check-in. */
+    val companions: List<StayCompanionDto> = emptyList(),
+    /** RF-EST-01: the real time of the arrival, from the server. */
+    val checkedInAt: BaseTimestamp? = null,
+    val checkedInBy: String? = null,
     val createdBy: String? = null,
     val createdAt: BaseTimestamp? = null,
     val updatedBy: String? = null,
@@ -115,6 +121,10 @@ internal fun Reservation.toNewDto() = ReservationDto(
     source = source.code(),
     state = state.code(),
     notes = notes,
+    companions = companions.map { it.toDto() },
+    // RF-EST-02: a reservation created at the check-in has its arrival now.
+    checkedInAt = if (state == ReservationState.CHECKED_IN) Timestamp.ServerTimestamp else null,
+    checkedInBy = checkedInBy,
     createdBy = createdBy,
     createdAt = Timestamp.ServerTimestamp,
 )
@@ -138,10 +148,32 @@ internal fun ReservationDto.toReservation(id: String): Reservation? {
         state = ReservationState.entries.firstOrNull { it.code() == state } ?: ReservationState.CONFIRMED,
         notes = notes,
         paidAmount = paidAmount,
+        companions = companions.map { it.toCompanion() },
+        checkedInAt = (checkedInAt as? Timestamp)?.toInstant(),
+        checkedInBy = checkedInBy,
         createdBy = createdBy,
         createdAt = (createdAt as? Timestamp)?.toInstant(),
     )
 }
+
+/** A companion inside `Reservations/{id}` (decision 5A of M12). */
+@Serializable
+internal data class StayCompanionDto(
+    val fullName: String = "",
+    val adult: Boolean = true,
+    val documentType: String? = null,
+    val documentNumber: String? = null,
+)
+
+internal fun StayCompanion.toDto() =
+    StayCompanionDto(fullName = fullName, adult = adult, documentType = documentType?.code(), documentNumber = documentNumber)
+
+/** The companion as Firestore writes it inside an update, where the fields go as a map. */
+internal fun StayCompanion.toFields(): Map<String, Any?> =
+    mapOf("fullName" to fullName, "adult" to adult, "documentType" to documentType?.code(), "documentNumber" to documentNumber)
+
+private fun StayCompanionDto.toCompanion() =
+    StayCompanion(fullName = fullName, adult = adult, documentType = documentType?.let(::documentTypeOf), documentNumber = documentNumber)
 
 internal fun ReservationState.code(): String = when (this) {
     ReservationState.CONFIRMED -> "confirmed"

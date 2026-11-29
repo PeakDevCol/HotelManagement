@@ -11,6 +11,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomTypesUse
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveRoomTypeUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveRoomUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTypeRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeTaxRepository
@@ -158,7 +159,7 @@ class RoomUseCasesTest {
 
     // ---- RF-HAB-04: the board
 
-    private fun board(userId: String) = ObserveRoomBoardUseCase(FakeAuthRepository(userId = userId), users, rooms, types)
+    private fun board(userId: String) = ObserveRoomBoardUseCase(FakeAuthRepository(userId = userId), users, rooms, types, FakeReservationRepository())
 
     @Test
     fun everyEmployeeSeesTheActiveRoomsByFloorAndNumberWithTheirType() = runTest {

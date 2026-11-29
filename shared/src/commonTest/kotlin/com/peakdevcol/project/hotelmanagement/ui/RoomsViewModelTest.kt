@@ -8,6 +8,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkHousekeepingUse
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomBoardUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveRoomUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTypeRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeUserRepository
@@ -20,6 +21,9 @@ import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomsIntent
 import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomsViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
+import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
+import com.peakdevcol.project.hotelmanagement.fakes.reservation
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -38,10 +42,12 @@ class RoomsViewModelTest : MainDispatcherTest() {
     )
     private val users = FakeUserRepository(employee("admin", "Laura Méndez", UserType.ADMIN), employee("ana", "Ana Rojas"))
 
+    private val reservations = FakeReservationRepository()
+
     private fun viewModel(userId: String = "ana"): RoomsViewModel {
         val auth = FakeAuthRepository(userId = userId)
         return RoomsViewModel(
-            observeRoomBoard = ObserveRoomBoardUseCase(auth, users, rooms, types),
+            observeRoomBoard = ObserveRoomBoardUseCase(auth, users, rooms, types, reservations),
             markHousekeeping = MarkHousekeepingUseCase(auth, rooms),
             saveRoom = SaveRoomUseCase(rooms, types),
         )
@@ -180,5 +186,33 @@ class RoomsViewModelTest : MainDispatcherTest() {
 
         assertFalse(viewModel.state.value.loadFailed)
         assertEquals(3, viewModel.state.value.board.rooms.size)
+    }
+
+    // ---- M12: the guest on the board (RF-HAB-04) and the check-in without a reservation (decision 3A)
+
+    @Test
+    fun receptionSeesTheGuestAndOpensTheStayFromTheBoard() = runTest {
+        users.save(employee("reception", "Carlos Gómez", UserType.RECEPTION))
+        rooms.rooms.value = rooms.rooms.value.map { if (it.id == "r-101") it.copy(occupancy = Occupancy.OCCUPIED, stayReservationId = "pedro") else it }
+        reservations.reservations.value += reservation("pedro", roomId = "r-101", checkIn = "2026-11-21", checkOut = "2026-11-23", roomNumber = 101, guestName = "Pedro Ruiz")
+            .copy(state = ReservationState.CHECKED_IN)
+        val viewModel = viewModel("reception")
+
+        assertEquals("Pedro Ruiz", viewModel.state.value.board.roomOf("r-101")?.stay?.guestName)
+        viewModel.onIntent(RoomsIntent.OpenStay("pedro"))
+
+        assertEquals(RoomsEffect.NavigateToStay("pedro"), viewModel.effects.first())
+    }
+
+    @Test
+    fun onlyReceptionAndTheAdministratorsStartACheckInInADisponibleRoom() = runTest {
+        val employee = viewModel("ana")
+        assertFalse(employee.state.value.canWalkIn(employee.state.value.board.roomOf("r-205")!!))
+
+        val admin = viewModel("admin")
+        assertFalse(admin.state.value.canWalkIn(admin.state.value.board.roomOf("r-204")!!), "the 204 is still to be cleaned")
+        admin.onIntent(RoomsIntent.WalkIn("r-205"))
+
+        assertEquals(RoomsEffect.NavigateToWalkIn("r-205"), admin.effects.first())
     }
 }

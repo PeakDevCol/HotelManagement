@@ -32,12 +32,18 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Decision 2A of M11: the tabs of "Reservas". */
+/** Decision 2A of M11 and decision 2A of M12: the tabs of "Reservas". */
 enum class ReservationsTab {
     TODAY,
+
+    /** RF-EST-04: the guests in the hotel. */
+    IN_HOUSE,
     UPCOMING,
     CALENDAR,
 }
+
+/** Decision 2A of M12: the board opens "Reservas" on the stay of an occupied room. */
+data class ReservationsArguments(val openReservationId: String? = null)
 
 /** The reservations that arrive on one day. */
 data class ArrivalDay(val date: CalendarDate, val reservations: List<Reservation>)
@@ -90,6 +96,14 @@ data class ReservationsState(
     /** Only a confirmed reservation is changed or cancelled; the stays of the hotel belong to M12. */
     val canChangeOpenReservation: Boolean get() = openReservation?.state == ReservationState.CONFIRMED
 
+    /** Decision 4A of M12: the check-in is made on the operational day of the arrival. */
+    val canCheckInOpen: Boolean
+        get() {
+            val day = today?.today ?: return false
+            val reservation = openReservation ?: return false
+            return reservation.state == ReservationState.CONFIRMED && reservation.stay.checkIn == day
+        }
+
     /** RF-RES-07: once the operational day of its arrival is over. */
     val canMarkOpenAsNoShow: Boolean
         get() {
@@ -110,6 +124,9 @@ sealed interface ReservationsIntent {
     data object ConfirmCancel : ReservationsIntent
     data object DismissCancel : ReservationsIntent
     data object MarkNoShow : ReservationsIntent
+
+    /** RF-EST-01. */
+    data object CheckIn : ReservationsIntent
     data object Retry : ReservationsIntent
 
     /** RF-RES-04. */
@@ -126,6 +143,7 @@ sealed interface ReservationsEffect {
     /** A null [start] is a reservation from nothing. */
     data class NavigateToNewReservation(val start: ReservationStart? = null) : ReservationsEffect
     data class NavigateToChange(val reservationId: String) : ReservationsEffect
+    data class NavigateToCheckIn(val reservationId: String) : ReservationsEffect
     data class Cancelled(val guestName: String) : ReservationsEffect
     data class MarkedNoShow(val guestName: String) : ReservationsEffect
 }
@@ -135,6 +153,7 @@ sealed interface ReservationsEffect {
  * reservation, where it is changed (RF-RES-05), cancelled (RF-RES-06) or marked as not arrived (RF-RES-07).
  */
 class ReservationsViewModel(
+    private val arguments: ReservationsArguments,
     private val observeUpcomingReservations: ObserveUpcomingReservationsUseCase,
     private val observeTodayReservations: ObserveTodayReservationsUseCase,
     private val loadReservationHistory: LoadReservationHistoryUseCase,
@@ -155,7 +174,11 @@ class ReservationsViewModel(
     private var historyJob: Job? = null
     private var occupancyJob: Job? = null
 
+    /** The stay the board asked to open, until the guests in the hotel are read. */
+    private var pendingOpenId: String? = arguments.openReservationId
+
     init {
+        if (pendingOpenId != null) _state.update { it.copy(tab = ReservationsTab.IN_HOUSE) }
         listenToUpcoming()
         listenToToday()
     }
@@ -173,6 +196,7 @@ class ReservationsViewModel(
             ReservationsIntent.ConfirmCancel -> cancel()
             ReservationsIntent.DismissCancel -> _state.update { it.copy(cancelReason = null, closeError = null) }
             ReservationsIntent.MarkNoShow -> markOpenAsNoShow()
+            ReservationsIntent.CheckIn -> checkInOpen()
             ReservationsIntent.Retry -> {
                 listenToUpcoming()
                 listenToToday()
@@ -241,8 +265,17 @@ class ReservationsViewModel(
         todayJob = viewModelScope.launch {
             observeTodayReservations()
                 .catch { _state.update { it.copy(todayFailed = true) } }
-                .collect { today -> _state.update { it.copy(today = today) } }
+                .collect { today ->
+                    _state.update { it.copy(today = today) }
+                    openPending(today)
+                }
         }
+    }
+
+    private fun openPending(today: TodayReservations) {
+        val reservationId = pendingOpenId ?: return
+        pendingOpenId = null
+        if (today.reservationOf(reservationId) != null) open(reservationId)
     }
 
     private fun open(reservationId: String) {
@@ -266,6 +299,14 @@ class ReservationsViewModel(
         if (!state.canChangeOpenReservation) return
         close()
         _effects.trySend(ReservationsEffect.NavigateToChange(reservation.id))
+    }
+
+    private fun checkInOpen() {
+        val state = _state.value
+        val reservation = state.openReservation ?: return
+        if (!state.canCheckInOpen) return
+        close()
+        _effects.trySend(ReservationsEffect.NavigateToCheckIn(reservation.id))
     }
 
     private fun cancel() {

@@ -583,7 +583,7 @@ service cloud.firestore {
       function isValidRoom(room) {
         return room.keys().hasAll(['number', 'roomTypeId', 'floor', 'occupancy', 'housekeeping', 'active'])
           && room.keys().hasOnly(['number', 'roomTypeId', 'floor', 'occupancy', 'housekeeping', 'expectedCheckOutDate',
-            'active', 'housekeepingChangedBy', 'housekeepingChangedAt'])
+            'stayReservationId', 'active', 'housekeepingChangedBy', 'housekeepingChangedAt'])
           && room.number is int
           && room.number >= 1
           && room.number <= 9999
@@ -603,6 +603,7 @@ service cloud.firestore {
           && room.occupancy == 'vacant'
           && room.housekeeping == 'clean'
           && room.get('expectedCheckOutDate', null) == null
+          && room.get('stayReservationId', null) == null
           && room.get('housekeepingChangedBy', null) == null
           && room.get('housekeepingChangedAt', null) == null;
       }
@@ -628,9 +629,32 @@ service cloud.firestore {
           && room.housekeepingChangedAt == request.time;
       }
 
+      // RF-EST-01 to RF-EST-03: a free room becomes occupied only in the check-in of a reservation of
+      // its own, in the same transaction, until the day that reservation leaves. It must be clean,
+      // unless an administrator hands it over with a reason, which stays in the event of the check-in.
+      function isOccupiedByCheckIn() {
+        let room = request.resource.data;
+        let reservationPath = /databases/$(database)/documents/Reservations/$(room.stayReservationId);
+        let reservation = getAfter(reservationPath).data;
+        let event = getAfter(/databases/$(database)/documents/Reservations/$(room.stayReservationId)/events/$(reservation.lastEventId)).data;
+        return room.diff(resource.data).affectedKeys().hasOnly(['occupancy', 'expectedCheckOutDate', 'stayReservationId'])
+          && resource.data.occupancy == 'vacant'
+          && resource.data.active == true
+          && room.occupancy == 'occupied'
+          && reservation.state == 'checked_in'
+          && reservation.roomId == roomId
+          && room.expectedCheckOutDate == reservation.checkOutDate
+          && event.type == 'checked_in'
+          && event.at == request.time
+          && (resource.data.housekeeping == 'clean'
+            || (isAdmin() && event.get('reason', null) is string && event.reason.size() > 0));
+      }
+
       allow read: if isActiveEmployee();
       allow create: if isAdmin() && isNewRoom(request.resource.data);
-      allow update: if (isAdmin() && isDataChange()) || (isActiveEmployee() && isHousekeepingByHand());
+      allow update: if (isAdmin() && isDataChange())
+        || (isActiveEmployee() && isHousekeepingByHand())
+        || (isReceptionOrAdmin() && isOccupiedByCheckIn());
       // A room is deactivated, never deleted: its reservations and tasks point to it.
       allow delete: if false;
     }
@@ -668,12 +692,15 @@ service cloud.firestore {
           && guest.createdAt == request.time;
       }
 
-      // What the reception types, signed; never who created it nor the authorization of the data.
+      // What the reception types, signed; never who created it. Decision 6A of M12: the authorization
+      // of the data is only written now, at the check-in, and the check-in checks that it was.
       function isGuestEdit() {
         let guest = request.resource.data;
+        let changed = guest.diff(resource.data).affectedKeys();
         return isValidGuest(guest)
-          && guest.diff(resource.data).affectedKeys().hasOnly(['fullName', 'phone', 'documentType', 'documentNumber',
-            'nationality', 'email', 'searchKeys', 'updatedBy', 'updatedAt'])
+          && changed.hasOnly(['fullName', 'phone', 'documentType', 'documentNumber',
+            'nationality', 'email', 'searchKeys', 'dataConsentAt', 'updatedBy', 'updatedAt'])
+          && (!changed.hasAny(['dataConsentAt']) || guest.dataConsentAt == request.time)
           && guest.updatedBy == request.auth.uid
           && guest.updatedAt == request.time;
       }
@@ -693,7 +720,7 @@ service cloud.firestore {
             'adults', 'children', 'nightlyRates', 'taxAmount', 'total', 'paidAmount', 'source', 'state', 'notes'])
           && reservation.keys().hasOnly(['guestId', 'guestName', 'roomId', 'roomNumber', 'checkInDate', 'checkOutDate',
             'adults', 'children', 'nightlyRates', 'taxAmount', 'total', 'paidAmount', 'source', 'state', 'notes',
-            'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'lastEventId'])
+            'companions', 'checkedInAt', 'checkedInBy', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'lastEventId'])
           && reservation.guestId is string
           && reservation.guestName is string
           && reservation.roomId is string
@@ -721,7 +748,9 @@ service cloud.firestore {
           && reservation.source in ['direct', 'phone', 'whatsapp', 'agency']
           && reservation.state in ['confirmed', 'checked_in', 'checked_out', 'cancelled', 'no_show']
           && reservation.notes is string
-          && reservation.notes.size() <= 500;
+          && reservation.notes.size() <= 500
+          && reservation.get('companions', []) is list
+          && reservation.get('companions', []).size() <= 19;
       }
 
       // An active room, for no more people than its type takes. The days were checked by the app
@@ -751,7 +780,45 @@ service cloud.firestore {
           && reservation.createdBy == request.auth.uid
           && reservation.createdAt == request.time
           && reservation.get('updatedBy', null) == null
-          && reservation.get('lastEventId', null) == null;
+          && reservation.get('lastEventId', null) == null
+          && reservation.get('companions', []).size() == 0
+          && reservation.get('checkedInAt', null) == null
+          && reservation.get('checkedInBy', null) == null;
+      }
+
+      // RF-EST-01 and decisions 4A to 6A of M12: what every check-in writes in the same transaction.
+      // Its event, signed now; one companion for each person besides the guest; the room occupied by
+      // this reservation; and the guest with their document and the authorization of their data.
+      // The app checks the operational day; here, only that it is the day of the arrival or the next.
+      function isCheckInOf(reservation) {
+        let event = getAfter(/databases/$(database)/documents/Reservations/$(reservationId)/events/$(reservation.lastEventId)).data;
+        let room = getAfter(/databases/$(database)/documents/Rooms/$(reservation.roomId)).data;
+        let guest = getAfter(/databases/$(database)/documents/Guests/$(reservation.guestId)).data;
+        return reservation.lastEventId is string
+          && event.type == 'checked_in'
+          && reservation.checkedInBy == request.auth.uid
+          && reservation.checkedInAt == request.time
+          && reservation.companions.size() == reservation.adults + reservation.children - 1
+          && request.time >= startOfDay(reservation.checkInDate)
+          && request.time < startOfDay(reservation.checkInDate) + duration.value(2, 'd')
+          && room.occupancy == 'occupied'
+          && room.stayReservationId == reservationId
+          && guest.dataConsentAt == request.time
+          && guest.get('documentNumber', null) is string;
+      }
+
+      // RF-EST-02 with decision 3A of M12: a guest without a reservation, created already checked in.
+      function isWalkIn(reservation) {
+        return isValidReservation(reservation)
+          && reservation.state == 'checked_in'
+          && reservation.paidAmount == 0
+          && isStayInRoom(reservation)
+          && (reservation.nightlyRates[0] == baseRateOf(reservation) || isAdmin())
+          && exists(/databases/$(database)/documents/Guests/$(reservation.guestId))
+          && reservation.createdBy == request.auth.uid
+          && reservation.createdAt == request.time
+          && reservation.get('updatedBy', null) == null
+          && isCheckInOf(reservation);
       }
 
       // Decision 1A: every change is signed and writes its event to the history in the same transaction.
@@ -792,9 +859,30 @@ service cloud.firestore {
               && isSignedWith('no_show')));
       }
 
+      // RF-EST-01 and RF-EST-03: the guest of a confirmed reservation arrives. If its room was not
+      // ready, the reservation may move to another one in the same check-in, priced like RF-RES-05.
+      function isCheckIn() {
+        let before = resource.data;
+        let after = request.resource.data;
+        return before.state == 'confirmed'
+          && after.state == 'checked_in'
+          && isValidReservation(after)
+          && after.diff(before).affectedKeys().hasOnly(['state', 'roomId', 'roomNumber', 'nightlyRates', 'taxAmount', 'total',
+            'companions', 'checkedInAt', 'checkedInBy', 'updatedBy', 'updatedAt', 'lastEventId'])
+          && isStayInRoom(after)
+          && (after.nightlyRates[0] == before.nightlyRates[0] || after.nightlyRates[0] == baseRateOf(after) || isAdmin())
+          && isSignedWith('checked_in')
+          && isCheckInOf(after);
+      }
+
+      // Firestore evaluates at most 1,000 expressions per request, and a check-in also checks its
+      // room, its guest and its event: each write goes only through the rule of the state it leaves.
       allow read: if isReceptionOrAdmin();
-      allow create: if isReceptionOrAdmin() && isNewReservation(request.resource.data);
-      allow update: if isReceptionOrAdmin() && (isModification() || isClosing());
+      allow create: if isReceptionOrAdmin()
+        && (request.resource.data.state == 'checked_in' ? isWalkIn(request.resource.data) : isNewReservation(request.resource.data));
+      allow update: if isReceptionOrAdmin()
+        && (request.resource.data.state == 'checked_in' ? isCheckIn()
+          : request.resource.data.state == 'confirmed' ? isModification() : isClosing());
       // Reservations are never deleted (RNF-11): they are cancelled with a reason.
       allow delete: if false;
 
@@ -803,10 +891,11 @@ service cloud.firestore {
         function isEventOfTheChange(event) {
           return event.keys().hasAll(['type', 'by', 'at'])
             && event.keys().hasOnly(['type', 'by', 'at', 'reason', 'before', 'after'])
-            && event.type in ['modified', 'cancelled', 'no_show']
+            && event.type in ['modified', 'cancelled', 'no_show', 'checked_in']
             && event.by == request.auth.uid
             && event.at == request.time
             && (event.type != 'cancelled' || (event.reason is string && event.reason.size() > 0 && event.reason.size() <= 500))
+            && (event.get('reason', null) == null || (event.reason is string && event.reason.size() <= 500))
             && getAfter(/databases/$(database)/documents/Reservations/$(reservationId)).data.lastEventId == eventId;
         }
 
@@ -827,7 +916,7 @@ service cloud.firestore {
           && isDay(night.date)
           && nightId == night.roomId + '_' + night.date
           && reservation.roomId == night.roomId
-          && reservation.state == 'confirmed'
+          && reservation.state in ['confirmed', 'checked_in']
           && night.date >= reservation.checkInDate
           && night.date < reservation.checkOutDate
           && night.arrival == (night.date == reservation.checkInDate);

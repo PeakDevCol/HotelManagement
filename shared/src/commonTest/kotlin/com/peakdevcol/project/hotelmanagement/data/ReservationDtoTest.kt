@@ -18,6 +18,9 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.fakes.day
 import com.peakdevcol.project.hotelmanagement.fakes.reservation
 import dev.gitlive.firebase.firestore.Timestamp
+import com.peakdevcol.project.hotelmanagement.domain.model.StayCompanion
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toFields
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.code
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -57,6 +60,31 @@ class ReservationDtoTest {
     }
 
     @Test
+    fun aWalkInIsStoredCheckedInWithItsCompanionsAndTheArrivalOfTheServer() {
+        val companions = listOf(
+            StayCompanion("Juan Rojas", adult = true, documentType = DocumentType.CC, documentNumber = "79111222"),
+            StayCompanion("Sofía Rojas", adult = false),
+        )
+        val made = reservation("r1", roomId = "r-204", checkIn = "2026-11-22", checkOut = "2026-11-23")
+            .copy(state = ReservationState.CHECKED_IN, companions = companions, checkedInBy = "reception")
+
+        val dto = made.toNewDto()
+
+        assertEquals("checked_in", dto.state)
+        assertEquals(Timestamp.ServerTimestamp, dto.checkedInAt)
+        assertEquals("cc", dto.companions.first().documentType)
+        assertEquals(made, dto.copy(createdAt = null, checkedInAt = null).toReservation("r1"))
+        assertNull(reservation("r2", roomId = "r-204", checkIn = "2026-11-22", checkOut = "2026-11-23").toNewDto().checkedInAt, "a reservation arrives later")
+    }
+
+    @Test
+    fun aCompanionGoesAsAMapInsideTheUpdateOfTheCheckIn() {
+        val fields = StayCompanion("Sofía Rojas", adult = false).toFields()
+
+        assertEquals(mapOf("fullName" to "Sofía Rojas", "adult" to false, "documentType" to null, "documentNumber" to null), fields)
+    }
+
+    @Test
     fun theCodesOfSectionEightAreReadBack() {
         val dto = ReservationDto(checkInDate = "2026-11-30", checkOutDate = "2026-12-01", source = "whatsapp", state = "checked_in")
 
@@ -65,6 +93,7 @@ class ReservationDtoTest {
         assertEquals(ReservationSource.WHATSAPP, read.source)
         assertEquals(ReservationState.CHECKED_IN, read.state)
         assertEquals(ReservationState.NO_SHOW, dto.copy(state = "no_show").toReservation("r1")!!.state)
+        assertEquals("checked_in", ReservationEventType.CHECKED_IN.code())
         assertNull(dto.copy(checkInDate = "30/11/2026").toReservation("r1"), "wrong days never become wrong nights")
     }
 

@@ -43,6 +43,13 @@ import com.peakdevcol.project.hotelmanagement.resources.reservation_error_rate
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_rate_not_allowed
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_too_many_nights
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_unknown
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_not_arrival_day
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_guest_without_document
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_duplicate_document
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_incomplete_companion
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_no_data_consent
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_room_not_ready
+import com.peakdevcol.project.hotelmanagement.ui.rooms.label
 import com.peakdevcol.project.hotelmanagement.resources.reservation_nights
 import com.peakdevcol.project.hotelmanagement.resources.reservation_source_agency
 import com.peakdevcol.project.hotelmanagement.resources.reservation_source_direct
@@ -82,6 +89,12 @@ fun ReservationError.text(): String = when (this) {
     ReservationError.NotOverdue -> stringResource(Res.string.reservation_error_not_overdue)
     ReservationError.NoSession -> stringResource(Res.string.reservation_error_no_session)
     ReservationError.NotAllowed -> stringResource(Res.string.reservation_error_not_allowed)
+    ReservationError.NotArrivalDay -> stringResource(Res.string.reservation_error_not_arrival_day)
+    ReservationError.GuestWithoutDocument -> stringResource(Res.string.reservation_error_guest_without_document)
+    ReservationError.DuplicateDocument -> stringResource(Res.string.reservation_error_duplicate_document)
+    is ReservationError.IncompleteCompanion -> stringResource(Res.string.reservation_error_incomplete_companion, index + 1)
+    ReservationError.NoDataConsent -> stringResource(Res.string.reservation_error_no_data_consent)
+    is ReservationError.RoomNotReady -> stringResource(Res.string.reservation_error_room_not_ready, stringResource(status.label()))
     ReservationError.NoConnection -> stringResource(Res.string.reservation_error_no_connection)
     ReservationError.Unknown -> stringResource(Res.string.reservation_error_unknown)
 }

@@ -9,14 +9,18 @@ import com.peakdevcol.project.hotelmanagement.domain.model.DocumentType
 import com.peakdevcol.project.hotelmanagement.domain.model.Guest
 import com.peakdevcol.project.hotelmanagement.domain.model.GuestError
 import com.peakdevcol.project.hotelmanagement.domain.model.GuestFields
+import com.peakdevcol.project.hotelmanagement.domain.model.MAX_RESERVATION_NIGHTS
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_RESERVATION_NOTES_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_ROOM_CAPACITY
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationStart
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationSource
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.StayPrice
+import com.peakdevcol.project.hotelmanagement.domain.model.canBeHandedOverAnyway
+import com.peakdevcol.project.hotelmanagement.domain.model.status
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateReservationUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationContextUseCase
@@ -27,6 +31,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ReservationRequest
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveGuestUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SearchGuestsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.StayRequest
+import com.peakdevcol.project.hotelmanagement.domain.usecase.WalkInUseCase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -103,8 +108,19 @@ data class NewReservationState(
     val isReserving: Boolean = false,
     /** Why the last attempt to reserve failed. */
     val error: ReservationError? = null,
+    /** RF-EST-02 with decision 3A: the guest is at the front desk, so the stay starts today and ends in the check-in. */
+    val walkIn: Boolean = false,
+    /** What the check-in asks for, when [walkIn]. */
+    val checkInForm: CheckInForm = CheckInForm(),
 ) {
-    val availableRooms: List<AvailableRoom> get() = (roomSearch as? RoomSearch.Found)?.rooms.orEmpty()
+    /**
+     * RF-RES-03: the free rooms. For a guest at the front desk, only those that can be handed over
+     * (RF-EST-03): Disponible, or, for an administrator, free and still being cleaned.
+     */
+    val availableRooms: List<AvailableRoom>
+        get() = (roomSearch as? RoomSearch.Found)?.rooms.orEmpty().filter { available ->
+            !walkIn || available.room.status == RoomStatus.AVAILABLE || (canChangeRate && available.room.canBeHandedOverAnyway)
+        }
 
     val selectedRoom: AvailableRoom? get() = availableRooms.firstOrNull { it.room.id == roomId }
 
@@ -121,6 +137,9 @@ data class NewReservationState(
     val canReserve: Boolean get() = price != null && guest != null && !isReserving
 
     val isChange: Boolean get() = changing != null
+
+    /** RF-EST-03: an administrator hands over a room that is not Disponible with a reason. */
+    val needsHandoverReason: Boolean get() = walkIn && selectedRoom?.let { it.room.status != RoomStatus.AVAILABLE } == true
 }
 
 sealed interface NewReservationIntent {
@@ -148,19 +167,31 @@ sealed interface NewReservationIntent {
     data class RateChange(val text: String) : NewReservationIntent
     data class NotesChange(val text: String) : NewReservationIntent
     data object Reserve : NewReservationIntent
+
+    /** RF-EST-02: "Llega ahora". */
+    data class WalkInChange(val walkIn: Boolean) : NewReservationIntent
+    data class NightsChange(val nights: Int) : NewReservationIntent
+    data class CheckInFormChange(val intent: CheckInFormIntent) : NewReservationIntent
 }
 
 sealed interface NewReservationEffect {
     data class Reserved(val guestName: String, val roomNumber: Int) : NewReservationEffect
     data class Changed(val guestName: String, val roomNumber: Int) : NewReservationEffect
+    data class CheckedIn(val guestName: String, val roomNumber: Int) : NewReservationEffect
     data class GuestFailed(val error: GuestError) : NewReservationEffect
 }
 
 /**
  * What the screen opens on: a reservation from nothing, from a free night of the calendar
  * ([start], decision 1A of the third PR of M11), or the change of [reservationId] (RF-RES-05).
+ * With [walkIn], the guest arrives now, in [walkInRoomId] when it opens from the board (decision 3A of M12).
  */
-data class NewReservationArguments(val reservationId: String? = null, val start: ReservationStart? = null)
+data class NewReservationArguments(
+    val reservationId: String? = null,
+    val start: ReservationStart? = null,
+    val walkIn: Boolean = false,
+    val walkInRoomId: String? = null,
+)
 
 /**
  * RF-RES-01 to RF-RES-03: a reservation in one screen. The days and the people find the free
@@ -176,6 +207,7 @@ class NewReservationViewModel(
     private val createReservation: CreateReservationUseCase,
     private val loadReservationToChange: LoadReservationToChangeUseCase,
     private val modifyReservation: ModifyReservationUseCase,
+    private val walkInGuest: WalkInUseCase,
     /** RNF-12: each search reads up to 20 guests, so it waits for a pause in the typing. */
     private val guestSearchDelay: Duration = GUEST_SEARCH_DELAY,
 ) : ViewModel() {
@@ -197,6 +229,10 @@ class NewReservationViewModel(
             val start = arguments.start
             when {
                 reservationId != null -> startChange(reservationId)
+                arguments.walkIn -> {
+                    _state.update { it.copy(isStarting = false, roomId = arguments.walkInRoomId) }
+                    changeWalkIn(walkIn = true)
+                }
                 start != null && start.checkIn >= context.today -> startFrom(start)
                 else -> _state.update { it.copy(isStarting = false) }
             }
@@ -258,7 +294,34 @@ class NewReservationViewModel(
             is NewReservationIntent.RateChange -> _state.update { it.copy(rateText = intent.text.filter(Char::isDigit).take(MAX_RATE_DIGITS), error = null) }
             is NewReservationIntent.NotesChange -> _state.update { it.copy(notes = intent.text.take(MAX_RESERVATION_NOTES_LENGTH)) }
             NewReservationIntent.Reserve -> reserve()
+            is NewReservationIntent.WalkInChange -> changeWalkIn(intent.walkIn)
+            is NewReservationIntent.NightsChange -> changeNights(intent.nights)
+            is NewReservationIntent.CheckInFormChange -> _state.update { it.copy(checkInForm = it.checkInForm.reduce(intent.intent), error = null) }
         }
+    }
+
+    // RF-EST-02: the stay starts on the operational day; its nights are kept when there were some.
+    private fun changeWalkIn(walkIn: Boolean) {
+        val state = _state.value
+        val today = state.today ?: return
+        if (state.isChange || walkIn == state.walkIn) return
+        val nights = state.stay?.nightCount?.coerceIn(1, MAX_RESERVATION_NIGHTS) ?: 1
+        _state.update {
+            it.copy(
+                walkIn = walkIn,
+                stay = if (walkIn) Stay(today, today.plusDays(nights.toLong())) else it.stay,
+                checkInForm = CheckInForm.of(it.guest, it.adults, it.children),
+                error = null,
+            )
+        }
+        if (_state.value.stay != null) searchRooms()
+    }
+
+    private fun changeNights(nights: Int) {
+        val today = _state.value.today ?: return
+        if (!_state.value.walkIn) return
+        _state.update { it.copy(stay = Stay(today, today.plusDays(nights.coerceIn(1, MAX_RESERVATION_NIGHTS).toLong())), error = null) }
+        searchRooms()
     }
 
     private fun chooseDates(firstEpochDay: Long, lastEpochDay: Long) {
@@ -268,7 +331,7 @@ class NewReservationViewModel(
     }
 
     private fun changePeople(change: (NewReservationState) -> NewReservationState) {
-        _state.update { change(it).copy(error = null) }
+        _state.update { state -> change(state).let { it.copy(error = null, checkInForm = it.checkInForm.resizedFor(it.adults, it.children)) } }
         if (_state.value.stay != null) searchRooms()
     }
 
@@ -284,11 +347,10 @@ class NewReservationViewModel(
                 onFailure = { RoomSearch.Failed(it as? ReservationError ?: ReservationError.Unknown) },
             )
             _state.update { current ->
-                val stillFree = (search as? RoomSearch.Found)?.rooms.orEmpty().any { it.room.id == current.roomId }
-                val chosen = (search as? RoomSearch.Found)?.rooms?.firstOrNull { it.room.id == current.roomId }
+                val chosen = current.copy(roomSearch = search).availableRooms.firstOrNull { it.room.id == current.roomId }
                 current.copy(
                     roomSearch = search,
-                    roomId = current.roomId.takeIf { stillFree },
+                    roomId = chosen?.room?.id,
                     rateText = if (chosen == null) "" else current.rateText.ifEmpty { chosen.nightlyRate.toString() },
                 )
             }
@@ -320,7 +382,7 @@ class NewReservationViewModel(
 
     private fun selectGuest(guestId: String) = _state.update { state ->
         val found = (state.guestSearch as? GuestSearch.Found)?.guests?.firstOrNull { it.id == guestId } ?: return@update state
-        state.copy(guest = found, guestQuery = "", guestSearch = GuestSearch.Idle, error = null)
+        state.copy(guest = found, guestQuery = "", guestSearch = GuestSearch.Idle, error = null, checkInForm = CheckInForm.of(found, state.adults, state.children))
     }
 
     // What was typed to search starts the new guest: a document if it has digits, a name otherwise.
@@ -357,6 +419,7 @@ class NewReservationViewModel(
                     isSavingGuest = false,
                     guestForm = fieldError?.let { form.copy(error = it) },
                     guest = result.getOrNull() ?: state.guest,
+                    checkInForm = result.getOrNull()?.let { saved -> CheckInForm.of(saved, state.adults, state.children) } ?: state.checkInForm,
                     guestQuery = if (result.isSuccess) "" else state.guestQuery,
                     guestSearch = if (result.isSuccess) GuestSearch.Idle else state.guestSearch,
                     error = null,
@@ -375,18 +438,19 @@ class NewReservationViewModel(
         viewModelScope.launch {
             val stayRequest = StayRequest(state.roomId, stay, state.adults, state.children, state.nightlyRate)
             val original = state.changing
-            val result = if (original == null) {
-                createReservation(ReservationRequest(state.guest, state.roomId, stay, state.adults, state.children, state.nightlyRate, state.source, state.notes))
-            } else {
-                modifyReservation(original, ReservationChangeRequest(stayRequest, state.source, state.notes))
+            val request = ReservationRequest(state.guest, state.roomId, stay, state.adults, state.children, state.nightlyRate, state.source, state.notes)
+            val result = when {
+                original != null -> modifyReservation(original, ReservationChangeRequest(stayRequest, state.source, state.notes))
+                state.walkIn -> walkInGuest(request, state.checkInForm.toDetails().let { if (state.needsHandoverReason) it else it.copy(handoverReason = "") })
+                else -> createReservation(request)
             }
             result.fold(
                 onSuccess = { reservation ->
                     _state.update { it.copy(isReserving = false) }
-                    val done = if (original == null) {
-                        NewReservationEffect.Reserved(reservation.guestName, reservation.roomNumber)
-                    } else {
-                        NewReservationEffect.Changed(reservation.guestName, reservation.roomNumber)
+                    val done = when {
+                        original != null -> NewReservationEffect.Changed(reservation.guestName, reservation.roomNumber)
+                        state.walkIn -> NewReservationEffect.CheckedIn(reservation.guestName, reservation.roomNumber)
+                        else -> NewReservationEffect.Reserved(reservation.guestName, reservation.roomNumber)
                     }
                     _effects.send(done)
                 },

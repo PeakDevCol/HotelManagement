@@ -34,6 +34,9 @@ enum class ReservationEventType {
 
     /** RF-RES-07. */
     NO_SHOW,
+
+    /** RF-EST-01 and RF-EST-02. Its reason is why an administrator handed over a room that was not ready (RF-EST-03). */
+    CHECKED_IN,
 }
 
 /**
@@ -45,7 +48,7 @@ data class ReservationEvent(
     val type: ReservationEventType,
     val by: String,
     val at: Instant? = null,
-    /** Why it was cancelled (RF-RES-06). */
+    /** Why it was cancelled (RF-RES-06), or why a room that was not ready was handed over (RF-EST-03). */
     val reason: String? = null,
     /** What the reservation was and became, when it was modified. */
     val before: ReservationSnapshot? = null,
@@ -93,16 +96,18 @@ data class TodayArrival(val reservation: Reservation, val roomStatus: RoomStatus
 
 /**
  * RF-RES-07 and RF-RES-09: what reception has to do today. [overdue] are the confirmed reservations
- * whose day of arrival is over, to be marked as not arrived.
+ * whose day of arrival is over, to be marked as not arrived. [inHouse] are the guests in the hotel
+ * (RF-EST-04), by room.
  */
 data class TodayReservations(
     val today: CalendarDate,
     val arrivals: List<TodayArrival> = emptyList(),
     val departures: List<Reservation> = emptyList(),
     val overdue: List<Reservation> = emptyList(),
+    val inHouse: List<Reservation> = emptyList(),
 ) {
     val isEmpty: Boolean get() = arrivals.isEmpty() && departures.isEmpty() && overdue.isEmpty()
 
     fun reservationOf(reservationId: String): Reservation? =
-        (arrivals.map { it.reservation } + departures + overdue).firstOrNull { it.id == reservationId }
+        (arrivals.map { it.reservation } + departures + overdue + inHouse).firstOrNull { it.id == reservationId }
 }

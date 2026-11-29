@@ -3,9 +3,7 @@ package com.peakdevcol.project.hotelmanagement.data.firebase
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.ReservationDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.ReservationEventDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.code
-import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toEvent
-import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toReservation
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
@@ -53,7 +51,7 @@ internal class FirestoreReservationChangeRepository(
             *signedBy(event),
         )
         setEvent(original.id, event)
-        moveNights(original, updated)
+        moveNights(nights, original, updated)
     }
 
     override suspend fun close(original: Reservation, event: ReservationEvent): Result<Unit> = change(original) {
@@ -85,18 +83,7 @@ internal class FirestoreReservationChangeRepository(
     )
 
     private fun Transaction.setEvent(reservationId: String, event: ReservationEvent) {
-        set(reservations.document(reservationId).collection(RESERVATION_EVENTS).document(event.id), event.toNewDto())
-    }
-
-    // Only what differs: the nights both hold stay, with the mark of the arrival corrected.
-    private fun Transaction.moveNights(original: Reservation, updated: Reservation) {
-        val before = original.roomNights.associateBy { it.id }
-        val after = updated.roomNights.associateBy { it.id }
-        (before.keys - after.keys).forEach { id -> delete(nights.document(id)) }
-        (after.keys - before.keys).forEach { id -> set(nights.document(id), after.getValue(id).toDto()) }
-        (after.keys intersect before.keys)
-            .filter { id -> after.getValue(id).arrival != before.getValue(id).arrival }
-            .forEach { id -> update(nights.document(id), ROOM_NIGHT_ARRIVAL_FIELD to after.getValue(id).arrival) }
+        setEvent(reservations, reservationId, event)
     }
 
     /** Still confirmed and with everything the employee saw. */

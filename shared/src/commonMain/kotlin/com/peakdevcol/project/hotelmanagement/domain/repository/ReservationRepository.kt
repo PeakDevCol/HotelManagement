@@ -4,6 +4,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.Guest
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
+import com.peakdevcol.project.hotelmanagement.domain.model.Room
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
 import kotlinx.coroutines.flow.Flow
 
@@ -59,6 +60,20 @@ interface ReservationChangeRepository {
 
     /** Cancels it or marks it as not arrived, as [event] says, and releases all its nights. */
     suspend fun close(original: Reservation, event: ReservationEvent): Result<Unit>
+}
+
+/**
+ * RF-EST-01 to RF-EST-03: the check-in. The reservation, its event, the guest with the
+ * authorization of their data (decision 6A of M12) and the room, which becomes occupied, are
+ * written in one transaction with the time of the server. They need connection (RNF-04) and fail
+ * with `ReservationError.Changed` when the reservation or [room] are no longer as they were seen.
+ */
+interface CheckInRepository {
+    /** Checks in [original] as [checkedIn], which may be in another room: then its nights move there too. */
+    suspend fun checkIn(original: Reservation, checkedIn: Reservation, guest: Guest, room: Room, event: ReservationEvent): Result<Unit>
+
+    /** RF-EST-02: creates [reservation] already checked in, with its nights, in [room]. */
+    suspend fun walkIn(reservation: Reservation, guest: Guest, room: Room, event: ReservationEvent): Result<Unit>
 }
 
 /** Decision 1A of the second PR of M11: the history of a reservation, read when its detail opens. */

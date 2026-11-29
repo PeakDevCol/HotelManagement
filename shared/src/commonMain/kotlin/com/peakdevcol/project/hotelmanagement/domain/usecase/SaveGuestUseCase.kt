@@ -22,15 +22,16 @@ class SaveGuestUseCase(
     suspend operator fun invoke(existing: Guest?, fields: GuestFields): Result<Guest> {
         val userId = authRepository.currentUserId() ?: return Result.failure(GuestError.NoSession)
         val guest = fields.toGuest(id = existing?.id ?: newId(), existing = existing).getOrElse { return Result.failure(it) }
-        if (hasDocumentOfAnother(guest).getOrElse { return Result.failure(it) }) return Result.failure(GuestError.DuplicateDocument)
+        if (guestRepository.hasDocumentOfAnother(guest).getOrElse { return Result.failure(it) }) return Result.failure(GuestError.DuplicateDocument)
         val saved = if (existing == null) guestRepository.create(guest, createdBy = userId) else guestRepository.update(guest, updatedBy = userId)
         return saved.map { guest }
     }
+}
 
-    private suspend fun hasDocumentOfAnother(guest: Guest): Result<Boolean> {
-        val number = guest.documentNumber ?: return Result.success(false)
-        return guestRepository.search(number.searchable(), SearchGuestsUseCase.SEARCH_LIMIT).map { found ->
-            found.any { other -> other.id != guest.id && other.documentType == guest.documentType && other.documentNumber == number }
-        }
+/** RF-RES-01: whether another guest already has the document of [guest]. The app checks it, as with the numbers of the rooms. */
+internal suspend fun GuestRepository.hasDocumentOfAnother(guest: Guest): Result<Boolean> {
+    val number = guest.documentNumber ?: return Result.success(false)
+    return search(number.searchable(), SearchGuestsUseCase.SEARCH_LIMIT).map { found ->
+        found.any { other -> other.id != guest.id && other.documentType == guest.documentType && other.documentNumber == number }
     }
 }

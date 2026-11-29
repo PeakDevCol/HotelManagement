@@ -6,7 +6,6 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationSource
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
-import com.peakdevcol.project.hotelmanagement.domain.model.User
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.model.newId
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
@@ -44,27 +43,28 @@ class CreateReservationUseCase(
         val guest = request.guest ?: return Result.failure(ReservationError.MissingGuest)
         val stayRequest = StayRequest(request.roomId, request.stay, request.adults, request.children, request.nightlyRate)
         val planned = stayPlanner.plan(stayRequest, byAdministrator = StayPlanner.canChangeRate(user.type)).getOrElse { return Result.failure(it) }
-        val reservation = newReservation(request, guest, planned, user)
+        val reservation = newReservation(request, guest, planned, user.id)
         return reservationRepository.create(reservation).fold(
             onSuccess = { Result.success(reservation) },
             // The rules reject a night someone else took in the meantime: it reads as that, if so.
             onFailure = { error -> Result.failure(stayPlanner.nightsTaken(planned.room.id, request.stay).getOrNull() ?: error) },
         )
     }
-
-    private fun newReservation(request: ReservationRequest, guest: Guest, planned: PlannedStay, user: User) = Reservation(
-        id = newId(),
-        guestId = guest.id,
-        guestName = guest.fullName,
-        roomId = planned.room.id,
-        roomNumber = planned.room.number,
-        stay = request.stay,
-        adults = request.adults,
-        children = request.children,
-        nightlyRates = List(planned.price.nights) { planned.price.nightlyRate },
-        taxAmount = planned.price.taxAmount,
-        source = request.source,
-        notes = request.notes.trim().take(MAX_RESERVATION_NOTES_LENGTH),
-        createdBy = user.id,
-    )
 }
+
+/** A confirmed reservation of [guest] for the [planned] stay, created by [createdBy]. */
+internal fun newReservation(request: ReservationRequest, guest: Guest, planned: PlannedStay, createdBy: String) = Reservation(
+    id = newId(),
+    guestId = guest.id,
+    guestName = guest.fullName,
+    roomId = planned.room.id,
+    roomNumber = planned.room.number,
+    stay = request.stay,
+    adults = request.adults,
+    children = request.children,
+    nightlyRates = List(planned.price.nights) { planned.price.nightlyRate },
+    taxAmount = planned.price.taxAmount,
+    source = request.source,
+    notes = request.notes.trim().take(MAX_RESERVATION_NOTES_LENGTH),
+    createdBy = createdBy,
+)

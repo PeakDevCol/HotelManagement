@@ -56,6 +56,11 @@ data class Reservation(
     val notes: String = "",
     /** What the guest has paid. The payments of the stay come with the check-in (RF-EST-09, M12). */
     val paidAmount: Long = 0,
+    /** Decision 5A of M12: who stays with the guest, registered at the check-in. */
+    val companions: List<StayCompanion> = emptyList(),
+    /** RF-EST-01: the real time of the arrival, from the server, and who received the guest. */
+    val checkedInAt: Instant? = null,
+    val checkedInBy: String? = null,
     val createdBy: String? = null,
     val createdAt: Instant? = null,
 ) {
@@ -128,6 +133,22 @@ sealed class ReservationError(message: String) : Exception(message) {
     data object NotOverdue : ReservationError("The day of the arrival is not over yet")
     data object NoSession : ReservationError("There is no session")
     data object NotAllowed : ReservationError("Only reception and the administrators make reservations")
+
+    /** Decision 4A of M12: the check-in is made on the operational day of the arrival. */
+    data object NotArrivalDay : ReservationError("The check-in is made on the day of the arrival")
+
+    /** RF-EST-01: the check-in needs the document of the guest (decision 5A of M11). */
+    data object GuestWithoutDocument : ReservationError("The guest needs a document")
+    data object DuplicateDocument : ReservationError("Another guest has that document")
+
+    /** Decision 5A of M12: the companion at [index] has no name, or is an adult without a document. */
+    data class IncompleteCompanion(val index: Int) : ReservationError("A companion is incomplete")
+
+    /** Decision 6A of M12: every check-in records that the guest authorized the treatment of their data. */
+    data object NoDataConsent : ReservationError("The authorization of the data is required")
+
+    /** RF-EST-03: only a Disponible room is handed over; an administrator hands over one being cleaned with a reason. */
+    data class RoomNotReady(val status: RoomStatus) : ReservationError("The room is not ready")
 
     /** RNF-04: reservations need connection, so two devices never hold the same night. */
     data object NoConnection : ReservationError("There is no connection")
