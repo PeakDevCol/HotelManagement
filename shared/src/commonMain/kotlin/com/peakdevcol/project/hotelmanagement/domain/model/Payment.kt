@@ -2,19 +2,28 @@ package com.peakdevcol.project.hotelmanagement.domain.model
 
 import kotlin.time.Instant
 
+/** RF-BAL-08: what a payment pays, the "origen" the balance filters by. */
+enum class PaymentSource {
+    /** An order: consumption. */
+    ORDER,
+
+    /** A stay: lodging (RF-EST-09). */
+    RESERVATION,
+}
+
 /**
  * A payment received (PRD, section 8). The balance and the cash closing are built from these,
  * so a payment is never edited.
  */
 data class Payment(
     val id: String,
-    /** What the order cost, taxes included. The tip goes apart (P15). */
+    /** What was paid, taxes included. The tip goes apart (P15). */
     val amount: Long,
     val tipAmount: Long,
     /** RF-BAL-07: the part of [amount] that is tax. */
     val taxAmount: Long,
     val method: PaymentMethod,
-    /** The order that was paid. */
+    /** The order or the reservation that was paid, as [source] says. */
     val sourceId: String,
     val receivedBy: String,
     val receivedAt: Instant,
@@ -24,6 +33,7 @@ data class Payment(
      */
     val destination: OrderDestination?,
     val lines: List<Product>,
+    val source: PaymentSource = PaymentSource.ORDER,
 )
 
 /** Why the payments could not be read. */

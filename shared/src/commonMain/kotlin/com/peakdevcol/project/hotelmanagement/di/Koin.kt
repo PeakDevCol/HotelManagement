@@ -11,6 +11,7 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCashClosing
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCategoryRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreDeviceRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCheckInRepository
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreStayPaymentRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreGuestRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreOrderRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestorePaymentRepository
@@ -41,6 +42,7 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.CashClosingRepos
 import com.peakdevcol.project.hotelmanagement.domain.repository.CategoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.DeviceRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.CheckInRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.StayPaymentRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.GuestRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.HousekeepingRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.LocationProvider
@@ -73,6 +75,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCheckInUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.WalkInUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStayPaymentUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateReservationUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationToChangeUseCase
@@ -221,6 +224,7 @@ private val dataModule = module {
     single<ReservationChangeRepository> { FirestoreReservationChangeRepository(firestore = lazy { Firebase.firestore }) }
     single<ReservationHistoryRepository> { FirestoreReservationHistoryRepository(firestore = lazy { Firebase.firestore }) }
     single<CheckInRepository> { FirestoreCheckInRepository(firestore = lazy { Firebase.firestore }) }
+    single<StayPaymentRepository> { FirestoreStayPaymentRepository(firestore = lazy { Firebase.firestore }) }
     single<ReceptionMarkingRepository> {
         val config = get<AppConfig>()
         FirebaseReceptionMarkingRepository(
@@ -353,6 +357,7 @@ private val domainModule = module {
         )
     }
     factory { WalkInUseCase(checkInPreparer = get(), stayPlanner = get(), settingsRepository = get(), checkInRepository = get()) }
+    factory { RegisterStayPaymentUseCase(checkInPreparer = get(), stayPaymentRepository = get()) }
 }
 
 private val uiModule = module {
@@ -392,6 +397,7 @@ private val uiModule = module {
             markNoShow = get(),
             observeOccupancy = get(),
             getReservationContext = get(),
+            registerStayPayment = get(),
         )
     }
     viewModel { parameters ->

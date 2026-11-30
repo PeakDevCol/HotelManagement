@@ -37,6 +37,9 @@ enum class ReservationEventType {
 
     /** RF-EST-01 and RF-EST-02. Its reason is why an administrator handed over a room that was not ready (RF-EST-03). */
     CHECKED_IN,
+
+    /** RF-EST-09: reception sees the payments of the stay here, since only an administrator reads `Payments`. */
+    PAYMENT,
 }
 
 /**
@@ -53,6 +56,9 @@ data class ReservationEvent(
     /** What the reservation was and became, when it was modified. */
     val before: ReservationSnapshot? = null,
     val after: ReservationSnapshot? = null,
+    /** RF-EST-09: what a payment was and how it came. */
+    val amount: Long? = null,
+    val method: PaymentMethod? = null,
 )
 
 /** What a modification changed, so the history names only that (decision 1A). */

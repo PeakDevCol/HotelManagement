@@ -21,6 +21,7 @@ import dev.gitlive.firebase.firestore.Timestamp
 import com.peakdevcol.project.hotelmanagement.domain.model.StayCompanion
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toFields
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.code
+import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -128,5 +129,18 @@ class ReservationEventDtoTest {
         assertEquals("2026-11-30", dto.before?.checkInDate)
         assertEquals(305, dto.after?.roomNumber)
         assertEquals(event, dto.copy(at = null).toEvent("e1"))
+    }
+
+    @Test
+    fun aPaymentEventKeepsItsAmountAndMethodAndTheReservationWhatWasPaid() {
+        val event = ReservationEvent(id = "p1", type = ReservationEventType.PAYMENT, by = "reception", amount = 100_000, method = PaymentMethod.CASH)
+
+        val dto = event.toNewDto()
+
+        assertEquals("payment", dto.type)
+        assertEquals("cash", dto.method)
+        assertEquals(event, dto.copy(at = null).toEvent("p1"))
+        val paid = reservation("r1", roomId = "r-204", checkIn = "2026-11-22", checkOut = "2026-11-23").copy(paidAmount = 100_000, paidTaxAmount = 15_966)
+        assertEquals(paid, paid.toNewDto().copy(createdAt = null).toReservation("r1"))
     }
 }

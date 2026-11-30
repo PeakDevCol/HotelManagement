@@ -17,12 +17,17 @@ fun OrderDestination.kind(): DestinationKind = when (this) {
     OrderDestination.Other -> DestinationKind.OTHER
 }
 
-/** RF-BAL-02: a null value does not filter. */
+/**
+ * RF-BAL-02: a null value does not filter. Decision 8A of M12: the destination and the product
+ * belong to the consumption, so filtering by them leaves the lodging out.
+ */
 data class BalanceFilter(
     val method: PaymentMethod? = null,
     val employeeId: String? = null,
     val destination: DestinationKind? = null,
     val productId: String? = null,
+    /** RF-BAL-08: consumption or lodging. */
+    val origin: PaymentSource? = null,
 )
 
 /**
@@ -67,6 +72,8 @@ data class BalanceSummary(
     val byEmployee: List<EmployeeSales>,
     /** What sold the most first. */
     val byProduct: List<ProductSales>,
+    /** Decision 8A of M12: the lodging, one concept next to the products; null when nothing of it is left after the filters. */
+    val lodging: BalanceTotals? = null,
 )
 
 /** An employee or a product the balance can be filtered by. */
@@ -122,6 +129,7 @@ data class BalanceReport(
                 .map { (employeeId, payments) -> EmployeeSales(employeeId, employeeNames[employeeId], payments.totals()) }
                 .sortedByDescending { it.totals.totalReceived },
             byProduct = sales.productSales(),
+            lodging = sales.filter { it.source == PaymentSource.RESERVATION }.takeIf { it.isNotEmpty() }?.totals(),
         )
     }
 }
@@ -129,7 +137,8 @@ data class BalanceReport(
 private fun Payment.matches(filter: BalanceFilter): Boolean =
     (filter.method == null || method == filter.method) &&
         (filter.employeeId == null || receivedBy == filter.employeeId) &&
-        (filter.destination == null || destination?.kind() == filter.destination)
+        (filter.destination == null || destination?.kind() == filter.destination) &&
+        (filter.origin == null || source == filter.origin)
 
 /**
  * Decision of 2026-11-17: filtering by a product shows what that product sold, not the whole

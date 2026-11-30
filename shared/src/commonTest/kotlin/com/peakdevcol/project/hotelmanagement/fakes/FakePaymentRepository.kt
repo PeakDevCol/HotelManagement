@@ -3,6 +3,7 @@ package com.peakdevcol.project.hotelmanagement.fakes
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDestination
 import com.peakdevcol.project.hotelmanagement.domain.model.Payment
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
+import com.peakdevcol.project.hotelmanagement.domain.model.PaymentSource
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentReadError
 import com.peakdevcol.project.hotelmanagement.domain.model.Product
 import com.peakdevcol.project.hotelmanagement.domain.repository.PaymentRepository
@@ -56,4 +57,19 @@ fun payment(
     receivedAt = Instant.parse(receivedAt),
     destination = destination,
     lines = lines,
+)
+
+/** RF-EST-09: a payment of a stay, without a tip, a destination or lines (decisions 7A and 8A of M12). */
+fun lodgingPayment(id: String, receivedAt: String, amount: Long, taxAmount: Long, method: PaymentMethod = PaymentMethod.CASH, receivedBy: String = "uid-1") = Payment(
+    id = id,
+    amount = amount,
+    tipAmount = 0,
+    taxAmount = taxAmount,
+    method = method,
+    sourceId = id,
+    receivedBy = receivedBy,
+    receivedAt = Instant.parse(receivedAt),
+    destination = null,
+    lines = emptyList(),
+    source = PaymentSource.RESERVATION,
 )

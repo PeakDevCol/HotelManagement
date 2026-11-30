@@ -29,6 +29,11 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskShe
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.main.LocalWideWindow
 import org.jetbrains.compose.resources.stringResource
+import com.peakdevcol.project.hotelmanagement.domain.model.PaymentSource
+import com.peakdevcol.project.hotelmanagement.resources.balance_filter_origin
+import com.peakdevcol.project.hotelmanagement.resources.balance_origin_order
+import com.peakdevcol.project.hotelmanagement.resources.balance_origin_reservation
+import org.jetbrains.compose.resources.StringResource
 
 /** RF-BAL-02: the filters work on the payments already read, so changing them costs no reads (RNF-12). */
 @Composable
@@ -39,6 +44,12 @@ fun BalanceFiltersSheet(state: BalanceState, onIntent: (BalanceIntent) -> Unit) 
         onDismiss = { onIntent(BalanceIntent.DismissFilters) },
         asDialog = LocalWideWindow.current,
     ) {
+        FilterGroup(
+            title = stringResource(Res.string.balance_filter_origin),
+            selected = filter.origin,
+            options = PaymentSource.entries.map { it to stringResource(it.label()) },
+            onSelect = { onIntent(BalanceIntent.FilterByOrigin(it)) },
+        )
         FilterGroup(
             title = stringResource(Res.string.balance_filter_method),
             selected = filter.method,
@@ -96,4 +107,10 @@ private fun <T> FilterGroup(title: String, selected: T?, options: List<Pair<T, S
             }
         }
     }
+}
+
+/** RF-BAL-08: consumption or lodging. */
+private fun PaymentSource.label(): StringResource = when (this) {
+    PaymentSource.ORDER -> Res.string.balance_origin_order
+    PaymentSource.RESERVATION -> Res.string.balance_origin_reservation
 }

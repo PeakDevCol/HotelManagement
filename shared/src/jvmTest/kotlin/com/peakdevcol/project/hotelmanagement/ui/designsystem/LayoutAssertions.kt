@@ -91,7 +91,10 @@ internal fun ComposeUiTest.assertNothingSpills(context: String, checkSplitWords:
                 problems += "$name queda cortado: se ve ${visible.short()} de ${bounds.short()}"
             }
             node.textLayout()?.let { layout -> problems += layout.problems(name, bounds, checkSplitWords) }
-            if (node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Disabled) == null) {
+            // An item that a scrolling row shows only in part, like the first tab once the last one
+            // is chosen, is touched whole after scrolling: its full size is what counts.
+            val cutByScroll = insideScroll && (visible.width < bounds.width - TOLERANCE_PX || visible.height < bounds.height - TOLERANCE_PX)
+            if (!cutByScroll && node.config.contains(SemanticsActions.OnClick) && node.config.getOrNull(SemanticsProperties.Disabled) == null) {
                 val touch = node.touchBoundsInRoot
                 if (touch.width < minimumTouch || touch.height < minimumTouch) problems += "$name: área táctil de ${touch.short()}, menor de 48 dp"
             }

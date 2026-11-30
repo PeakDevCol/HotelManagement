@@ -2,6 +2,7 @@ package com.peakdevcol.project.hotelmanagement.domain.repository
 
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.Guest
+import com.peakdevcol.project.hotelmanagement.domain.model.Payment
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.Room
@@ -74,6 +75,15 @@ interface CheckInRepository {
 
     /** RF-EST-02: creates [reservation] already checked in, with its nights, in [room]. */
     suspend fun walkIn(reservation: Reservation, guest: Guest, room: Room, event: ReservationEvent): Result<Unit>
+}
+
+/**
+ * RF-EST-09: the payments of a stay. The payment, what the reservation has paid and its event are
+ * written in one transaction with the time of the server. It needs connection (RNF-04) and fails
+ * with `ReservationError.Changed` when the reservation is no longer as [original].
+ */
+interface StayPaymentRepository {
+    suspend fun register(original: Reservation, payment: Payment, event: ReservationEvent): Result<Unit>
 }
 
 /** Decision 1A of the second PR of M11: the history of a reservation, read when its detail opens. */

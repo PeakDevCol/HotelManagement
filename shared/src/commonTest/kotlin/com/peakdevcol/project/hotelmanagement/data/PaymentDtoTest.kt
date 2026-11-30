@@ -11,6 +11,9 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.fakes.beer
 import com.peakdevcol.project.hotelmanagement.fakes.burger
 import dev.gitlive.firebase.firestore.Timestamp
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toStayPaymentDto
+import com.peakdevcol.project.hotelmanagement.domain.model.PaymentSource
+import com.peakdevcol.project.hotelmanagement.fakes.lodgingPayment
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -79,5 +82,21 @@ class PaymentDtoTest {
         )
 
         assertNull(unknown.toPayment("order_o-3"))
+    }
+
+    @Test
+    fun aPaymentOfAStayHasNoTipNorAnythingOfAnOrderAndReadsBackAsLodging() {
+        val stayPayment = lodgingPayment("reservation_ana_e1", "2026-11-22T15:00:00Z", amount = 100_000, taxAmount = 15_966, method = PaymentMethod.TRANSFER)
+
+        val dto = stayPayment.toStayPaymentDto()
+
+        assertEquals("reservation", dto.source)
+        assertEquals(0, dto.tipAmount)
+        assertNull(dto.typeOrder)
+        assertEquals(emptyList(), dto.products)
+        assertEquals(Timestamp.ServerTimestamp, dto.receivedAt)
+        val read = dto.copy(receivedAt = Timestamp(1_795_000_000, 0)).toPayment("reservation_ana_e1")!!
+        assertEquals(PaymentSource.RESERVATION, read.source)
+        assertEquals(15_966, read.taxAmount)
     }
 }

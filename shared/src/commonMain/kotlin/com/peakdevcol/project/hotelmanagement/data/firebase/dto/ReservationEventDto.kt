@@ -1,6 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.data.firebase.dto
 
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationSnapshot
@@ -33,6 +34,9 @@ internal data class ReservationEventDto(
     val reason: String? = null,
     val before: ReservationSnapshotDto? = null,
     val after: ReservationSnapshotDto? = null,
+    /** RF-EST-09: the amount and the method of a payment of the stay. */
+    val amount: Long? = null,
+    val method: String? = null,
 )
 
 internal fun ReservationEvent.toNewDto() = ReservationEventDto(
@@ -42,6 +46,8 @@ internal fun ReservationEvent.toNewDto() = ReservationEventDto(
     reason = reason,
     before = before?.toDto(),
     after = after?.toDto(),
+    amount = amount,
+    method = method?.code(),
 )
 
 /** Null when its type is unknown, so a history never shows a change the app cannot explain. */
@@ -55,6 +61,8 @@ internal fun ReservationEventDto.toEvent(id: String): ReservationEvent? {
         reason = reason,
         before = before?.toSnapshot(),
         after = after?.toSnapshot(),
+        amount = amount,
+        method = method?.let { code -> PaymentMethod.entries.firstOrNull { it.code() == code } },
     )
 }
 
@@ -63,6 +71,7 @@ internal fun ReservationEventType.code(): String = when (this) {
     ReservationEventType.CANCELLED -> "cancelled"
     ReservationEventType.NO_SHOW -> "no_show"
     ReservationEventType.CHECKED_IN -> "checked_in"
+    ReservationEventType.PAYMENT -> "payment"
 }
 
 private fun ReservationSnapshot.toDto() = ReservationSnapshotDto(

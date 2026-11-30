@@ -54,8 +54,9 @@ data class Reservation(
     val source: ReservationSource,
     val state: ReservationState = ReservationState.CONFIRMED,
     val notes: String = "",
-    /** What the guest has paid. The payments of the stay come with the check-in (RF-EST-09, M12). */
+    /** RF-EST-09: what the guest has paid, and the part of it that is tax (decision 8A of M12). */
     val paidAmount: Long = 0,
+    val paidTaxAmount: Long = 0,
     /** Decision 5A of M12: who stays with the guest, registered at the check-in. */
     val companions: List<StayCompanion> = emptyList(),
     /** RF-EST-01: the real time of the arrival, from the server, and who received the guest. */
@@ -67,6 +68,16 @@ data class Reservation(
     val total: Long get() = nightlyRates.sum()
 
     val people: Int get() = adults + children
+
+    /** RF-EST-09: what is left to pay. */
+    val balance: Long get() = total - paidAmount
+
+    /**
+     * Decision 8A of M12: the tax of a payment of [amount] is its share of the tax of the stay,
+     * rounded down, and the payment that leaves nothing to pay takes the rest, so they add up exactly.
+     */
+    fun taxOfPayment(amount: Long): Long =
+        if (paidAmount + amount == total) taxAmount - paidTaxAmount else if (total == 0L) 0 else amount * taxAmount / total
 
     /** RF-RES-03: the nights this reservation holds in `RoomNights`, the first one marked as the arrival. */
     val roomNights: List<RoomNight>
@@ -149,6 +160,9 @@ sealed class ReservationError(message: String) : Exception(message) {
 
     /** RF-EST-03: only a Disponible room is handed over; an administrator hands over one being cleaned with a reason. */
     data class RoomNotReady(val status: RoomStatus) : ReservationError("The room is not ready")
+
+    /** Decision 1A of the second PR of M12: from $1 up to what is left to pay. */
+    data object InvalidPaymentAmount : ReservationError("The payment must be from 1 peso up to the balance")
 
     /** RNF-04: reservations need connection, so two devices never hold the same night. */
     data object NoConnection : ReservationError("There is no connection")
