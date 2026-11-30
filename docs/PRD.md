@@ -940,6 +940,7 @@ Las decisiones anteriores al 2026-11-17 llaman v1.0 a v1.3 a lo que hoy son las 
 | 2026-11-29 | El saldo pendiente, o "Al día", se ve también en "En casa" y en "Salidas de hoy", para cobrar antes del check-out | Decisión 2A del segundo PR de M12 (RF-EST-09) |
 | 2026-11-29 | Un pago de la estadía no se edita ni se borra, como todo pago. Uno registrado por error se corrige con una devolución del administrador con motivo (decisión 10A), que llega con el tercer PR. | Decisión 3A del segundo PR de M12 |
 | 2026-11-29 | Un pago de la estadía se escribe en una transacción con lo que suma la reserva (`paidAmount` y `paidTaxAmount`, completos) y su evento `payment`, que es como recepción ve los pagos, porque `Payments` solo lo lee el administrador. Las reglas comprueban que el pago y la reserva cuadren, el saldo y el impuesto proporcional redondeado hacia abajo; se probaron en el emulador local (15 casos). El balance lee el origen de cada pago, sin consultas nuevas, y el cierre de caja ya contaba todo pago en efectivo. | Decisión técnica del segundo PR de M12 (RF-EST-09 y RF-BAL-08) |
+| 2026-11-30 | Las reglas de los pagos de la estadía se comprobaron con peticiones reales después de publicarlas: 13 de 13 casos (pago parcial con su impuesto, el resto por el administrador, y rechazos por rol, impuesto, monto, propina, evento, id, datos de pedido, saldo en cero y reserva sin check-in) | S9, segundo PR de M12 |
 
 ## 14. Riesgos
 
