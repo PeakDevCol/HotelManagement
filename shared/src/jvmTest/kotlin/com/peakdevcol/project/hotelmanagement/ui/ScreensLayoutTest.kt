@@ -214,6 +214,11 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PaymentSource
 import com.peakdevcol.project.hotelmanagement.ui.balance.BalanceBreakdown
 import com.peakdevcol.project.hotelmanagement.ui.balance.BalanceFiltersSheet
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayPaymentForm
+import com.peakdevcol.project.hotelmanagement.domain.model.StayView
+import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckOutForm
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RefundForm
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StayContent
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StayState
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -1288,32 +1293,67 @@ class ScreensLayoutTest {
 
     private val owingStay = checkedInStay.copy(paidAmount = 1_000_000, paidTaxAmount = 159_663)
 
+    // ---- The stay screen (RF-EST-07, RF-EST-09 and decision 10A), with the largest amounts
+
+    private val longStayView = StayView(
+        reservation = owingStay,
+        unpaidOrders = List(12) { order("o$it", destination = OrderDestination.Room(1204)) },
+        today = CalendarDate(2026, 12, 25),
+        byAdministrator = true,
+    )
+    private val paymentHistory = HistoryLoad.Loaded(
+        longHistory.copy(
+            entries = listOf(
+                ReservationHistoryEntry(
+                    ReservationEvent(id = "p1", type = ReservationEventType.PAYMENT, by = "admin", at = Instant.parse("2026-12-24T23:59:00Z"), amount = 1_000_000, method = PaymentMethod.TRANSFER),
+                    byName = employeeName,
+                ),
+                ReservationHistoryEntry(
+                    ReservationEvent(id = "r1", type = ReservationEventType.REFUND, by = "admin", at = Instant.parse("2026-12-24T23:59:00Z"), amount = 9_999_999, method = PaymentMethod.CASH, reason = reservationsList.first().notes),
+                    byName = null,
+                ),
+            ),
+        ),
+    )
+
     @Test
     fun stayWithBalance() = checkEveryFrame("estadía con saldo") {
-        val state = ReservationsState(isLoading = false, today = longToday.copy(inHouse = listOf(owingStay)), openReservationId = owingStay.id, history = HistoryLoad.Loading)
-        EditorFrame { ReservationDetailContent(reservation = owingStay, state = state, onIntent = {}) }
+        StayContent(state = StayState(isLoading = false, view = longStayView, history = paymentHistory), onIntent = {}, onBack = {})
     }
 
     @Test
     fun stayPayment() = checkEveryFrame("registrar pago de la estadía") {
-        val state = ReservationsState(
-            isLoading = false,
-            today = longToday.copy(inHouse = listOf(owingStay)),
-            openReservationId = owingStay.id,
-            history = HistoryLoad.Loaded(
-                longHistory.copy(
-                    entries = listOf(
-                        ReservationHistoryEntry(
-                            ReservationEvent(id = "p1", type = ReservationEventType.PAYMENT, by = "admin", at = Instant.parse("2026-12-24T23:59:00Z"), amount = 1_000_000, method = PaymentMethod.TRANSFER),
-                            byName = employeeName,
-                        ),
-                    ),
-                ),
-            ),
-            paymentForm = StayPaymentForm(amountDigits = "9999999999", method = PaymentMethod.TRANSFER, error = ReservationError.InvalidPaymentAmount),
-            isPaying = true,
-        )
-        EditorFrame { ReservationDetailContent(reservation = owingStay, state = state, onIntent = {}) }
+        val form = StayPaymentForm(amountDigits = "9999999999", method = PaymentMethod.TRANSFER, error = ReservationError.InvalidPaymentAmount)
+        StayContent(state = StayState(isLoading = false, view = longStayView, history = HistoryLoad.Loading, paymentForm = form, isSaving = true), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun stayRefund() = checkEveryFrame("devolución de la estadía") {
+        val form = RefundForm(amountDigits = "9999999999", method = PaymentMethod.CASH, reason = reservationsList.first().notes, error = ReservationError.InvalidRefundAmount)
+        StayContent(state = StayState(isLoading = false, view = longStayView, history = HistoryLoad.Failed, refundForm = form), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun checkOutLeavingEarlyWithCredit() = checkEveryFrame("check-out anticipado con saldo a favor") {
+        val paidMore = longStayView.copy(reservation = owingStay.copy(paidAmount = owingStay.total))
+        StayContent(state = StayState(isLoading = false, view = paidMore, checkOutForm = CheckOutForm(error = ReservationError.Changed)), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun checkOutOwingByAnAdministrator() = checkEveryFrame("check-out con saldo autorizado") {
+        val late = longStayView.copy(today = CalendarDate(2027, 1, 30), unpaidOrders = emptyList())
+        StayContent(state = StayState(isLoading = false, view = late, checkOutForm = CheckOutForm(reason = "", error = ReservationError.BlankReason)), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun checkOutOwingByReception() = checkEveryFrame("check-out con saldo en recepción") {
+        val reception = longStayView.copy(byAdministrator = false, today = owingStay.stay.checkOut)
+        StayContent(state = StayState(isLoading = false, view = reception, checkOutForm = CheckOutForm()), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun stayOver() = checkEveryFrame("estadía que ya terminó") {
+        StayContent(state = StayState(isLoading = false, isOver = true), onIntent = {}, onBack = {})
     }
 
     @Test

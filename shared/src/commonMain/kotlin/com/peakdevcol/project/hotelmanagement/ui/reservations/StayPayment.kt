@@ -73,10 +73,10 @@ private fun Settled() {
 
 /** RF-EST-09: the button that starts a payment, while something is left to pay. */
 @Composable
-internal fun StayPaymentButton(onIntent: (ReservationsIntent) -> Unit) {
+internal fun StayPaymentButton(onIntent: (StayIntent) -> Unit) {
     MajesticButton(
         text = stringResource(Res.string.reservation_pay),
-        onClick = { onIntent(ReservationsIntent.StartPayment) },
+        onClick = { onIntent(StayIntent.StartPayment) },
         size = ButtonSize.Large,
         icon = MajesticIcons.payments,
         modifier = Modifier.fillMaxWidth(),
@@ -89,10 +89,10 @@ internal fun StayPaymentButton(onIntent: (ReservationsIntent) -> Unit) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun StayPaymentFields(form: StayPaymentForm, balance: Long, canConfirm: Boolean, isPaying: Boolean, onIntent: (ReservationsIntent) -> Unit) {
+internal fun StayPaymentFields(form: StayPaymentForm, balance: Long, canConfirm: Boolean, isPaying: Boolean, onIntent: (StayIntent) -> Unit) {
     MoneyField(
         digits = form.amountDigits,
-        onDigitsChange = { onIntent(ReservationsIntent.PaymentAmountChange(it)) },
+        onDigitsChange = { onIntent(StayIntent.PaymentAmountChange(it)) },
         label = stringResource(Res.string.payment_form_amount),
         help = stringResource(Res.string.payment_form_amount_help, formatPesos(balance)),
         error = form.error?.text(),
@@ -102,15 +102,15 @@ internal fun StayPaymentFields(form: StayPaymentForm, balance: Long, canConfirm:
         FieldLabel(text = stringResource(Res.string.payment_form_method))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
             PaymentMethod.entries.forEach { method ->
-                MajesticChip(text = stringResource(method.label()), selected = form.method == method, onClick = { onIntent(ReservationsIntent.PaymentMethodSelect(method)) })
+                MajesticChip(text = stringResource(method.label()), selected = form.method == method, onClick = { onIntent(StayIntent.PaymentMethodSelect(method)) })
             }
         }
     }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2, Alignment.End)) {
-        MajesticButton(text = stringResource(Res.string.payment_form_back), onClick = { onIntent(ReservationsIntent.DismissPayment) }, style = ButtonStyle.Text)
+        MajesticButton(text = stringResource(Res.string.payment_form_back), onClick = { onIntent(StayIntent.DismissForm) }, style = ButtonStyle.Text)
         MajesticButton(
             text = stringResource(Res.string.reservation_pay),
-            onClick = { onIntent(ReservationsIntent.ConfirmPayment) },
+            onClick = { onIntent(StayIntent.ConfirmPayment) },
             enabled = canConfirm,
             loading = isPaying,
         )

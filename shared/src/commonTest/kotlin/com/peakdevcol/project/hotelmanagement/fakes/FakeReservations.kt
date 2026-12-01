@@ -2,6 +2,7 @@ package com.peakdevcol.project.hotelmanagement.fakes
 
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.Guest
+import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.domain.model.Payment
 import com.peakdevcol.project.hotelmanagement.domain.model.Room
@@ -15,6 +16,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.searchKeys
 import com.peakdevcol.project.hotelmanagement.domain.repository.CheckInRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.CheckOutRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.StayPaymentRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.GuestRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationChangeRepository
@@ -252,6 +254,35 @@ class FakeStayPaymentRepository(private val reservations: FakeReservationReposit
         reservations.reservations.value = reservations.reservations.value.map { if (it.id == original.id) paid else it }
         reservations.events[original.id] = reservations.events[original.id].orEmpty() + event
         payments += payment
+        return Result.success(Unit)
+    }
+}
+
+/**
+ * RF-EST-07: the check-out over the same reservations and rooms the screens read. Like the
+ * transaction, it fails when the reservation is no longer as it was seen.
+ */
+class FakeCheckOutRepository(
+    private val reservations: FakeReservationRepository,
+    private val rooms: FakeRoomRepository,
+    private val now: Instant = Instant.parse("2026-11-22T15:00:00Z"),
+) : CheckOutRepository {
+    var failure: Throwable? = null
+
+    override suspend fun checkOut(original: Reservation, departed: Reservation, event: ReservationEvent): Result<Unit> {
+        failure?.let { return Result.failure(it) }
+        if (reservations.reservations.value.firstOrNull { it.id == original.id } != original) return Result.failure(ReservationError.Changed)
+        val stored = departed.copy(checkedOutAt = now)
+        reservations.reservations.value = reservations.reservations.value.map { if (it.id == original.id) stored else it }
+        reservations.nights.value = reservations.nights.value.filter { it.reservationId != original.id } + departed.roomNights
+        reservations.events[original.id] = reservations.events[original.id].orEmpty() + event
+        rooms.rooms.value = rooms.rooms.value.map { room ->
+            if (room.id == original.roomId) {
+                room.copy(occupancy = Occupancy.VACANT, housekeeping = Housekeeping.DIRTY, expectedCheckOutDate = null, stayReservationId = null)
+            } else {
+                room
+            }
+        }
         return Result.success(Unit)
     }
 }

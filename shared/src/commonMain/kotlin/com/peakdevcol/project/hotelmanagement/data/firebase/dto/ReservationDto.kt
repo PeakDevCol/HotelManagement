@@ -98,6 +98,9 @@ internal data class ReservationDto(
     /** RF-EST-01: the real time of the arrival, from the server. */
     val checkedInAt: BaseTimestamp? = null,
     val checkedInBy: String? = null,
+    /** RF-EST-07: the real time of the departure, from the server, and who checked the guest out. */
+    val checkedOutAt: BaseTimestamp? = null,
+    val checkedOutBy: String? = null,
     val createdBy: String? = null,
     val createdAt: BaseTimestamp? = null,
     val updatedBy: String? = null,
@@ -155,6 +158,8 @@ internal fun ReservationDto.toReservation(id: String): Reservation? {
         companions = companions.map { it.toCompanion() },
         checkedInAt = (checkedInAt as? Timestamp)?.toInstant(),
         checkedInBy = checkedInBy,
+        checkedOutAt = (checkedOutAt as? Timestamp)?.toInstant(),
+        checkedOutBy = checkedOutBy,
         createdBy = createdBy,
         createdAt = (createdAt as? Timestamp)?.toInstant(),
     )

@@ -1,0 +1,184 @@
+package com.peakdevcol.project.hotelmanagement.ui.reservations
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.peakdevcol.project.hotelmanagement.domain.model.StayView
+import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
+import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.check_out_done
+import com.peakdevcol.project.hotelmanagement.resources.destination_room_number
+import com.peakdevcol.project.hotelmanagement.resources.error_check_connection
+import com.peakdevcol.project.hotelmanagement.resources.refund_done
+import com.peakdevcol.project.hotelmanagement.resources.retry
+import com.peakdevcol.project.hotelmanagement.resources.stay_check_out
+import com.peakdevcol.project.hotelmanagement.resources.stay_error
+import com.peakdevcol.project.hotelmanagement.resources.stay_over_message
+import com.peakdevcol.project.hotelmanagement.resources.stay_over_title
+import com.peakdevcol.project.hotelmanagement.resources.stay_payment_done
+import com.peakdevcol.project.hotelmanagement.resources.stay_refund
+import com.peakdevcol.project.hotelmanagement.resources.stay_title
+import com.peakdevcol.project.hotelmanagement.resources.stay_unpaid_orders
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerTone
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonSize
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.EmptyState
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTopBar
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SectionCard
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSizes
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
+import com.peakdevcol.project.hotelmanagement.ui.main.AppMessagesHost
+import com.peakdevcol.project.hotelmanagement.ui.main.LocalAppMessages
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
+
+/** RF-EST-07, RF-EST-09 and decision 2A of M12: a stay in the hotel, opened from "En casa", "Hoy" or the board. */
+@Composable
+fun StayScreen(
+    reservationId: String,
+    onBack: () -> Unit,
+    viewModel: StayViewModel = koinViewModel(key = "stay-$reservationId") { parametersOf(reservationId) },
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val messages = LocalAppMessages.current
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is StayEffect.Paid -> messages.show(getString(Res.string.stay_payment_done, formatPesos(effect.amount), effect.guestName))
+                is StayEffect.Refunded -> messages.show(getString(Res.string.refund_done, formatPesos(effect.amount), effect.guestName))
+                is StayEffect.CheckedOut -> {
+                    messages.show(getString(Res.string.check_out_done, effect.guestName, effect.roomNumber))
+                    onBack()
+                }
+            }
+        }
+    }
+
+    StayContent(state = state, onIntent = viewModel::onIntent, onBack = onBack)
+}
+
+@Composable
+fun StayContent(state: StayState, onIntent: (StayIntent) -> Unit, onBack: () -> Unit) {
+    Scaffold(
+        topBar = { MajesticTopBar(title = stringResource(Res.string.stay_title), onBack = onBack) },
+        snackbarHost = { AppMessagesHost() },
+        containerColor = MajesticTheme.colors.surface,
+    ) { padding ->
+        val view = state.view
+        when {
+            state.isOver -> EmptyState(
+                icon = MajesticIcons.person,
+                title = stringResource(Res.string.stay_over_title),
+                message = stringResource(Res.string.stay_over_message),
+                modifier = Modifier.padding(padding),
+            )
+            state.loadFailed -> EmptyState(
+                icon = MajesticIcons.error,
+                title = stringResource(Res.string.stay_error),
+                message = stringResource(Res.string.error_check_connection),
+                actionText = stringResource(Res.string.retry),
+                onAction = { onIntent(StayIntent.Retry) },
+                modifier = Modifier.padding(padding),
+            )
+            state.isLoading || view == null -> MajesticLoading(Modifier.padding(padding))
+            else -> Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+                StayBody(view = view, state = state, onIntent = onIntent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StayBody(view: StayView, state: StayState, onIntent: (StayIntent) -> Unit) {
+    val reservation = view.reservation
+    Column(
+        modifier = Modifier
+            .widthIn(max = MajesticSizes.content)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(MajesticSpacing.space4),
+        verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
+            Text(text = reservation.guestName, style = MajesticTheme.typography.title, color = MajesticTheme.colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = stringResource(Res.string.destination_room_number, reservation.roomNumber),
+                style = MajesticTheme.typography.body,
+                color = MajesticTheme.colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        UnpaidOrders(view)
+        SectionCard {
+            ReservationDetailFields(reservation)
+        }
+        SectionCard {
+            when {
+                state.paymentForm != null -> StayPaymentFields(state.paymentForm, reservation.balance, state.canConfirmPayment, state.isSaving, onIntent)
+                state.refundForm != null -> RefundFields(state, onIntent)
+                state.checkOutForm != null -> CheckOutFields(state, onIntent)
+                else -> StayActions(state, onIntent)
+            }
+        }
+        StayFields(reservation)
+        ReservationHistorySection(reservation = reservation, history = state.history)
+    }
+}
+
+/** RF-EST-09, RF-EST-07 and decision 10A: what can be done with the stay, the check-out first since it ends it. */
+@Composable
+private fun StayActions(state: StayState, onIntent: (StayIntent) -> Unit) {
+    if (state.canPay) StayPaymentButton(onIntent)
+    MajesticButton(
+        text = stringResource(Res.string.stay_check_out),
+        onClick = { onIntent(StayIntent.StartCheckOut) },
+        size = ButtonSize.Large,
+        style = if (state.canPay) ButtonStyle.Outline else ButtonStyle.Primary,
+        icon = MajesticIcons.logOut,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (state.canRefund) {
+        MajesticButton(
+            text = stringResource(Res.string.stay_refund),
+            onClick = { onIntent(StayIntent.StartRefund) },
+            style = ButtonStyle.Text,
+            icon = MajesticIcons.payments,
+        )
+    }
+}
+
+/** P16: the orders to the room still to be paid are charged apart; the check-out only warns about them. */
+@Composable
+private fun UnpaidOrders(view: StayView) {
+    val orders = view.unpaidOrders
+    if (orders.isEmpty()) return
+    Banner(
+        tone = BannerTone.Warning,
+        message = pluralStringResource(Res.plurals.stay_unpaid_orders, orders.size, orders.size, view.reservation.roomNumber, formatPesos(orders.sumOf { it.totalAmount })),
+    )
+}

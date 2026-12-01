@@ -86,6 +86,16 @@ interface StayPaymentRepository {
     suspend fun register(original: Reservation, payment: Payment, event: ReservationEvent): Result<Unit>
 }
 
+/**
+ * RF-EST-07: the check-out. The reservation as it ends ([departed]), its event, the nights it no
+ * longer holds and its room, which becomes free and to be cleaned, are written in one transaction
+ * with the time of the server. It needs connection (RNF-04) and fails with
+ * `ReservationError.Changed` when the reservation is no longer as [original].
+ */
+interface CheckOutRepository {
+    suspend fun checkOut(original: Reservation, departed: Reservation, event: ReservationEvent): Result<Unit>
+}
+
 /** Decision 1A of the second PR of M11: the history of a reservation, read when its detail opens. */
 interface ReservationHistoryRepository {
     /** Its events, from the oldest. */

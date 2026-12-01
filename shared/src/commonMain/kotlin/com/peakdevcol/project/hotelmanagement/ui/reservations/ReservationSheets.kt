@@ -85,6 +85,9 @@ import com.peakdevcol.project.hotelmanagement.resources.reservation_companion_li
 import com.peakdevcol.project.hotelmanagement.resources.reservation_companions
 import com.peakdevcol.project.hotelmanagement.resources.reservation_history_checked_in
 import com.peakdevcol.project.hotelmanagement.resources.reservation_history_payment
+import com.peakdevcol.project.hotelmanagement.resources.reservation_history_refund
+import com.peakdevcol.project.hotelmanagement.resources.reservation_history_checked_out
+import com.peakdevcol.project.hotelmanagement.resources.reservation_checked_out_at
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.label
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
@@ -113,24 +116,24 @@ fun ReservationDetailContent(reservation: Reservation, state: ReservationsState,
     ReservationDetailFields(reservation)
     state.closeError?.let { error -> Banner(tone = BannerTone.Danger, message = error.text()) }
     val reason = state.cancelReason
-    val paymentForm = state.paymentForm
     when {
         reason != null -> CancelForm(reason = reason, isClosing = state.isClosing, onIntent = onIntent)
-        paymentForm != null -> StayPaymentFields(paymentForm, reservation.balance, state.canConfirmPayment, state.isPaying, onIntent)
         state.canChangeOpenReservation -> ReservationActions(state = state, onIntent = onIntent)
-        state.canPayOpen -> StayPaymentButton(onIntent)
     }
     StayFields(reservation)
     ReservationHistorySection(reservation = reservation, history = state.history)
 }
 
-/** RF-EST-01: when the guest arrived and who stays with them (decision 5A of M12). */
+/** RF-EST-01 and RF-EST-07: when the guest arrived and left, and who stays with them (decision 5A of M12). */
 @Composable
-private fun StayFields(reservation: Reservation) {
+internal fun StayFields(reservation: Reservation) {
     val colors = MajesticTheme.colors
     val typography = MajesticTheme.typography
     reservation.checkedInAt?.let { at ->
         Text(text = stringResource(Res.string.reservation_checked_in_at, formatBogotaDateTime(at)), style = typography.body, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    reservation.checkedOutAt?.let { at ->
+        Text(text = stringResource(Res.string.reservation_checked_out_at, formatBogotaDateTime(at)), style = typography.body, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     if (reservation.companions.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
@@ -221,7 +224,7 @@ private fun CancelForm(reason: String, isClosing: Boolean, onIntent: (Reservatio
 
 /** Decision 1A: who created the reservation and each change, from the oldest. */
 @Composable
-private fun ReservationHistorySection(reservation: Reservation, history: HistoryLoad?) {
+internal fun ReservationHistorySection(reservation: Reservation, history: HistoryLoad?) {
     val colors = MajesticTheme.colors
     val typography = MajesticTheme.typography
     Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
@@ -249,14 +252,18 @@ private fun HistoryEntry(entry: ReservationHistoryEntry) {
         ReservationEventType.CANCELLED -> Res.string.reservation_history_cancelled
         ReservationEventType.NO_SHOW -> Res.string.reservation_history_no_show
         ReservationEventType.CHECKED_IN -> Res.string.reservation_history_checked_in
-        ReservationEventType.PAYMENT -> null
+        ReservationEventType.PAYMENT, ReservationEventType.REFUND -> null
+        ReservationEventType.CHECKED_OUT -> Res.string.reservation_history_checked_out
     }
     Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
         val amount = event.amount
         val method = event.method
         when {
             title != null -> HistoryLine(stringResource(title, who, at))
-            amount != null && method != null -> HistoryLine(stringResource(Res.string.reservation_history_payment, formatPesos(amount), stringResource(method.label()), who, at))
+            amount != null && method != null -> {
+                val line = if (event.type == ReservationEventType.REFUND) Res.string.reservation_history_refund else Res.string.reservation_history_payment
+                HistoryLine(stringResource(line, formatPesos(amount), stringResource(method.label()), who, at))
+            }
         }
         event.reason?.let { HistoryDetail(stringResource(Res.string.reservation_history_reason, it)) }
         val before = event.before

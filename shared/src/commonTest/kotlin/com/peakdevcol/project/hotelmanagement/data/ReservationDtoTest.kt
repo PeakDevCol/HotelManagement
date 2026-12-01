@@ -143,4 +143,18 @@ class ReservationEventDtoTest {
         val paid = reservation("r1", roomId = "r-204", checkIn = "2026-11-22", checkOut = "2026-11-23").copy(paidAmount = 100_000, paidTaxAmount = 15_966)
         assertEquals(paid, paid.toNewDto().copy(createdAt = null).toReservation("r1"))
     }
+
+    @Test
+    fun aStayCheckedOutReadsBackWhoAndWhenAndTheNewEventsHaveTheirCodes() {
+        val dto = ReservationDto(checkInDate = "2026-11-22", checkOutDate = "2026-11-23", state = "checked_out", checkedOutBy = "reception",
+            checkedOutAt = Timestamp(1_795_000_000, 0))
+
+        val read = dto.toReservation("r1")!!
+
+        assertEquals(ReservationState.CHECKED_OUT, read.state)
+        assertEquals("reception", read.checkedOutBy)
+        assertEquals(1_795_000_000, read.checkedOutAt?.epochSeconds)
+        assertEquals("checked_out", ReservationEventType.CHECKED_OUT.code())
+        assertEquals("refund", ReservationEventType.REFUND.code())
+    }
 }

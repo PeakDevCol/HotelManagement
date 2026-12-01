@@ -675,11 +675,31 @@ service cloud.firestore {
             || (isAdmin() && event.get('reason', null) is string && event.reason.size() > 0));
       }
 
+      // RF-EST-07: an occupied room becomes free and to be cleaned only in the check-out of the
+      // reservation in it, in the same transaction, without its guest nor its expected check-out.
+      function isVacatedByCheckOut() {
+        let room = request.resource.data;
+        let reservation = getAfter(/databases/$(database)/documents/Reservations/$(resource.data.stayReservationId)).data;
+        let event = getAfter(/databases/$(database)/documents/Reservations/$(resource.data.stayReservationId)/events/$(reservation.lastEventId)).data;
+        return room.diff(resource.data).affectedKeys().hasOnly(['occupancy', 'housekeeping', 'expectedCheckOutDate', 'stayReservationId'])
+          && resource.data.occupancy == 'occupied'
+          && room.occupancy == 'vacant'
+          && room.housekeeping == 'dirty'
+          && room.get('expectedCheckOutDate', null) == null
+          && room.get('stayReservationId', null) == null
+          && reservation.state == 'checked_out'
+          && reservation.roomId == roomId
+          && event.type == 'checked_out'
+          && event.at == request.time;
+      }
+
+      // A change of occupancy goes only through the check-in or the check-out, so the rules never
+      // evaluate everything for one write (Firestore stops at 1,000 expressions per request).
       allow read: if isActiveEmployee();
       allow create: if isAdmin() && isNewRoom(request.resource.data);
-      allow update: if (isAdmin() && isDataChange())
-        || (isActiveEmployee() && isHousekeepingByHand())
-        || (isReceptionOrAdmin() && isOccupiedByCheckIn());
+      allow update: if request.resource.data.occupancy != resource.data.occupancy
+        ? isReceptionOrAdmin() && (resource.data.occupancy == 'vacant' ? isOccupiedByCheckIn() : isVacatedByCheckOut())
+        : (isAdmin() && isDataChange()) || (isActiveEmployee() && isHousekeepingByHand());
       // A room is deactivated, never deleted: its reservations and tasks point to it.
       allow delete: if false;
     }
@@ -745,7 +765,8 @@ service cloud.firestore {
             'adults', 'children', 'nightlyRates', 'taxAmount', 'total', 'paidAmount', 'source', 'state', 'notes'])
           && reservation.keys().hasOnly(['guestId', 'guestName', 'roomId', 'roomNumber', 'checkInDate', 'checkOutDate',
             'adults', 'children', 'nightlyRates', 'taxAmount', 'total', 'paidAmount', 'source', 'state', 'notes',
-            'companions', 'checkedInAt', 'checkedInBy', 'paidTaxAmount', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'lastEventId'])
+            'companions', 'checkedInAt', 'checkedInBy', 'checkedOutAt', 'checkedOutBy', 'paidTaxAmount', 'createdBy', 'createdAt', 'updatedBy',
+            'updatedAt', 'lastEventId'])
           && reservation.guestId is string
           && reservation.guestName is string
           && reservation.roomId is string
@@ -814,7 +835,8 @@ service cloud.firestore {
           && reservation.get('lastEventId', null) == null
           && reservation.get('companions', []).size() == 0
           && reservation.get('checkedInAt', null) == null
-          && reservation.get('checkedInBy', null) == null;
+          && reservation.get('checkedInBy', null) == null
+          && reservation.get('checkedOutAt', null) == null;
       }
 
       // RF-EST-01 and decisions 4A to 6A of M12: what every check-in writes in the same transaction.
@@ -850,6 +872,7 @@ service cloud.firestore {
           && reservation.createdBy == request.auth.uid
           && reservation.createdAt == request.time
           && reservation.get('updatedBy', null) == null
+          && reservation.get('checkedOutAt', null) == null
           && isCheckInOf(reservation);
       }
 
@@ -926,13 +949,67 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/Payments/$('reservation_' + reservationId + '_' + after.lastEventId)).data.amount == amount;
       }
 
+      // Decision 10A of M12 with 4A of its third PR: an administrator gives back from $1 up to what
+      // was paid, with a reason in its event. Its tax is its share rounded up, never more than the
+      // tax paid, so a stay shortened to what is left keeps its tax. The negative payment is
+      // written in the same transaction.
+      function isRefund() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let amount = before.paidAmount - after.paidAmount;
+        let paidTax = before.get('paidTaxAmount', 0);
+        let share = math.ceil(amount * before.taxAmount / before.total);
+        let event = getAfter(/databases/$(database)/documents/Reservations/$(reservationId)/events/$(after.lastEventId)).data;
+        return isAdmin()
+          && before.state == 'checked_in'
+          && after.diff(before).affectedKeys().hasOnly(['paidAmount', 'paidTaxAmount', 'updatedBy', 'updatedAt', 'lastEventId'])
+          && amount > 0
+          && after.paidAmount >= 0
+          && after.paidTaxAmount == (after.paidAmount == 0 ? 0 : paidTax - (share > paidTax ? paidTax : share))
+          && isSignedWith('refund')
+          && event.reason is string
+          && event.reason.size() > 0
+          && getAfter(/databases/$(database)/documents/Payments/$('reservation_' + reservationId + '_' + after.lastEventId)).data.amount == -amount;
+      }
+
+      // RF-EST-07 with decisions 9A and 3A of the third PR of M12: the guest leaves. The stay ends
+      // as it was or shortened to the day of leaving, never longer, with its tax in proportion;
+      // the balance is zero unless an administrator gives a reason; and the room is freed.
+      function isCheckOut() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let event = getAfter(/databases/$(database)/documents/Reservations/$(reservationId)/events/$(after.lastEventId)).data;
+        let room = getAfter(/databases/$(database)/documents/Rooms/$(before.roomId)).data;
+        return before.state == 'checked_in'
+          && isValidReservation(after)
+          && after.diff(before).affectedKeys().hasOnly(['state', 'checkOutDate', 'nightlyRates', 'total', 'taxAmount', 'checkedOutAt',
+            'checkedOutBy', 'updatedBy', 'updatedAt', 'lastEventId'])
+          && after.checkedOutBy == request.auth.uid
+          && after.checkedOutAt == request.time
+          && after.nightlyRates[0] == before.nightlyRates[0]
+          && after.checkOutDate <= before.checkOutDate
+          && (after.checkOutDate == before.checkOutDate
+            ? after.taxAmount == before.taxAmount
+            : after.taxAmount == math.floor(before.taxAmount * after.total / before.total)
+              && request.time < startOfDay(after.checkOutDate) + duration.value(2, 'd'))
+          && (after.paidAmount == after.total
+            || (isAdmin() && event.get('reason', null) is string && event.reason.size() > 0))
+          && isSignedWith('checked_out')
+          && room.occupancy == 'vacant'
+          && room.housekeeping == 'dirty'
+          && room.get('stayReservationId', null) == null;
+      }
+
       // Firestore evaluates at most 1,000 expressions per request, and a check-in also checks its
       // room, its guest and its event: each write goes only through the rule of the state it leaves.
       allow read: if isReceptionOrAdmin();
       allow create: if isReceptionOrAdmin()
         && (request.resource.data.state == 'checked_in' ? isWalkIn(request.resource.data) : isNewReservation(request.resource.data));
       allow update: if isReceptionOrAdmin()
-        && (request.resource.data.state == 'checked_in' ? (resource.data.state == 'confirmed' ? isCheckIn() : isStayPayment())
+        && (request.resource.data.state == 'checked_out' ? isCheckOut()
+          : request.resource.data.state == 'checked_in'
+            ? (resource.data.state == 'confirmed' ? isCheckIn()
+              : request.resource.data.paidAmount > resource.data.paidAmount ? isStayPayment() : isRefund())
           : request.resource.data.state == 'confirmed' ? isModification() : isClosing());
       // Reservations are never deleted (RNF-11): they are cancelled with a reason.
       allow delete: if false;
@@ -942,8 +1019,8 @@ service cloud.firestore {
         function isEventOfTheChange(event) {
           return event.keys().hasAll(['type', 'by', 'at'])
             && event.keys().hasOnly(['type', 'by', 'at', 'reason', 'before', 'after', 'amount', 'method'])
-            && event.type in ['modified', 'cancelled', 'no_show', 'checked_in', 'payment']
-            && (event.type != 'payment' || (event.amount is int && event.amount > 0 && event.method in ['cash', 'transfer']))
+            && event.type in ['modified', 'cancelled', 'no_show', 'checked_in', 'payment', 'checked_out', 'refund']
+            && (!(event.type in ['payment', 'refund']) || (event.amount is int && event.amount > 0 && event.method in ['cash', 'transfer']))
             && event.by == request.auth.uid
             && event.at == request.time
             && (event.type != 'cancelled' || (event.reason is string && event.reason.size() > 0 && event.reason.size() <= 500))
