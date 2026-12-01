@@ -25,6 +25,7 @@ import com.peakdevcol.project.hotelmanagement.ui.balance.BalanceIntent
 import com.peakdevcol.project.hotelmanagement.ui.balance.BalanceViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import com.peakdevcol.project.hotelmanagement.domain.model.PaymentSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -181,5 +182,20 @@ class BalanceViewModelTest : MainDispatcherTest() {
 
         assertEquals(0, viewModel.state.value.activeFilterCount)
         assertEquals(BalanceFilter(), viewModel.state.value.filter)
+    }
+
+    // ---- RF-BAL-08
+
+    @Test
+    fun theOriginIsOneMoreFilterOverThePaymentsAlreadyRead() {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(BalanceIntent.FilterByOrigin(PaymentSource.RESERVATION))
+
+        assertEquals(1, viewModel.state.value.activeFilterCount)
+        assertEquals(0, viewModel.state.value.summary!!.totals.paymentCount, "this month only has consumption")
+        assertEquals(1, payments.reads.size)
+        viewModel.onIntent(BalanceIntent.ClearFilters)
+        assertEquals(0, viewModel.state.value.activeFilterCount)
     }
 }

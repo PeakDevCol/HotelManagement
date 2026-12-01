@@ -84,6 +84,9 @@ import com.peakdevcol.project.hotelmanagement.resources.reservation_checked_in_a
 import com.peakdevcol.project.hotelmanagement.resources.reservation_companion_line
 import com.peakdevcol.project.hotelmanagement.resources.reservation_companions
 import com.peakdevcol.project.hotelmanagement.resources.reservation_history_checked_in
+import com.peakdevcol.project.hotelmanagement.resources.reservation_history_payment
+import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
+import com.peakdevcol.project.hotelmanagement.ui.currentorders.label
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerTone
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonSize
@@ -110,9 +113,12 @@ fun ReservationDetailContent(reservation: Reservation, state: ReservationsState,
     ReservationDetailFields(reservation)
     state.closeError?.let { error -> Banner(tone = BannerTone.Danger, message = error.text()) }
     val reason = state.cancelReason
+    val paymentForm = state.paymentForm
     when {
         reason != null -> CancelForm(reason = reason, isClosing = state.isClosing, onIntent = onIntent)
+        paymentForm != null -> StayPaymentFields(paymentForm, reservation.balance, state.canConfirmPayment, state.isPaying, onIntent)
         state.canChangeOpenReservation -> ReservationActions(state = state, onIntent = onIntent)
+        state.canPayOpen -> StayPaymentButton(onIntent)
     }
     StayFields(reservation)
     ReservationHistorySection(reservation = reservation, history = state.history)
@@ -243,9 +249,15 @@ private fun HistoryEntry(entry: ReservationHistoryEntry) {
         ReservationEventType.CANCELLED -> Res.string.reservation_history_cancelled
         ReservationEventType.NO_SHOW -> Res.string.reservation_history_no_show
         ReservationEventType.CHECKED_IN -> Res.string.reservation_history_checked_in
+        ReservationEventType.PAYMENT -> null
     }
     Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
-        HistoryLine(stringResource(title, who, at))
+        val amount = event.amount
+        val method = event.method
+        when {
+            title != null -> HistoryLine(stringResource(title, who, at))
+            amount != null && method != null -> HistoryLine(stringResource(Res.string.reservation_history_payment, formatPesos(amount), stringResource(method.label()), who, at))
+        }
         event.reason?.let { HistoryDetail(stringResource(Res.string.reservation_history_reason, it)) }
         val before = event.before
         val after = event.after
@@ -304,6 +316,7 @@ fun ReservationDetailFields(reservation: Reservation) {
         reservation.nightlyRates.distinct().singleOrNull()?.let { rate -> AmountRow(label = stringResource(Res.string.reservation_rate), amount = rate) }
         if (reservation.taxAmount > 0) AmountRow(label = stringResource(Res.string.reservation_tax), amount = reservation.taxAmount)
         AmountRow(label = stringResource(Res.string.reservation_total), amount = reservation.total, emphasized = true)
+        if (reservation.state == ReservationState.CHECKED_IN) StayBalanceRows(reservation)
     }
     Text(
         text = "${stringResource(Res.string.reservation_source)}: ${stringResource(reservation.source.label())}",

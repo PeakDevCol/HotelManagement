@@ -75,6 +75,8 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
+import com.peakdevcol.project.hotelmanagement.resources.stay_payment_done
 import com.peakdevcol.project.hotelmanagement.resources.in_house_empty_message
 import com.peakdevcol.project.hotelmanagement.resources.in_house_empty_title
 import com.peakdevcol.project.hotelmanagement.resources.in_house_hint
@@ -107,6 +109,7 @@ fun ReservationsScreen(
                 is ReservationsEffect.NavigateToCheckIn -> onCheckIn(effect.reservationId)
                 is ReservationsEffect.Cancelled -> messages.show(getString(Res.string.reservation_cancelled, effect.guestName))
                 is ReservationsEffect.MarkedNoShow -> messages.show(getString(Res.string.reservation_marked_no_show, effect.guestName))
+                is ReservationsEffect.Paid -> messages.show(getString(Res.string.stay_payment_done, formatPesos(effect.amount), effect.guestName))
             }
         }
     }
@@ -220,7 +223,12 @@ private fun TodayReservationsList(state: ReservationsState, onIntent: (Reservati
                     ListGroup {
                         today.departures.forEachIndexed { index, reservation ->
                             if (index > 0) ListDivider()
-                            ReservationRow(reservation = reservation, onClick = { onIntent(ReservationsIntent.OpenReservation(reservation.id)) })
+                            ListRow(
+                                title = reservation.guestName,
+                                subtitle = stringResource(Res.string.reservation_room_and_nights, reservation.roomNumber, nightsLabel(reservation.stay.nightCount)),
+                                trailing = { StayBalanceTrailing(reservation) },
+                                onClick = { onIntent(ReservationsIntent.OpenReservation(reservation.id)) },
+                            )
                         }
                     }
                 }
@@ -292,6 +300,7 @@ private fun GuestsInHouse(state: ReservationsState, onIntent: (ReservationsInten
                                     tint = if (leaving) MajesticTheme.colors.warning else MajesticTheme.colors.inkMuted,
                                 )
                             },
+                            trailing = { StayBalanceTrailing(reservation) },
                             onClick = { onIntent(ReservationsIntent.OpenReservation(reservation.id)) },
                         )
                     }

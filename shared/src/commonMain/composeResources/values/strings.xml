@@ -987,4 +987,21 @@
     <string name="rooms_walk_in">Check-in sin reserva</string>
     <string name="rooms_open_stay">Ver estadía</string>
     <string name="rooms_guest">Huésped: %1$s</string>
+    <!-- M12: payments of the stay and lodging in the balance (RF-EST-09, RF-BAL-08) -->
+    <string name="reservation_pay">Registrar pago</string>
+    <string name="stay_paid">Pagado</string>
+    <string name="stay_balance">Saldo</string>
+    <string name="stay_settled">Al día</string>
+    <string name="payment_form_amount">Monto</string>
+    <string name="payment_form_amount_help">Saldo pendiente: %1$s. Puede ser un pago parcial.</string>
+    <string name="payment_form_method">Método de pago</string>
+    <string name="payment_form_back">Volver</string>
+    <string name="stay_payment_done">Pago de %1$s registrado a %2$s.</string>
+    <string name="reservation_history_payment">Pago de %1$s (%2$s) registrado por %3$s · %4$s</string>
+    <string name="reservation_error_invalid_payment_amount">El pago debe ser de $1 hasta el saldo pendiente.</string>
+    <string name="balance_filter_origin">Origen</string>
+    <string name="balance_origin_order">Consumos</string>
+    <string name="balance_origin_reservation">Alojamiento</string>
+    <string name="balance_lodging">Alojamiento</string>
+    <string name="balance_lodging_line">%1$s · impuestos %2$s</string>
 </resources>

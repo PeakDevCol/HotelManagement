@@ -42,6 +42,8 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticThem
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import com.peakdevcol.project.hotelmanagement.resources.balance_lodging
+import com.peakdevcol.project.hotelmanagement.resources.balance_lodging_line
 
 /**
  * RF-BAL-01, RF-BAL-04 and RF-BAL-07: what came in, the tips apart and what is still to be
@@ -139,7 +141,12 @@ private fun breakdownRows(summary: BalanceSummary, selected: BalanceBreakdown, d
         BalanceBreakdown.BY_EMPLOYEE -> summary.byEmployee.map {
             BreakdownRow(employeeNameOrUnknown(it.employeeName), payments(it.totals), it.totals.totalReceived)
         }
-        BalanceBreakdown.BY_PRODUCT -> summary.byProduct.map {
+        // Decision 8A of M12: the lodging is one concept next to the products, first since it is usually the largest.
+        BalanceBreakdown.BY_PRODUCT -> listOfNotNull(
+            summary.lodging?.let { lodging ->
+                BreakdownRow(stringResource(Res.string.balance_lodging), stringResource(Res.string.balance_lodging_line, payments(lodging), formatPesos(lodging.taxAmount)), lodging.salesAmount)
+            },
+        ) + summary.byProduct.map {
             BreakdownRow(it.productName, stringResource(Res.string.balance_product_line, it.quantity, formatPesos(it.taxAmount)), it.amount)
         }
     }

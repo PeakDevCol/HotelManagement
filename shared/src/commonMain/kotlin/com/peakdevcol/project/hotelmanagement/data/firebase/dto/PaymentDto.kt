@@ -3,6 +3,7 @@ package com.peakdevcol.project.hotelmanagement.data.firebase.dto
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderStateChange
 import com.peakdevcol.project.hotelmanagement.domain.model.Payment
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
+import com.peakdevcol.project.hotelmanagement.domain.model.PaymentSource
 import dev.gitlive.firebase.firestore.BaseTimestamp
 import dev.gitlive.firebase.firestore.Timestamp
 import kotlinx.serialization.Serializable
@@ -29,6 +30,21 @@ internal data class PaymentDto(
 )
 
 internal const val PAYMENT_SOURCE_ORDER = "order"
+internal const val PAYMENT_SOURCE_RESERVATION = "reservation"
+
+/**
+ * RF-EST-09: a payment of a stay. No tip (decision 7A of M12), no destination and no lines: the
+ * balance shows it as lodging (decision 8A). The rules check it against what the reservation adds.
+ */
+internal fun Payment.toStayPaymentDto() = PaymentDto(
+    amount = amount,
+    tipAmount = 0,
+    method = method.code(),
+    source = PAYMENT_SOURCE_RESERVATION,
+    sourceId = sourceId,
+    receivedBy = receivedBy,
+    taxAmount = taxAmount,
+)
 
 /**
  * P15: the amount is what the order costs, and the tip goes apart. The lines, the destination and
@@ -62,6 +78,7 @@ internal fun PaymentDto.toPayment(id: String): Payment? {
         receivedAt = receivedAtInstant,
         destination = typeOrder?.let { destinationOf(it, typeOrderNumber) },
         lines = products.toProducts(),
+        source = if (source == PAYMENT_SOURCE_RESERVATION) PaymentSource.RESERVATION else PaymentSource.ORDER,
     )
 }
 

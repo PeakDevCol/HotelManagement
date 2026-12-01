@@ -11,6 +11,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.BalanceSummary
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.DestinationKind
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
+import com.peakdevcol.project.hotelmanagement.domain.model.PaymentSource
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentReadError
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingCollection
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadBalanceUseCase
@@ -53,9 +54,9 @@ data class BalanceState(
 ) {
     val period: BalancePeriod? get() = report?.period
 
-    /** How many of the four filters are in use. */
+    /** How many of the filters are in use. */
     val activeFilterCount: Int
-        get() = listOfNotNull(filter.method, filter.employeeId, filter.destination, filter.productId).size
+        get() = listOfNotNull(filter.method, filter.employeeId, filter.destination, filter.productId, filter.origin).size
 }
 
 sealed interface BalanceIntent {
@@ -72,6 +73,9 @@ sealed interface BalanceIntent {
     data class FilterByEmployee(val employeeId: String?) : BalanceIntent
     data class FilterByDestination(val destination: DestinationKind?) : BalanceIntent
     data class FilterByProduct(val productId: String?) : BalanceIntent
+
+    /** RF-BAL-08. */
+    data class FilterByOrigin(val origin: PaymentSource?) : BalanceIntent
     data class ShowBreakdown(val breakdown: BalanceBreakdown) : BalanceIntent
 }
 
@@ -124,6 +128,7 @@ class BalanceViewModel(
             is BalanceIntent.FilterByEmployee -> filter { it.copy(employeeId = intent.employeeId) }
             is BalanceIntent.FilterByDestination -> filter { it.copy(destination = intent.destination) }
             is BalanceIntent.FilterByProduct -> filter { it.copy(productId = intent.productId) }
+            is BalanceIntent.FilterByOrigin -> filter { it.copy(origin = intent.origin) }
             is BalanceIntent.ShowBreakdown -> _state.update { it.copy(breakdown = intent.breakdown) }
         }
     }

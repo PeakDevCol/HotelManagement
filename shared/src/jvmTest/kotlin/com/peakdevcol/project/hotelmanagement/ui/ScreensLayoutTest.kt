@@ -210,6 +210,10 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInStart
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInContent
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInForm
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInState
+import com.peakdevcol.project.hotelmanagement.domain.model.PaymentSource
+import com.peakdevcol.project.hotelmanagement.ui.balance.BalanceBreakdown
+import com.peakdevcol.project.hotelmanagement.ui.balance.BalanceFiltersSheet
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StayPaymentForm
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -393,6 +397,38 @@ class ScreensLayoutTest {
             onIntent = {},
             onCashClosingClick = {},
         )
+    }
+
+    @Test
+    fun balanceByProductWithLodging() = checkEveryFrame("balance por producto con alojamiento") {
+        BalanceContent(
+            state = BalanceState(
+                isLoading = false,
+                report = BalanceReport(BalancePeriod(CalendarDate(2026, 11, 1), CalendarDate(2026, 11, 30)), dayStartMinutes = 360, payments = emptyList()),
+                filter = BalanceFilter(origin = PaymentSource.RESERVATION, method = PaymentMethod.TRANSFER),
+                summary = BalanceSummary(
+                    totals = totals,
+                    byDay = emptyList(),
+                    byMethod = PaymentMethod.entries.map { MethodSales(it, totals) },
+                    byEmployee = emptyList(),
+                    byProduct = listOf(ProductSales("burger", burger.name, quantity = 1_284, amount = 18_430_500, taxAmount = 2_124_500)),
+                    lodging = BalanceTotals(paymentCount = 1_284, salesAmount = 1_284_000_000, taxAmount = 205_008_403),
+                ),
+                breakdown = BalanceBreakdown.BY_PRODUCT,
+            ),
+            onIntent = {},
+            onCashClosingClick = {},
+        )
+    }
+
+    @Test
+    fun balanceFiltersWithOrigin() = checkEveryFrame("filtros del balance con origen") {
+        EditorFrame {
+            BalanceFiltersSheet(
+                state = BalanceState(isLoading = false, filter = BalanceFilter(origin = PaymentSource.ORDER), isChoosingFilters = true),
+                onIntent = {},
+            )
+        }
     }
 
     @Test
@@ -1246,6 +1282,51 @@ class ScreensLayoutTest {
             onIntent = {},
             onBack = {},
         )
+    }
+
+    // ---- Payments of the stay (RF-EST-09), with the largest amounts
+
+    private val owingStay = checkedInStay.copy(paidAmount = 1_000_000, paidTaxAmount = 159_663)
+
+    @Test
+    fun stayWithBalance() = checkEveryFrame("estadía con saldo") {
+        val state = ReservationsState(isLoading = false, today = longToday.copy(inHouse = listOf(owingStay)), openReservationId = owingStay.id, history = HistoryLoad.Loading)
+        EditorFrame { ReservationDetailContent(reservation = owingStay, state = state, onIntent = {}) }
+    }
+
+    @Test
+    fun stayPayment() = checkEveryFrame("registrar pago de la estadía") {
+        val state = ReservationsState(
+            isLoading = false,
+            today = longToday.copy(inHouse = listOf(owingStay)),
+            openReservationId = owingStay.id,
+            history = HistoryLoad.Loaded(
+                longHistory.copy(
+                    entries = listOf(
+                        ReservationHistoryEntry(
+                            ReservationEvent(id = "p1", type = ReservationEventType.PAYMENT, by = "admin", at = Instant.parse("2026-12-24T23:59:00Z"), amount = 1_000_000, method = PaymentMethod.TRANSFER),
+                            byName = employeeName,
+                        ),
+                    ),
+                ),
+            ),
+            paymentForm = StayPaymentForm(amountDigits = "9999999999", method = PaymentMethod.TRANSFER, error = ReservationError.InvalidPaymentAmount),
+            isPaying = true,
+        )
+        EditorFrame { ReservationDetailContent(reservation = owingStay, state = state, onIntent = {}) }
+    }
+
+    @Test
+    fun guestsInHouseWithTheirBalance() = checkEveryFrame("huéspedes en casa con saldo") {
+        val settled = reservationsList.last().copy(id = "settled", state = ReservationState.CHECKED_IN, paidAmount = 250_000)
+        val departures = longToday.copy(departures = listOf(owingStay, settled), inHouse = listOf(owingStay, settled))
+        ReservationsContent(state = ReservationsState(tab = ReservationsTab.IN_HOUSE, isLoading = false, today = departures), onIntent = {})
+    }
+
+    @Test
+    fun departuresWithTheirBalance() = checkEveryFrame("salidas de hoy con saldo") {
+        val settled = reservationsList.last().copy(id = "settled", state = ReservationState.CHECKED_IN, paidAmount = 250_000)
+        ReservationsContent(state = ReservationsState(isLoading = false, today = longToday.copy(departures = listOf(owingStay, settled))), onIntent = {})
     }
 }
 

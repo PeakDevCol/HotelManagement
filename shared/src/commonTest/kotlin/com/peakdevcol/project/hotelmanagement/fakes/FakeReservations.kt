@@ -3,6 +3,7 @@ package com.peakdevcol.project.hotelmanagement.fakes
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.Guest
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
+import com.peakdevcol.project.hotelmanagement.domain.model.Payment
 import com.peakdevcol.project.hotelmanagement.domain.model.Room
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
@@ -14,6 +15,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.searchKeys
 import com.peakdevcol.project.hotelmanagement.domain.repository.CheckInRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.StayPaymentRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.GuestRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationChangeRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationHistoryRepository
@@ -232,5 +234,24 @@ class FakeCheckInRepository(
                 stored
             }
         }
+    }
+}
+
+/**
+ * RF-EST-09: the payments of the stays, over the same reservations the screens read. Like the
+ * transaction, a payment fails when the reservation is no longer as it was seen.
+ */
+class FakeStayPaymentRepository(private val reservations: FakeReservationRepository) : StayPaymentRepository {
+    val payments = mutableListOf<Payment>()
+    var failure: Throwable? = null
+
+    override suspend fun register(original: Reservation, payment: Payment, event: ReservationEvent): Result<Unit> {
+        failure?.let { return Result.failure(it) }
+        if (reservations.reservations.value.firstOrNull { it.id == original.id } != original) return Result.failure(ReservationError.Changed)
+        val paid = original.copy(paidAmount = original.paidAmount + payment.amount, paidTaxAmount = original.paidTaxAmount + payment.taxAmount)
+        reservations.reservations.value = reservations.reservations.value.map { if (it.id == original.id) paid else it }
+        reservations.events[original.id] = reservations.events[original.id].orEmpty() + event
+        payments += payment
+        return Result.success(Unit)
     }
 }
