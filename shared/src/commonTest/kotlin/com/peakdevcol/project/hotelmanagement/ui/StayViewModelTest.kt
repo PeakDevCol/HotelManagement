@@ -1,30 +1,41 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
 import com.peakdevcol.project.hotelmanagement.domain.model.CheckOutBlocker
+import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStayUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterRefundUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStayPaymentUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.StayPlanner
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCheckOutRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeGuestRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeOrderRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTypeRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeSettingsRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeStayChangeRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeStayPaymentRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeTaxRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeUserRepository
 import com.peakdevcol.project.hotelmanagement.fakes.clockAt
+import com.peakdevcol.project.hotelmanagement.fakes.day
 import com.peakdevcol.project.hotelmanagement.fakes.employee
 import com.peakdevcol.project.hotelmanagement.fakes.reservation
 import com.peakdevcol.project.hotelmanagement.fakes.room
+import com.peakdevcol.project.hotelmanagement.fakes.roomType
 import com.peakdevcol.project.hotelmanagement.ui.reservations.HistoryLoad
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomSearch
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayEffect
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayIntent
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayViewModel
@@ -37,7 +48,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** RF-EST-07, RF-EST-09 and decision 10A of M12: the screen of a stay. */
+/** RF-EST-05 to RF-EST-07, RF-EST-09 and decision 10A of M12: the screen of a stay. */
 class StayViewModelTest : MainDispatcherTest() {
     private val clock = clockAt("2026-11-22T15:00:00Z")
     private val settings = FakeSettingsRepository()
@@ -47,12 +58,19 @@ class StayViewModelTest : MainDispatcherTest() {
     private val pedro = reservation("pedro", roomId = "r-101", checkIn = "2026-11-21", checkOut = "2026-11-23", roomNumber = 101, guestName = "Pedro Ruiz", rate = 100_000)
         .copy(state = ReservationState.CHECKED_IN)
     private val reservations = FakeReservationRepository(pedro)
-    private val rooms = FakeRoomRepository(room("r-101", 101).copy(occupancy = Occupancy.OCCUPIED, stayReservationId = "pedro"))
+    private val rooms = FakeRoomRepository(
+        room("r-101", 101).copy(occupancy = Occupancy.OCCUPIED, stayReservationId = "pedro"),
+        room("r-102", 102),
+        room("r-103", 103).copy(housekeeping = Housekeeping.CLEANING),
+    )
+    private val types = FakeRoomTypeRepository(roomType("double", "Doble", capacity = 2))
     private val checkOuts = FakeCheckOutRepository(reservations, rooms)
+    private val changes = FakeStayChangeRepository(reservations, rooms)
 
     private fun viewModel(userId: String = "reception"): StayViewModel {
         val preparer = CheckInPreparer(FakeAuthRepository(userId), users, FakeGuestRepository())
         val payments = FakeStayPaymentRepository(reservations)
+        val planner = StayPlanner(rooms, types, FakeTaxRepository(), reservations, settings, clock)
         return StayViewModel(
             reservationId = "pedro",
             observeStay = ObserveStayUseCase(preparer, reservations, FakeOrderRepository(), settings, clock),
@@ -60,6 +78,9 @@ class StayViewModelTest : MainDispatcherTest() {
             registerStayPayment = RegisterStayPaymentUseCase(preparer, payments, clock),
             registerRefund = RegisterRefundUseCase(preparer, payments, clock),
             checkOut = CheckOutUseCase(preparer, settings, checkOuts, clock),
+            findAvailableRooms = FindAvailableRoomsUseCase(rooms, types, FakeTaxRepository(), reservations, settings, clock),
+            changeCheckOut = ChangeCheckOutUseCase(preparer, planner, settings, changes, clock),
+            changeRoom = ChangeRoomUseCase(preparer, rooms, types, planner, settings, changes, clock),
         )
     }
 
@@ -144,5 +165,80 @@ class StayViewModelTest : MainDispatcherTest() {
         reservations.reservations.value = listOf(pedro.copy(state = ReservationState.CHECKED_OUT))
 
         assertTrue(viewModel.state.value.isOver)
+    }
+
+    // ---- RF-EST-05 with decision 2A of the fourth PR
+
+    @Test
+    fun theNightsGoFromTomorrowUpTo30AndShowTheNewTotal() {
+        val viewModel = viewModel()
+        viewModel.onIntent(StayIntent.StartDatesChange)
+        assertFalse(viewModel.state.value.canConfirmDates, "nothing changed yet")
+
+        viewModel.onIntent(StayIntent.NightsChange(0))
+        assertEquals(2, viewModel.state.value.datesForm?.nights, "arrived yesterday: tonight is the last night at least")
+        viewModel.onIntent(StayIntent.NightsChange(31))
+        assertEquals(30, viewModel.state.value.datesForm?.nights)
+
+        viewModel.onIntent(StayIntent.NightsChange(3))
+        assertEquals(300_000, viewModel.state.value.datesChange?.total)
+        assertTrue(viewModel.state.value.canConfirmDates)
+    }
+
+    @Test
+    fun anExtensionIsSavedAndSaysTheNewCheckOut() = runTest {
+        val viewModel = viewModel()
+        viewModel.onIntent(StayIntent.StartDatesChange)
+        viewModel.onIntent(StayIntent.NightsChange(3))
+
+        viewModel.onIntent(StayIntent.ConfirmDatesChange)
+
+        assertEquals(StayEffect.CheckOutChanged("Pedro Ruiz", day("2026-11-24")), viewModel.effects.first())
+        assertNull(viewModel.state.value.datesForm)
+        assertEquals(day("2026-11-24"), reservations.reservations.value.single().stay.checkOut)
+    }
+
+    @Test
+    fun aShorterStayThanWhatWasPaidWaitsForTheRefund() {
+        val threeNights = pedro.copy(stay = pedro.stay.copy(checkOut = day("2026-11-24")), nightlyRates = List(3) { 100_000L })
+        reservations.reservations.value = listOf(threeNights.copy(paidAmount = 300_000))
+        val viewModel = viewModel()
+        viewModel.onIntent(StayIntent.StartDatesChange)
+
+        viewModel.onIntent(StayIntent.NightsChange(2))
+
+        assertEquals(100_000, viewModel.state.value.datesCredit)
+        assertFalse(viewModel.state.value.canConfirmDates)
+    }
+
+    // ---- RF-EST-06 with decision 3A of the fourth PR
+
+    @Test
+    fun receptionChoosesAmongTheDisponibleRooms() = runTest {
+        val viewModel = viewModel()
+        viewModel.onIntent(StayIntent.StartRoomChange)
+
+        assertIs<RoomSearch.Found>(viewModel.state.value.roomForm?.search)
+        assertEquals(listOf(102), viewModel.state.value.roomChoices.map { it.room.number })
+        viewModel.onIntent(StayIntent.RoomSelect("r-102"))
+        assertFalse(viewModel.state.value.needsHandoverReason)
+
+        viewModel.onIntent(StayIntent.ConfirmRoomChange)
+
+        assertEquals(StayEffect.RoomChanged("Pedro Ruiz", 102), viewModel.effects.first())
+        assertEquals(102, reservations.reservations.value.single().roomNumber)
+    }
+
+    @Test
+    fun anAdministratorHandsOverARoomBeingCleanedWithAReason() {
+        val viewModel = viewModel("admin")
+        viewModel.onIntent(StayIntent.StartRoomChange)
+        assertEquals(listOf(102, 103), viewModel.state.value.roomChoices.map { it.room.number })
+
+        viewModel.onIntent(StayIntent.RoomSelect("r-103"))
+        assertTrue(viewModel.state.value.needsHandoverReason)
+        assertFalse(viewModel.state.value.canConfirmRoomChange)
+        viewModel.onIntent(StayIntent.RoomChangeReasonChange("Aire dañado"))
+        assertTrue(viewModel.state.value.canConfirmRoomChange)
     }
 }

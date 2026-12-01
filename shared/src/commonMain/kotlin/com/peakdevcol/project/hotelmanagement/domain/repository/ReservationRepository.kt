@@ -96,6 +96,24 @@ interface CheckOutRepository {
     suspend fun checkOut(original: Reservation, departed: Reservation, event: ReservationEvent): Result<Unit>
 }
 
+/**
+ * RF-EST-05 and RF-EST-06: the changes of a stay in the hotel. The reservation, its event, its
+ * nights and its rooms are written in one transaction with the time of the server. They need
+ * connection (RNF-04) and fail with `ReservationError.Changed` when the reservation is no longer as [original].
+ */
+interface StayChangeRepository {
+    /** RF-EST-05: [updated] leaves on another day; its nights and the expected check-out of its room follow. */
+    suspend fun changeCheckOut(original: Reservation, updated: Reservation, event: ReservationEvent): Result<Unit>
+
+    /**
+     * RF-EST-06: [updated] is in another room, which becomes occupied by it, from the night of
+     * [from]: those nights move there and the room it leaves becomes free and to be cleaned. The
+     * nights before stay in the room it leaves. Fails with `ReservationError.RoomNotReady` when the
+     * new room is no longer as [room] was seen.
+     */
+    suspend fun changeRoom(original: Reservation, updated: Reservation, room: Room, from: CalendarDate, event: ReservationEvent): Result<Unit>
+}
+
 /** Decision 1A of the second PR of M11: the history of a reservation, read when its detail opens. */
 interface ReservationHistoryRepository {
     /** Its events, from the oldest. */

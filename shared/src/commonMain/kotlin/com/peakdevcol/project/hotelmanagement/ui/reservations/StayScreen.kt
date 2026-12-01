@@ -20,18 +20,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.peakdevcol.project.hotelmanagement.domain.model.StayView
 import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
+import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
 import com.peakdevcol.project.hotelmanagement.resources.Res
 import com.peakdevcol.project.hotelmanagement.resources.check_out_done
 import com.peakdevcol.project.hotelmanagement.resources.destination_room_number
 import com.peakdevcol.project.hotelmanagement.resources.error_check_connection
 import com.peakdevcol.project.hotelmanagement.resources.refund_done
 import com.peakdevcol.project.hotelmanagement.resources.retry
+import com.peakdevcol.project.hotelmanagement.resources.stay_change_dates
+import com.peakdevcol.project.hotelmanagement.resources.stay_change_room
 import com.peakdevcol.project.hotelmanagement.resources.stay_check_out
+import com.peakdevcol.project.hotelmanagement.resources.stay_dates_done
 import com.peakdevcol.project.hotelmanagement.resources.stay_error
 import com.peakdevcol.project.hotelmanagement.resources.stay_over_message
 import com.peakdevcol.project.hotelmanagement.resources.stay_over_title
 import com.peakdevcol.project.hotelmanagement.resources.stay_payment_done
 import com.peakdevcol.project.hotelmanagement.resources.stay_refund
+import com.peakdevcol.project.hotelmanagement.resources.stay_room_done
 import com.peakdevcol.project.hotelmanagement.resources.stay_title
 import com.peakdevcol.project.hotelmanagement.resources.stay_unpaid_orders
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
@@ -55,7 +60,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-/** RF-EST-07, RF-EST-09 and decision 2A of M12: a stay in the hotel, opened from "En casa", "Hoy" or the board. */
+/** RF-EST-05 to RF-EST-07, RF-EST-09 and decision 2A of M12: a stay in the hotel, opened from "En casa", "Hoy" or the board. */
 @Composable
 fun StayScreen(
     reservationId: String,
@@ -70,6 +75,8 @@ fun StayScreen(
             when (effect) {
                 is StayEffect.Paid -> messages.show(getString(Res.string.stay_payment_done, formatPesos(effect.amount), effect.guestName))
                 is StayEffect.Refunded -> messages.show(getString(Res.string.refund_done, formatPesos(effect.amount), effect.guestName))
+                is StayEffect.CheckOutChanged -> messages.show(getString(Res.string.stay_dates_done, effect.guestName, formatWeekday(effect.checkOut)))
+                is StayEffect.RoomChanged -> messages.show(getString(Res.string.stay_room_done, effect.guestName, effect.roomNumber))
                 is StayEffect.CheckedOut -> {
                     messages.show(getString(Res.string.check_out_done, effect.guestName, effect.roomNumber))
                     onBack()
@@ -142,6 +149,8 @@ private fun StayBody(view: StayView, state: StayState, onIntent: (StayIntent) ->
                 state.paymentForm != null -> StayPaymentFields(state.paymentForm, reservation.balance, state.canConfirmPayment, state.isSaving, onIntent)
                 state.refundForm != null -> RefundFields(state, onIntent)
                 state.checkOutForm != null -> CheckOutFields(state, onIntent)
+                state.datesForm != null -> StayDatesFields(state, onIntent)
+                state.roomForm != null -> RoomChangeFields(state, onIntent)
                 else -> StayActions(state, onIntent)
             }
         }
@@ -150,7 +159,10 @@ private fun StayBody(view: StayView, state: StayState, onIntent: (StayIntent) ->
     }
 }
 
-/** RF-EST-09, RF-EST-07 and decision 10A: what can be done with the stay, the check-out first since it ends it. */
+/**
+ * RF-EST-09, RF-EST-07, RF-EST-05, RF-EST-06 and decision 10A: what can be done with the stay. The
+ * payment leads while something is left to pay, and the check-out otherwise, since it ends the stay.
+ */
 @Composable
 private fun StayActions(state: StayState, onIntent: (StayIntent) -> Unit) {
     if (state.canPay) StayPaymentButton(onIntent)
@@ -162,6 +174,20 @@ private fun StayActions(state: StayState, onIntent: (StayIntent) -> Unit) {
         icon = MajesticIcons.logOut,
         modifier = Modifier.fillMaxWidth(),
     )
+    MajesticButton(
+        text = stringResource(Res.string.stay_change_dates),
+        onClick = { onIntent(StayIntent.StartDatesChange) },
+        style = ButtonStyle.Text,
+        icon = MajesticIcons.calendar,
+    )
+    if (state.canChangeRoom) {
+        MajesticButton(
+            text = stringResource(Res.string.stay_change_room),
+            onClick = { onIntent(StayIntent.StartRoomChange) },
+            style = ButtonStyle.Text,
+            icon = MajesticIcons.room,
+        )
+    }
     if (state.canRefund) {
         MajesticButton(
             text = stringResource(Res.string.stay_refund),

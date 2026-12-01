@@ -35,7 +35,7 @@ internal class FirestoreCheckOutRepository(
             firestore.value.runTransaction {
                 val stored = get(reservations.document(original.id))
                 val current = if (stored.exists) stored.data<ReservationDto>(ServerTimestampBehavior.ESTIMATE).toReservation(original.id) else null
-                if (current == null || !current.isAsSeen(original)) {
+                if (current == null || !current.isStayAsSeen(original)) {
                     Result.failure(ReservationError.Changed)
                 } else {
                     update(
@@ -66,9 +66,4 @@ internal class FirestoreCheckOutRepository(
             }
         } ?: Result.failure(ReservationError.NoConnection)
     }
-
-    /** Still in the hotel, in the same room, with the same days and the same balance. */
-    private fun Reservation.isAsSeen(seen: Reservation): Boolean =
-        state == ReservationState.CHECKED_IN && roomId == seen.roomId && stay == seen.stay &&
-            total == seen.total && paidAmount == seen.paidAmount && paidTaxAmount == seen.paidTaxAmount
 }

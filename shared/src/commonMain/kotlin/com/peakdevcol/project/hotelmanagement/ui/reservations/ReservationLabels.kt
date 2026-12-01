@@ -52,7 +52,9 @@ import com.peakdevcol.project.hotelmanagement.resources.reservation_error_room_n
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_invalid_payment_amount
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_invalid_refund_amount
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_balance_not_settled
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_check_out_not_after_today
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_credit_to_refund
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_no_nights_left
 import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
 import com.peakdevcol.project.hotelmanagement.ui.rooms.label
 import com.peakdevcol.project.hotelmanagement.resources.reservation_nights
@@ -104,6 +106,8 @@ fun ReservationError.text(): String = when (this) {
     ReservationError.InvalidRefundAmount -> stringResource(Res.string.reservation_error_invalid_refund_amount)
     is ReservationError.BalanceNotSettled -> stringResource(Res.string.reservation_error_balance_not_settled, formatPesos(balance))
     is ReservationError.CreditToRefund -> stringResource(Res.string.reservation_error_credit_to_refund, formatPesos(credit))
+    ReservationError.CheckOutNotAfterToday -> stringResource(Res.string.reservation_error_check_out_not_after_today)
+    ReservationError.NoNightsLeft -> stringResource(Res.string.reservation_error_no_nights_left)
     ReservationError.NoConnection -> stringResource(Res.string.reservation_error_no_connection)
     ReservationError.Unknown -> stringResource(Res.string.reservation_error_unknown)
 }

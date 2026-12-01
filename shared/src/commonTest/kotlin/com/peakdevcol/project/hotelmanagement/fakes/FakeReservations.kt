@@ -17,6 +17,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.searchKeys
 import com.peakdevcol.project.hotelmanagement.domain.repository.CheckInRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.CheckOutRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.StayChangeRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.StayPaymentRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.GuestRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationChangeRepository
@@ -284,5 +285,48 @@ class FakeCheckOutRepository(
             }
         }
         return Result.success(Unit)
+    }
+}
+
+/** RF-EST-05 and RF-EST-06: like Firestore, a night held by another reservation undoes the whole change. */
+class FakeStayChangeRepository(
+    private val reservations: FakeReservationRepository,
+    private val rooms: FakeRoomRepository,
+) : StayChangeRepository {
+    var failure: Throwable? = null
+
+    override suspend fun changeCheckOut(original: Reservation, updated: Reservation, event: ReservationEvent): Result<Unit> {
+        check(original)?.let { return Result.failure(it) }
+        val kept = reservations.nights.value.filterNot { it.reservationId == original.id && it.date >= updated.stay.checkOut }
+        val added = updated.roomNights.filter { it.date >= original.stay.checkOut }
+        if (added.any { night -> kept.any { it.id == night.id } }) return Result.failure(ReservationError.NotAllowed)
+        save(original, updated, event, kept + added)
+        rooms.rooms.value = rooms.rooms.value.map { if (it.id == original.roomId) it.copy(expectedCheckOutDate = updated.stay.checkOut) else it }
+        return Result.success(Unit)
+    }
+
+    override suspend fun changeRoom(original: Reservation, updated: Reservation, room: Room, from: CalendarDate, event: ReservationEvent): Result<Unit> {
+        check(original)?.let { return Result.failure(it) }
+        val kept = reservations.nights.value.filterNot { it.reservationId == original.id && it.date >= from }
+        val added = updated.roomNights.filter { it.date >= from }
+        if (added.any { night -> kept.any { it.id == night.id } }) return Result.failure(ReservationError.NotAllowed)
+        save(original, updated, event, kept + added)
+        rooms.rooms.value = rooms.rooms.value.map {
+            when (it.id) {
+                original.roomId -> it.copy(occupancy = Occupancy.VACANT, housekeeping = Housekeeping.DIRTY, expectedCheckOutDate = null, stayReservationId = null)
+                updated.roomId -> it.copy(occupancy = Occupancy.OCCUPIED, expectedCheckOutDate = updated.stay.checkOut, stayReservationId = updated.id)
+                else -> it
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    private fun check(original: Reservation): Throwable? =
+        failure ?: ReservationError.Changed.takeIf { reservations.reservations.value.firstOrNull { it.id == original.id } != original }
+
+    private fun save(original: Reservation, updated: Reservation, event: ReservationEvent, nights: List<RoomNight>) {
+        reservations.reservations.value = reservations.reservations.value.map { if (it.id == original.id) updated else it }
+        reservations.nights.value = nights
+        reservations.events[original.id] = reservations.events[original.id].orEmpty() + event
     }
 }
