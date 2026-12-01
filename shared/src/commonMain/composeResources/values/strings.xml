@@ -1004,4 +1004,34 @@
     <string name="balance_origin_reservation">Alojamiento</string>
     <string name="balance_lodging">Alojamiento</string>
     <string name="balance_lodging_line">%1$s · impuestos %2$s</string>
+    <!-- M12: the stay screen, the check-out and the refunds (RF-EST-07, decisions 9A and 10A) -->
+    <string name="stay_title">Estadía</string>
+    <string name="stay_error">No se pudo cargar la estadía.</string>
+    <string name="stay_over_title">La estadía ya terminó</string>
+    <string name="stay_over_message">Alguien hizo el check-out en otro dispositivo.</string>
+    <plurals name="stay_unpaid_orders">
+        <item quantity="one">Hay %1$d pedido sin pagar a la habitación %2$d, por %3$s. Se cobra aparte.</item>
+        <item quantity="other">Hay %1$d pedidos sin pagar a la habitación %2$d, por %3$s. Se cobran aparte.</item>
+    </plurals>
+    <string name="stay_check_out">Hacer check-out</string>
+    <string name="stay_check_out_hint">La habitación queda libre y por limpiar.</string>
+    <string name="stay_refund">Registrar devolución</string>
+    <string name="check_out_early">Sale antes de lo previsto: la estadía queda en %1$s, por %2$s.</string>
+    <string name="check_out_late">Debía salir el %1$s: las noches extra no se cobran.</string>
+    <string name="check_out_credit">Pagó %1$s de más. Un administrador registra la devolución antes del check-out.</string>
+    <string name="check_out_balance">Queda un saldo de %1$s. Registra el pago antes del check-out.</string>
+    <string name="check_out_balance_admin">Queda un saldo de %1$s. Puedes autorizar la salida con un motivo.</string>
+    <string name="check_out_reason">Por qué sale con saldo pendiente</string>
+    <string name="check_out_reason_error">Escribe por qué sale con saldo pendiente.</string>
+    <string name="check_out_done">Check-out de %1$s. La habitación %2$d queda por limpiar.</string>
+    <string name="refund_amount_help">Hasta %1$s, lo que pagó.</string>
+    <string name="refund_reason">Motivo de la devolución</string>
+    <string name="refund_reason_error">Escribe el motivo de la devolución.</string>
+    <string name="refund_done">Devolución de %1$s registrada a %2$s.</string>
+    <string name="reservation_checked_out_at">Salió el %1$s</string>
+    <string name="reservation_history_checked_out">Check-out por %1$s · %2$s</string>
+    <string name="reservation_history_refund">Devolución de %1$s (%2$s) por %3$s · %4$s</string>
+    <string name="reservation_error_invalid_refund_amount">La devolución debe ser de $1 hasta lo pagado.</string>
+    <string name="reservation_error_balance_not_settled">Queda un saldo de %1$s. Registra el pago antes del check-out.</string>
+    <string name="reservation_error_credit_to_refund">Pagó %1$s de más: registra la devolución antes del check-out.</string>
 </resources>

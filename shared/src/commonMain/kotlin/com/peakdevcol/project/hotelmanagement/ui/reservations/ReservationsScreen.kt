@@ -74,9 +74,6 @@ import com.peakdevcol.project.hotelmanagement.ui.main.LocalAppMessages
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.koin.compose.viewmodel.koinViewModel
-import org.koin.core.parameter.parametersOf
-import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
-import com.peakdevcol.project.hotelmanagement.resources.stay_payment_done
 import com.peakdevcol.project.hotelmanagement.resources.in_house_empty_message
 import com.peakdevcol.project.hotelmanagement.resources.in_house_empty_title
 import com.peakdevcol.project.hotelmanagement.resources.in_house_hint
@@ -94,9 +91,9 @@ fun ReservationsScreen(
     onNewReservation: (start: ReservationStart?) -> Unit,
     onChangeReservation: (reservationId: String) -> Unit,
     onCheckIn: (reservationId: String) -> Unit,
+    onOpenStay: (reservationId: String) -> Unit,
     onBack: (() -> Unit)? = null,
-    openReservationId: String? = null,
-    viewModel: ReservationsViewModel = koinViewModel { parametersOf(ReservationsArguments(openReservationId)) },
+    viewModel: ReservationsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val messages = LocalAppMessages.current
@@ -109,7 +106,7 @@ fun ReservationsScreen(
                 is ReservationsEffect.NavigateToCheckIn -> onCheckIn(effect.reservationId)
                 is ReservationsEffect.Cancelled -> messages.show(getString(Res.string.reservation_cancelled, effect.guestName))
                 is ReservationsEffect.MarkedNoShow -> messages.show(getString(Res.string.reservation_marked_no_show, effect.guestName))
-                is ReservationsEffect.Paid -> messages.show(getString(Res.string.stay_payment_done, formatPesos(effect.amount), effect.guestName))
+                is ReservationsEffect.NavigateToStay -> onOpenStay(effect.reservationId)
             }
         }
     }

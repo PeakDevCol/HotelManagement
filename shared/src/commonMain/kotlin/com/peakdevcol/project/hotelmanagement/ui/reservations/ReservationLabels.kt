@@ -50,6 +50,10 @@ import com.peakdevcol.project.hotelmanagement.resources.reservation_error_incomp
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_no_data_consent
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_room_not_ready
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_invalid_payment_amount
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_invalid_refund_amount
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_balance_not_settled
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_credit_to_refund
+import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
 import com.peakdevcol.project.hotelmanagement.ui.rooms.label
 import com.peakdevcol.project.hotelmanagement.resources.reservation_nights
 import com.peakdevcol.project.hotelmanagement.resources.reservation_source_agency
@@ -97,6 +101,9 @@ fun ReservationError.text(): String = when (this) {
     ReservationError.NoDataConsent -> stringResource(Res.string.reservation_error_no_data_consent)
     is ReservationError.RoomNotReady -> stringResource(Res.string.reservation_error_room_not_ready, stringResource(status.label()))
     ReservationError.InvalidPaymentAmount -> stringResource(Res.string.reservation_error_invalid_payment_amount)
+    ReservationError.InvalidRefundAmount -> stringResource(Res.string.reservation_error_invalid_refund_amount)
+    is ReservationError.BalanceNotSettled -> stringResource(Res.string.reservation_error_balance_not_settled, formatPesos(balance))
+    is ReservationError.CreditToRefund -> stringResource(Res.string.reservation_error_credit_to_refund, formatPesos(credit))
     ReservationError.NoConnection -> stringResource(Res.string.reservation_error_no_connection)
     ReservationError.Unknown -> stringResource(Res.string.reservation_error_unknown)
 }

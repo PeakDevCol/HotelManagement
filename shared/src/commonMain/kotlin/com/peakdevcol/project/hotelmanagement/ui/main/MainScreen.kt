@@ -77,6 +77,7 @@ import com.peakdevcol.project.hotelmanagement.ui.inventory.InventoryScreen
 import com.peakdevcol.project.hotelmanagement.ui.inventory.ProductFormScreen
 import com.peakdevcol.project.hotelmanagement.ui.inventory.TaxesScreen
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInScreen
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StayScreen
 import com.peakdevcol.project.hotelmanagement.ui.reservations.NewReservationScreen
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationStart
@@ -216,7 +217,7 @@ private fun MainNavHost(
         composable<RoomsRoute> {
             RoomsScreen(
                 onTypesClick = { navController.navigate(RoomTypesRoute) },
-                onOpenStay = { reservationId -> navController.navigate(ReservationStayRoute(reservationId)) },
+                onOpenStay = { reservationId -> navController.navigate(StayRoute(reservationId)) },
                 onWalkIn = { roomId -> navController.navigate(NewReservationRoute(roomId = roomId, walkIn = true)) },
                 onBack = backToMore(AppSection.ROOMS),
             )
@@ -227,18 +228,11 @@ private fun MainNavHost(
                 onNewReservation = { start -> navController.navigate(NewReservationRoute(start?.roomId, start?.checkIn?.isoText)) },
                 onChangeReservation = { reservationId -> navController.navigate(ChangeReservationRoute(reservationId)) },
                 onCheckIn = { reservationId -> navController.navigate(CheckInRoute(reservationId)) },
+                onOpenStay = { reservationId -> navController.navigate(StayRoute(reservationId)) },
                 onBack = backToMore(AppSection.RESERVATIONS),
             )
         }
-        composable<ReservationStayRoute> { entry ->
-            ReservationsScreen(
-                onNewReservation = { start -> navController.navigate(NewReservationRoute(start?.roomId, start?.checkIn?.isoText)) },
-                onChangeReservation = { reservationId -> navController.navigate(ChangeReservationRoute(reservationId)) },
-                onCheckIn = { reservationId -> navController.navigate(CheckInRoute(reservationId)) },
-                onBack = back,
-                openReservationId = entry.toRoute<ReservationStayRoute>().reservationId,
-            )
-        }
+        composable<StayRoute> { entry -> StayScreen(reservationId = entry.toRoute<StayRoute>().reservationId, onBack = back) }
         composable<CheckInRoute> { entry -> CheckInScreen(reservationId = entry.toRoute<CheckInRoute>().reservationId, onBack = back) }
         composable<NewReservationRoute> { entry ->
             val route = entry.toRoute<NewReservationRoute>()

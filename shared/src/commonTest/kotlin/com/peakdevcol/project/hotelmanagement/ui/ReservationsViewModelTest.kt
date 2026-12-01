@@ -23,7 +23,6 @@ import com.peakdevcol.project.hotelmanagement.fakes.FakeUserRepository
 import com.peakdevcol.project.hotelmanagement.fakes.employee
 import com.peakdevcol.project.hotelmanagement.fakes.room
 import com.peakdevcol.project.hotelmanagement.ui.reservations.HistoryLoad
-import com.peakdevcol.project.hotelmanagement.ui.reservations.ReservationsArguments
 import com.peakdevcol.project.hotelmanagement.ui.reservations.ReservationsTab
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -37,11 +36,6 @@ import com.peakdevcol.project.hotelmanagement.fakes.roomType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
-import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
-import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
-import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStayPaymentUseCase
-import com.peakdevcol.project.hotelmanagement.fakes.FakeGuestRepository
-import com.peakdevcol.project.hotelmanagement.fakes.FakeStayPaymentRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -62,10 +56,7 @@ class ReservationsViewModelTest : MainDispatcherTest() {
     private val users = FakeUserRepository(employee("reception", "Carlos Gómez", UserType.RECEPTION))
     private val auth = FakeAuthRepository("reception")
 
-    private val stayPayments = FakeStayPaymentRepository(reservations)
-
-    private fun viewModel(openReservationId: String? = null) = ReservationsViewModel(
-        arguments = ReservationsArguments(openReservationId),
+    private fun viewModel() = ReservationsViewModel(
         observeUpcomingReservations = ObserveUpcomingReservationsUseCase(reservations, settings, clock),
         observeTodayReservations = ObserveTodayReservationsUseCase(reservations, rooms, settings, clock),
         loadReservationHistory = LoadReservationHistoryUseCase(reservations, users),
@@ -73,7 +64,6 @@ class ReservationsViewModelTest : MainDispatcherTest() {
         markNoShow = MarkNoShowUseCase(auth, users, reservations, settings, clock),
         observeOccupancy = ObserveOccupancyUseCase(reservations, rooms, types),
         getReservationContext = GetReservationContextUseCase(auth, users, settings, clock),
-        registerStayPayment = RegisterStayPaymentUseCase(CheckInPreparer(auth, users, FakeGuestRepository()), stayPayments, clock),
     )
 
     @Test
@@ -276,66 +266,15 @@ class ReservationsViewModelTest : MainDispatcherTest() {
     }
 
     @Test
-    fun theGuestsInTheHotelAreInHouseAndTheBoardOpensTheirStay() {
+    fun aGuestInTheHotelOpensTheScreenOfTheStay() = runTest {
         reservations.reservations.value += reservation("pedro", roomId = "r-101", checkIn = "2026-11-21", checkOut = "2026-11-23", roomNumber = 101, guestName = "Pedro Ruiz")
             .copy(state = ReservationState.CHECKED_IN)
+        val viewModel = viewModel()
+        assertEquals(listOf("pedro"), viewModel.state.value.today?.inHouse?.map { it.id })
 
-        val viewModel = viewModel(openReservationId = "pedro")
+        viewModel.onIntent(ReservationsIntent.OpenReservation("pedro"))
 
-        val state = viewModel.state.value
-        assertEquals(ReservationsTab.IN_HOUSE, state.tab)
-        assertEquals(listOf("pedro"), state.today?.inHouse?.map { it.id })
-        assertEquals("Pedro Ruiz", state.openReservation?.guestName)
-        assertIs<HistoryLoad.Loaded>(state.history)
-        assertFalse(state.canChangeOpenReservation, "a stay is not changed like a reservation")
-    }
-
-    // ---- RF-EST-09 with decisions 1A and 2A of the second PR of M12
-
-    private fun checkedInPedro() = reservation("pedro", roomId = "r-101", checkIn = "2026-11-21", checkOut = "2026-11-23", roomNumber = 101, guestName = "Pedro Ruiz", rate = 100_000)
-        .copy(state = ReservationState.CHECKED_IN)
-
-    @Test
-    fun aPaymentStartsWithTheWholeBalanceAndNeedsItsMethod() {
-        reservations.reservations.value += checkedInPedro()
-        val viewModel = viewModel(openReservationId = "pedro")
-        assertTrue(viewModel.state.value.canPayOpen)
-
-        viewModel.onIntent(ReservationsIntent.StartPayment)
-        assertEquals("200000", viewModel.state.value.paymentForm?.amountDigits)
-        assertFalse(viewModel.state.value.canConfirmPayment, "the method is chosen each time")
-
-        viewModel.onIntent(ReservationsIntent.PaymentMethodSelect(PaymentMethod.CASH))
-        viewModel.onIntent(ReservationsIntent.PaymentAmountChange("200001"))
-        assertFalse(viewModel.state.value.canConfirmPayment, "no more than the balance")
-    }
-
-    @Test
-    fun aPaymentLowersTheBalanceAndShowsInTheHistory() = runTest {
-        reservations.reservations.value += checkedInPedro()
-        val viewModel = viewModel(openReservationId = "pedro")
-        viewModel.onIntent(ReservationsIntent.StartPayment)
-        viewModel.onIntent(ReservationsIntent.PaymentAmountChange("50.000"))
-        viewModel.onIntent(ReservationsIntent.PaymentMethodSelect(PaymentMethod.TRANSFER))
-
-        viewModel.onIntent(ReservationsIntent.ConfirmPayment)
-
-        assertEquals(ReservationsEffect.Paid("Pedro Ruiz", 50_000), viewModel.effects.first())
-        val state = viewModel.state.value
-        assertNull(state.paymentForm)
-        assertEquals(150_000, state.openReservation?.balance)
-        assertEquals(150_000, state.today?.inHouse?.single()?.balance, "the list shows the balance too")
-        val history = assertIs<HistoryLoad.Loaded>(state.history)
-        assertEquals(50_000, history.history.entries.single().event.amount)
-    }
-
-    @Test
-    fun aStaySettledHasNothingToPay() {
-        reservations.reservations.value += checkedInPedro().copy(paidAmount = 200_000)
-        val viewModel = viewModel(openReservationId = "pedro")
-
-        assertFalse(viewModel.state.value.canPayOpen)
-        viewModel.onIntent(ReservationsIntent.StartPayment)
-        assertNull(viewModel.state.value.paymentForm)
+        assertEquals(ReservationsEffect.NavigateToStay("pedro"), viewModel.effects.first())
+        assertNull(viewModel.state.value.openReservation, "the stay has its own screen")
     }
 }

@@ -37,9 +37,9 @@ data class NewReservationRoute(val roomId: String? = null, val checkIn: String? 
 @Serializable
 data class CheckInRoute(val reservationId: String)
 
-/** Decision 2A of M12: "Reservas" opened on the stay of an occupied room of the board. */
+/** Decision 2A of M12: a stay in the hotel, with its payments and its check-out. */
 @Serializable
-data class ReservationStayRoute(val reservationId: String)
+data class StayRoute(val reservationId: String)
 
 /** RF-RES-05: the screen of a new reservation, changing this one. */
 @Serializable
@@ -116,7 +116,7 @@ fun NavDestination.section(): AppSection? = when {
         hasRoute(NewOrderRoute::class) || hasRoute(AddProductsRoute::class) -> AppSection.ORDERS
     hasRoute(RoomsRoute::class) || hasRoute(RoomTypesRoute::class) -> AppSection.ROOMS
     hasRoute(ReservationsRoute::class) || hasRoute(NewReservationRoute::class) || hasRoute(ChangeReservationRoute::class) ||
-        hasRoute(CheckInRoute::class) || hasRoute(ReservationStayRoute::class) -> AppSection.RESERVATIONS
+        hasRoute(CheckInRoute::class) || hasRoute(StayRoute::class) -> AppSection.RESERVATIONS
     hasRoute(AttendanceRoute::class) -> AppSection.ATTENDANCE
     hasRoute(BalanceRoute::class) || hasRoute(CashClosingRoute::class) -> AppSection.BALANCE
     hasRoute(SchedulesRoute::class) -> AppSection.SCHEDULES

@@ -62,6 +62,9 @@ data class Reservation(
     /** RF-EST-01: the real time of the arrival, from the server, and who received the guest. */
     val checkedInAt: Instant? = null,
     val checkedInBy: String? = null,
+    /** RF-EST-07: the real time of the departure, from the server, and who checked the guest out. */
+    val checkedOutAt: Instant? = null,
+    val checkedOutBy: String? = null,
     val createdBy: String? = null,
     val createdAt: Instant? = null,
 ) {
@@ -163,6 +166,15 @@ sealed class ReservationError(message: String) : Exception(message) {
 
     /** Decision 1A of the second PR of M12: from $1 up to what is left to pay. */
     data object InvalidPaymentAmount : ReservationError("The payment must be from 1 peso up to the balance")
+
+    /** Decision 4A of the third PR of M12: a refund is from $1 up to what was paid, with its reason. */
+    data object InvalidRefundAmount : ReservationError("The refund must be from 1 peso up to what was paid")
+
+    /** RF-EST-07: the check-out needs the balance at zero, unless an administrator gives a reason. */
+    data class BalanceNotSettled(val balance: Long) : ReservationError("Something is left to pay")
+
+    /** Decisions 9A and 10A of M12: leaving early, the guest paid more than the shorter stay costs; an administrator refunds it first. */
+    data class CreditToRefund(val credit: Long) : ReservationError("The guest paid more than the stay costs")
 
     /** RNF-04: reservations need connection, so two devices never hold the same night. */
     data object NoConnection : ReservationError("There is no connection")

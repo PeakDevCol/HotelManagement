@@ -12,6 +12,7 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCategoryRep
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreDeviceRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCheckInRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreStayPaymentRepository
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCheckOutRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreGuestRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreOrderRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestorePaymentRepository
@@ -43,6 +44,7 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.CategoryReposito
 import com.peakdevcol.project.hotelmanagement.domain.repository.DeviceRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.CheckInRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.StayPaymentRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.CheckOutRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.GuestRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.HousekeepingRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.LocationProvider
@@ -76,6 +78,9 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCheckInUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.WalkInUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStayPaymentUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStayUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterRefundUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateReservationUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationToChangeUseCase
@@ -168,7 +173,7 @@ import com.peakdevcol.project.hotelmanagement.ui.login.LoginViewModel
 import com.peakdevcol.project.hotelmanagement.ui.main.MainViewModel
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInViewModel
 import com.peakdevcol.project.hotelmanagement.ui.reservations.NewReservationArguments
-import com.peakdevcol.project.hotelmanagement.ui.reservations.ReservationsArguments
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StayViewModel
 import com.peakdevcol.project.hotelmanagement.ui.reservations.NewReservationViewModel
 import com.peakdevcol.project.hotelmanagement.ui.reservations.ReservationsViewModel
 import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomTypesViewModel
@@ -225,6 +230,7 @@ private val dataModule = module {
     single<ReservationHistoryRepository> { FirestoreReservationHistoryRepository(firestore = lazy { Firebase.firestore }) }
     single<CheckInRepository> { FirestoreCheckInRepository(firestore = lazy { Firebase.firestore }) }
     single<StayPaymentRepository> { FirestoreStayPaymentRepository(firestore = lazy { Firebase.firestore }) }
+    single<CheckOutRepository> { FirestoreCheckOutRepository(firestore = lazy { Firebase.firestore }) }
     single<ReceptionMarkingRepository> {
         val config = get<AppConfig>()
         FirebaseReceptionMarkingRepository(
@@ -358,6 +364,9 @@ private val domainModule = module {
     }
     factory { WalkInUseCase(checkInPreparer = get(), stayPlanner = get(), settingsRepository = get(), checkInRepository = get()) }
     factory { RegisterStayPaymentUseCase(checkInPreparer = get(), stayPaymentRepository = get()) }
+    factory { RegisterRefundUseCase(checkInPreparer = get(), stayPaymentRepository = get()) }
+    factory { CheckOutUseCase(checkInPreparer = get(), settingsRepository = get(), checkOutRepository = get()) }
+    factory { ObserveStayUseCase(checkInPreparer = get(), reservationRepository = get(), orderRepository = get(), settingsRepository = get()) }
 }
 
 private val uiModule = module {
@@ -387,9 +396,8 @@ private val uiModule = module {
     viewModelOf(::DevicesViewModel)
     viewModelOf(::RoomsViewModel)
     viewModelOf(::RoomTypesViewModel)
-    viewModel { parameters ->
+    viewModel {
         ReservationsViewModel(
-            arguments = parameters.getOrNull() ?: ReservationsArguments(),
             observeUpcomingReservations = get(),
             observeTodayReservations = get(),
             loadReservationHistory = get(),
@@ -397,7 +405,16 @@ private val uiModule = module {
             markNoShow = get(),
             observeOccupancy = get(),
             getReservationContext = get(),
+        )
+    }
+    viewModel { parameters ->
+        StayViewModel(
+            reservationId = parameters.get(),
+            observeStay = get(),
+            loadReservationHistory = get(),
             registerStayPayment = get(),
+            registerRefund = get(),
+            checkOut = get(),
         )
     }
     viewModel { parameters ->

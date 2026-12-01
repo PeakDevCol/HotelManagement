@@ -21,8 +21,6 @@ import com.peakdevcol.project.hotelmanagement.domain.model.OccupancySpan
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationStart
 import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationContextUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOccupancyUseCase
-import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
-import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStayPaymentUseCase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -44,17 +42,7 @@ enum class ReservationsTab {
     CALENDAR,
 }
 
-/** RF-EST-09: a payment of the stay being typed. The method is chosen each time, so a transfer is never taken for cash. */
-data class StayPaymentForm(
-    val amountDigits: String,
-    val method: PaymentMethod? = null,
-    val error: ReservationError? = null,
-) {
-    val amount: Long? get() = amountDigits.toLongOrNull()
-}
 
-/** Decision 2A of M12: the board opens "Reservas" on the stay of an occupied room. */
-data class ReservationsArguments(val openReservationId: String? = null)
 
 /** The reservations that arrive on one day. */
 data class ArrivalDay(val date: CalendarDate, val reservations: List<Reservation>)
@@ -85,9 +73,6 @@ data class ReservationsState(
     val isClosing: Boolean = false,
     /** Why the last cancellation or "no llegó" failed. */
     val closeError: ReservationError? = null,
-    /** RF-EST-09: the payment being typed, or null when none is. */
-    val paymentForm: StayPaymentForm? = null,
-    val isPaying: Boolean = false,
     /** RF-RES-04: the days the calendar shows, null until its tab is first opened. */
     val calendarPeriod: OccupancyPeriod? = null,
     /** The calendar of [calendarPeriod], null while it is read. */
@@ -109,17 +94,6 @@ data class ReservationsState(
 
     /** Only a confirmed reservation is changed or cancelled; the stays of the hotel belong to M12. */
     val canChangeOpenReservation: Boolean get() = openReservation?.state == ReservationState.CONFIRMED
-
-    /** RF-EST-09: between the check-in and the check-out, while something is left to pay. */
-    val canPayOpen: Boolean get() = openReservation?.let { it.state == ReservationState.CHECKED_IN && it.balance > 0 } == true
-
-    val canConfirmPayment: Boolean
-        get() {
-            val form = paymentForm ?: return false
-            val amount = form.amount ?: return false
-            val balance = openReservation?.balance ?: return false
-            return form.method != null && amount in 1..balance && !isPaying
-        }
 
     /** Decision 4A of M12: the check-in is made on the operational day of the arrival. */
     val canCheckInOpen: Boolean
@@ -152,13 +126,6 @@ sealed interface ReservationsIntent {
 
     /** RF-EST-01. */
     data object CheckIn : ReservationsIntent
-
-    /** RF-EST-09. */
-    data object StartPayment : ReservationsIntent
-    data class PaymentAmountChange(val digits: String) : ReservationsIntent
-    data class PaymentMethodSelect(val method: PaymentMethod) : ReservationsIntent
-    data object ConfirmPayment : ReservationsIntent
-    data object DismissPayment : ReservationsIntent
     data object Retry : ReservationsIntent
 
     /** RF-RES-04. */
@@ -178,7 +145,9 @@ sealed interface ReservationsEffect {
     data class NavigateToCheckIn(val reservationId: String) : ReservationsEffect
     data class Cancelled(val guestName: String) : ReservationsEffect
     data class MarkedNoShow(val guestName: String) : ReservationsEffect
-    data class Paid(val guestName: String, val amount: Long) : ReservationsEffect
+
+    /** Decision 2A of M12: a stay in the hotel opens its own screen, with its payments and its check-out. */
+    data class NavigateToStay(val reservationId: String) : ReservationsEffect
 }
 
 /**
@@ -186,7 +155,6 @@ sealed interface ReservationsEffect {
  * reservation, where it is changed (RF-RES-05), cancelled (RF-RES-06) or marked as not arrived (RF-RES-07).
  */
 class ReservationsViewModel(
-    private val arguments: ReservationsArguments,
     private val observeUpcomingReservations: ObserveUpcomingReservationsUseCase,
     private val observeTodayReservations: ObserveTodayReservationsUseCase,
     private val loadReservationHistory: LoadReservationHistoryUseCase,
@@ -194,7 +162,6 @@ class ReservationsViewModel(
     private val markNoShow: MarkNoShowUseCase,
     private val observeOccupancy: ObserveOccupancyUseCase,
     private val getReservationContext: GetReservationContextUseCase,
-    private val registerStayPayment: RegisterStayPaymentUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ReservationsState())
@@ -208,11 +175,7 @@ class ReservationsViewModel(
     private var historyJob: Job? = null
     private var occupancyJob: Job? = null
 
-    /** The stay the board asked to open, until the guests in the hotel are read. */
-    private var pendingOpenId: String? = arguments.openReservationId
-
     init {
-        if (pendingOpenId != null) _state.update { it.copy(tab = ReservationsTab.IN_HOUSE) }
         listenToUpcoming()
         listenToToday()
     }
@@ -231,11 +194,6 @@ class ReservationsViewModel(
             ReservationsIntent.DismissCancel -> _state.update { it.copy(cancelReason = null, closeError = null) }
             ReservationsIntent.MarkNoShow -> markOpenAsNoShow()
             ReservationsIntent.CheckIn -> checkInOpen()
-            ReservationsIntent.StartPayment -> startPayment()
-            is ReservationsIntent.PaymentAmountChange -> editPayment { it.copy(amountDigits = intent.digits.filter(Char::isDigit).take(MAX_AMOUNT_DIGITS)) }
-            is ReservationsIntent.PaymentMethodSelect -> editPayment { it.copy(method = intent.method) }
-            ReservationsIntent.ConfirmPayment -> confirmPayment()
-            ReservationsIntent.DismissPayment -> _state.update { it.copy(paymentForm = null) }
             ReservationsIntent.Retry -> {
                 listenToUpcoming()
                 listenToToday()
@@ -304,21 +262,18 @@ class ReservationsViewModel(
         todayJob = viewModelScope.launch {
             observeTodayReservations()
                 .catch { _state.update { it.copy(todayFailed = true) } }
-                .collect { today ->
-                    _state.update { it.copy(today = today) }
-                    openPending(today)
-                }
+                .collect { today -> _state.update { it.copy(today = today) } }
         }
     }
 
-    private fun openPending(today: TodayReservations) {
-        val reservationId = pendingOpenId ?: return
-        pendingOpenId = null
-        if (today.reservationOf(reservationId) != null) open(reservationId)
-    }
-
     private fun open(reservationId: String) {
-        _state.update { it.copy(openReservationId = reservationId, history = HistoryLoad.Loading, cancelReason = null, closeError = null, paymentForm = null) }
+        val stay = (_state.value.today?.inHouse.orEmpty() + _state.value.occupancy?.reservationOf(reservationId).let(::listOfNotNull))
+            .firstOrNull { it.id == reservationId && it.state == ReservationState.CHECKED_IN }
+        if (stay != null) {
+            _effects.trySend(ReservationsEffect.NavigateToStay(stay.id))
+            return
+        }
+        _state.update { it.copy(openReservationId = reservationId, history = HistoryLoad.Loading, cancelReason = null, closeError = null) }
         val reservation = _state.value.openReservation ?: return
         historyJob?.cancel()
         historyJob = viewModelScope.launch {
@@ -329,7 +284,7 @@ class ReservationsViewModel(
 
     private fun close() {
         historyJob?.cancel()
-        _state.update { it.copy(openReservationId = null, history = null, cancelReason = null, closeError = null, paymentForm = null) }
+        _state.update { it.copy(openReservationId = null, history = null, cancelReason = null, closeError = null) }
     }
 
     private fun changeOpenReservation() {
@@ -346,42 +301,6 @@ class ReservationsViewModel(
         if (!state.canCheckInOpen) return
         close()
         _effects.trySend(ReservationsEffect.NavigateToCheckIn(reservation.id))
-    }
-
-    // Decision 1A of the second PR of M12: the form starts with the whole balance.
-    private fun startPayment() {
-        val state = _state.value
-        val reservation = state.openReservation ?: return
-        if (!state.canPayOpen) return
-        _state.update { it.copy(paymentForm = StayPaymentForm(amountDigits = reservation.balance.toString()), cancelReason = null) }
-    }
-
-    private fun editPayment(change: (StayPaymentForm) -> StayPaymentForm) = _state.update { state ->
-        state.copy(paymentForm = state.paymentForm?.let { change(it).copy(error = null) })
-    }
-
-    // The history is read again, so the payment shows in it; the balance comes with the listener of the stays.
-    private fun confirmPayment() {
-        val state = _state.value
-        val reservation = state.openReservation ?: return
-        val form = state.paymentForm ?: return
-        val amount = form.amount ?: return
-        val method = form.method ?: return
-        if (!state.canConfirmPayment) return
-        _state.update { it.copy(isPaying = true) }
-        viewModelScope.launch {
-            registerStayPayment(reservation, amount, method).fold(
-                onSuccess = {
-                    _state.update { it.copy(isPaying = false, paymentForm = null) }
-                    open(reservation.id)
-                    _effects.send(ReservationsEffect.Paid(reservation.guestName, amount))
-                },
-                onFailure = { failure ->
-                    val error = failure as? ReservationError ?: ReservationError.Unknown
-                    _state.update { it.copy(isPaying = false, paymentForm = it.paymentForm?.copy(error = error)) }
-                },
-            )
-        }
     }
 
     private fun cancel() {
@@ -410,9 +329,5 @@ class ReservationsViewModel(
                 _effects.send(done)
             }
         }
-    }
-
-    private companion object {
-        const val MAX_AMOUNT_DIGITS = 10
     }
 }

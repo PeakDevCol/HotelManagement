@@ -40,6 +40,12 @@ enum class ReservationEventType {
 
     /** RF-EST-09: reception sees the payments of the stay here, since only an administrator reads `Payments`. */
     PAYMENT,
+
+    /** RF-EST-07. Its reason is why an administrator let the guest leave with something to pay. */
+    CHECKED_OUT,
+
+    /** Decision 10A of M12: money given back by an administrator, with its reason. */
+    REFUND,
 }
 
 /**
