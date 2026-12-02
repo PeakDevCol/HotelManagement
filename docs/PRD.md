@@ -9,7 +9,7 @@
 
 > **Cómo leer este documento.**
 > El alcance de la app quedó cerrado el 2026-11-02 y se construye en cuatro fases ([sección 5](#5-alcance-por-fase)).
-> El hotel recibe la app una sola vez, con las cuatro fases terminadas: la versión 1.0.0, después de un piloto (M16, [sección 10](#10-hoja-de-ruta)).
+> El hotel recibe la app una sola vez, con las cuatro fases terminadas: la versión 1.0.0 (M16, [sección 10](#10-hoja-de-ruta)). Cómo se valida antes de entregarla, con un piloto u otras pruebas, se planea cuando estén hechos todos los requisitos (decisión del 2026-12-02).
 > Lo que sale del código actual se escribe como hecho. Lo demás es el diseño acordado.
 > Los valores marcados como **por defecto** los puede cambiar el administrador ([P33](#12-preguntas-abiertas), RF-EMP-06).
 > Lo que todavía hay que comprobar técnicamente está en la [sección 12](#12-preguntas-abiertas) como validaciones (V1 a V8), cada una con el hito en que se resuelve.
@@ -28,7 +28,7 @@ El alcance sigue en tres fases más:
 - **Fase 3, reservas y estadías:** habitaciones, reservas, check-in y check-out.
 - **Fase 4, limpieza y mantenimiento:** tareas sobre cada habitación que se asignan o que el empleado toma, bloqueo de habitaciones, mantenimiento preventivo y objetos olvidados.
 
-Las fases ordenan la construcción. El hotel empieza a usar la app cuando las cuatro están terminadas, primero en un piloto y después como la versión 1.0.0.
+Las fases ordenan la construcción. El hotel empieza a usar la app cuando las cuatro están terminadas y validadas, como la versión 1.0.0. Cómo se valida se define en un plan al terminar la fase 4.
 
 Es una sola base de código en Kotlin Multiplatform y Compose Multiplatform, que corre en **Android, iOS y escritorio** (macOS, Windows y Linux), con **Firebase** (Authentication y Firestore) como backend.
 Al inicio se distribuye solo en Android y escritorio ([P22](#12-preguntas-abiertas)), y todo funciona en el plan gratuito de Firebase, Spark ([P34](#12-preguntas-abiertas)).
@@ -190,7 +190,7 @@ Alcance cerrado el 2026-11-02. Las fases ordenan la construcción, y el hotel la
 | Cargo de consumos a la habitación | | | | | ✅ (P16) |
 | Notas en el pedido (por ejemplo, "sin hielo") | | | | | ✅ |
 
-La distribución en Android y escritorio, las pruebas en dispositivos reales y el piloto se hacen una sola vez, en M16, con las cuatro fases terminadas.
+La distribución en Android y escritorio, las pruebas en dispositivos reales y el piloto se hacen una sola vez, en M16, con las cuatro fases terminadas. Su forma se define en un plan al terminar M15 (decisión del 2026-12-02).
 
 ## 6. Requisitos funcionales
 
@@ -639,7 +639,7 @@ Como no hay datos productivos ([P9](#12-preguntas-abiertas)), el modelo objetivo
 ## 10. Hoja de ruta
 
 Cada hito sale de `develop` en su propia rama y vuelve con un PR, y empieza resolviendo sus validaciones de la [sección 12](#12-preguntas-abiertas).
-Las fases ordenan la construcción. El hotel no recibe la app hasta M16, que la entrega completa como la versión 1.0.0 después de un piloto (decisión del 2026-11-17).
+Las fases ordenan la construcción. El hotel no recibe la app hasta M16, que la entrega completa como la versión 1.0.0 (decisión del 2026-11-17). M16 no se planea todavía: primero se terminan todos los requisitos, y al terminar M15 se hace un plan de validación (decisión del 2026-12-02).
 
 | Hito | Fase | Rama | Contenido | Depende de |
 |---|---|---|---|---|
@@ -659,12 +659,12 @@ Las fases ordenan la construcción. El hotel no recibe la app hasta M16, que la 
 | M13 | — | — | Era la salida de la fase 3 con un piloto en recepción. Se unió a M16. | — |
 | M14 | 4 | `feature/maintenance` | RF-TAR-01 a RF-TAR-09 y RF-MAN-01 a RF-MAN-06. Validación V7. | M11 |
 | M15 | 4 | `feature/housekeeping` | RF-LIM-01 a RF-LIM-07 | M12 y M14 |
-| M16 | Todas | `release/1.0.0` | Salida a producción de la versión 1.0.0, con las cuatro fases. Pruebas en dispositivos reales (Android, Windows e iOS con sesión iniciada), S4, APK firmado con la llave de producción, instalador `.msi` generado en Windows con los módulos de Java que necesitan Firebase y la app, versión visible en el menú, guía del piloto en `docs/`, piloto de 1 a 2 semanas, distribución en Android y escritorio (P10 y P22), etiqueta `v1.0.0` y merge a `main`. Validaciones V4 y V5 (precisión del GPS en el hotel). | M5, M8 y M15 |
+| M16 | Todas | `release/1.0.0` | Validación y salida a producción de la versión 1.0.0, con las cuatro fases. **Se planea al terminar M15** (decisión del 2026-12-02): el plan define cómo y dónde se hace el piloto, qué flujos se prueban u optimizan y cómo se sale a producción. Lo que sigue son insumos para ese plan, no compromisos: pruebas en dispositivos reales (Android, Windows e iOS con sesión iniciada), S4, APK firmado con la llave de producción, instalador `.msi` generado en Windows con los módulos de Java que necesitan Firebase y la app, versión visible en el menú, guía del piloto en `docs/`, piloto de 1 a 2 semanas, distribución en Android y escritorio (P10 y P22), etiqueta `v1.0.0` y merge a `main`. Validaciones V4 y V5 (precisión del GPS en el hotel). | M5, M8 y M15 |
 | M17 | 1 | `feature/design-system-1` y `-2` | Sistema de diseño Majestic (RNF-18). Primer PR: colores claro y oscuro, letra Manrope, íconos, componentes y pruebas de diseño. Segundo PR: navegación por rol y área, y las pantallas de la fase 1 con el diseño nuevo, con cobro desde En curso y propina sugerida (RF-CUR-05, RF-AUTH-05 y RF-EMP-05). | M6 |
 
-**Estado al 2026-12-02:** las fases 1 a 3 están terminadas y fusionadas en `develop`, y M17, el diseño nuevo, también: son 77 de los 99 requisitos vigentes de la sección 6. La fase 1 (M1 a M6) se cerró el 2026-11-17 y M17 el 2026-11-20; la fase 2, con M8 (asistencia, tres PR), el 2026-11-21; y la fase 3, con M10 (habitaciones), M11 (reservas, tres PR) y M12 (estadías, cuatro PR, el último fusionado el 2026-12-01). Faltan los 22 requisitos de la fase 4: M14 (RF-TAR-01 a 09 y RF-MAN-01 a 06) y M15 (RF-LIM-01 a 07). El orden de trabajo sigue con M14, M15 y M16.
+**Estado al 2026-12-02:** las fases 1 a 3 están terminadas y fusionadas en `develop`, y M17, el diseño nuevo, también: son 77 de los 99 requisitos vigentes de la sección 6. La fase 1 (M1 a M6) se cerró el 2026-11-17 y M17 el 2026-11-20; la fase 2, con M8 (asistencia, tres PR), el 2026-11-21; y la fase 3, con M10 (habitaciones), M11 (reservas, tres PR) y M12 (estadías, cuatro PR, el último fusionado el 2026-12-01). Faltan los 22 requisitos de la fase 4: M14 (RF-TAR-01 a 09 y RF-MAN-01 a 06) y M15 (RF-LIM-01 a 07). El orden de trabajo sigue con M14 y M15; con todos los requisitos hechos se planea M16.
 
-Pendientes que no son código y hay que cerrar antes del piloto (M16):
+Pendientes que no son código, como insumos del plan de M16 (no se trabajan antes de terminar M15):
 - Probar en iOS con sesión iniciada: hasta ahora solo se comprobó que compila y arranca.
 - Revisar las pantallas en modo claro y oscuro en dispositivos reales (definición de terminado, sección 11).
 - Cambiar la contraseña del primer administrador y borrar de Firestore los datos de las pruebas: las colecciones `Orders`, `Payments` y `CashClosings`, y los perfiles, productos e impuestos marcados como "PRUEBA".
@@ -692,12 +692,12 @@ Un hito está terminado cuando:
 
 ## 12. Preguntas abiertas
 
-Queda una pregunta de negocio abierta, que se responde antes de M16. Las validaciones técnicas se resuelven al empezar el hito indicado.
+Queda una pregunta de negocio abierta, que se responde en el plan de M16. Las validaciones técnicas se resuelven al empezar el hito indicado.
 
 ### Preguntas de negocio abiertas
 | # | Pregunta | Para cuándo |
 |---|---|---|
-| P38 | ¿En qué área del hotel y en qué fechas se hace el piloto? | Antes de M16 |
+| P38 | ¿En qué área del hotel y en qué fechas se hace el piloto? | En el plan de M16, al terminar M15 |
 
 ### Validaciones técnicas
 | # | Qué hay que comprobar | Si no se cumple | Afecta | Hito |
@@ -955,6 +955,7 @@ Las decisiones anteriores al 2026-11-17 llaman v1.0 a v1.3 a lo que hoy son las 
 | 2026-12-01 | Al cambiar de habitación, el formulario avisa de los pedidos sin pagar a la habitación anterior, pero deja seguir: esos pedidos conservan su habitación y se cobran aparte (P16) | Decisión 5A del cuarto PR de M12 (RF-EST-06) |
 | 2026-12-01 | Cambiar la salida escribe en una transacción la reserva, su evento `modified`, las noches que agrega o libera y la salida prevista de la habitación. El impuesto de un total nuevo es su parte proporcional, redondeada hacia abajo, y nunca menor que el impuesto ya pagado, para que lo pagado siempre quepa en la estadía; la salida anticipada del check-out usa la misma cuenta. El cambio de habitación escribe la reserva, su evento, las noches desde hoy en la habitación nueva y las dos habitaciones. Las reglas evalúan un cambio de una reserva hospedada que no toca lo pagado como cambio de habitación o de fechas, por separado; se probaron en el emulador local (31 casos, con 30 noches movidas de habitación), junto con las de los PR anteriores de M12. | Decisión técnica del cuarto PR de M12 (RF-EST-05 y RF-EST-06) |
 | 2026-12-01 | Las reglas de los cambios de una estadía se comprobaron con peticiones reales después de publicarlas: 23 de 23 casos (extender con otra tarifa, otro impuesto, otras personas, sin mover la salida de la habitación, a 31 noches o sobre una noche ajena; acortar a menos de lo pagado; cambiar sin liberar o sin ocupar, a una ocupada, con otro número, con otra salida o a una por limpiar sin el motivo de un administrador; y los cambios válidos, con un pago y el check-out en la habitación nueva). La misma corrida cerró sus estadías de prueba y canceló su reserva confirmada. | S9, cuarto PR de M12 |
+| 2026-12-02 | El piloto y la salida a producción (M16) quedan fuera del trabajo actual. Primero se terminan todos los requisitos (M14 y M15); después se hace un plan de validación que define cómo y dónde se hace el piloto, qué flujos se prueban u optimizan y cómo se sale a producción. Lo anotado hasta hoy para M16, los pendientes que no son código de la sección 10, P38 y las validaciones V4 y V5 son insumos de ese plan. | Decisión del negocio: terminar el alcance antes de decidir cómo validarlo |
 
 ## 14. Riesgos
 
@@ -1013,7 +1014,7 @@ Las decisiones anteriores al 2026-11-17 llaman v1.0 a v1.3 a lo que hoy son las 
 | Legacy | El módulo `app`, la app Android original en XML y Hilt, que se eliminó en M1. |
 | Fase | Cada una de las cuatro partes en que se construye el alcance (sección 5). En las decisiones anteriores al 2026-11-17 se llamaban v1.0 a v1.3. |
 | Versión 1.0.0 | La primera versión que se instala en el hotel, con las cuatro fases (M16) |
-| Piloto | Uso real de la app en un área del hotel durante 1 a 2 semanas, antes de la salida a producción (M16) |
+| Piloto | Uso real de la app en el hotel antes de la salida a producción (M16). El área, la duración y lo que se prueba los define el plan de M16. |
 | Sistema de diseño | Los colores, la letra, los espacios y los componentes con que se arman todas las pantallas (Majestic, RNF-18) |
 
 ## 16. Diagramas
@@ -1415,7 +1416,7 @@ flowchart LR
         M15["M15 · Limpieza"]
     end
 
-    M16["M16 · Versión 1.0.0<br/>pruebas, piloto y salida a producción"]
+    M16["M16 · Versión 1.0.0<br/>validación y salida a producción<br/>se planea al terminar M15"]
 
     M0 --> M1 --> M2
     M2 --> M3 & M4 & M6
