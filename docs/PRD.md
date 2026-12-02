@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Estado** | Alcance cerrado. Se construye en cuatro fases y se entrega completo en la versión 1.0.0. |
-| **Fecha** | 2026-11-02, revisado el 2026-11-17 |
+| **Fecha** | 2026-11-02, revisado el 2026-12-02 |
 | **Repositorio** | `PeakDevCol/HotelManagement` |
 | **Responsable de producto** | Por definir |
 
@@ -146,10 +146,10 @@ Sirven para revisar que los requisitos cubren el trabajo diario y para guiar el 
 | Sistema de diseño Majestic | ✅ Hecho en M17 | Colores, letra Manrope, componentes y pruebas de diseño (primer PR), y todas las pantallas de la fase 1 con el diseño nuevo y su prueba de desbordes (segundo PR). |
 | Turnos y asistencia | ✅ Hecho en M8 | Horarios del equipo y "Mi horario"; marcación desde el celular en la zona del hotel, también sin conexión, y desde el computador autorizado de recepción; quién está en turno, para recepción y administración; y "Marcaciones" para el administrador: salidas pendientes, horas por confirmar, correcciones con historial y el reporte de horas. |
 | Habitaciones | ✅ Hecho en M10 | Tablero en tiempo real para todos, por piso y con filtros por estado, donde cualquier empleado marca limpia una habitación libre hasta la fase 4. El administrador configura ahí mismo los tipos, con su tarifa por noche, y las habitaciones. Recepción, limpieza y mantenimiento abren en él. |
-| Reservas, check-in y check-out | ⬜ Pendiente | Fase 3 (M11 y M12) |
+| Reservas, check-in y check-out | ✅ Hecho en M11 y M12 | Sección "Reservas" para recepción y administración, con "Hoy", "Próximas", "Calendario" y "En casa": huéspedes, reservas sin cruces de noches, modificar, cancelar y "no llegó". Check-in con o sin reserva, pagos de la estadía con el alojamiento en el balance, check-out con salida anticipada y devoluciones, cambiar la salida y cambiar de habitación. El tablero muestra el huésped de cada habitación ocupada a recepción y administración. |
 | Limpieza y mantenimiento | ⬜ Pendiente | Fase 4 (M14 y M15) |
 
-Hay 618 tests en `commonTest` (dominio, datos y ViewModels), que pasan en JVM y en Android; 50 pruebas de diseño en JVM (`DesignSystemLayoutTest` y `ScreensLayoutTest`), dos de guarda en JVM (`BackupCollectionsTest`, que el respaldo lleve todas las colecciones, y `NavigationRoutesTest`, que escritorio pueda abrir cada ruta), y 4 tests de la app de escritorio.
+Hay 776 tests en `commonTest` (dominio, datos y ViewModels), que pasan en JVM y en Android; 90 pruebas de diseño en JVM (`DesignSystemLayoutTest` y `ScreensLayoutTest`), dos de guarda en JVM (`BackupCollectionsTest`, que el respaldo lleve todas las colecciones, y `NavigationRoutesTest`, que escritorio pueda abrir cada ruta), y 4 tests de la app de escritorio.
 
 ## 5. Alcance por fase
 
@@ -632,7 +632,7 @@ Como no hay datos productivos ([P9](#12-preguntas-abiertas)), el modelo objetivo
 | S6 | Primer administrador | Crearlo a mano en Firebase Auth y en `Users/{uid}` (P1). Creado el 2026-11-14. | M2 ✅ |
 | S7 | Las reglas nuevas pueden bloquear a todos o dejar huecos | ~~Tests de las reglas en el emulador de Firebase~~: descartados el 2026-11-14 (sección 13). En su lugar, antes de publicar las reglas se revisan a mano, por rol y por cada cambio de estado, con el simulador de reglas de la consola de Firebase, y se despliegan en un horario de poca operación. Las de M2 se comprobaron el 2026-11-14 con peticiones reales después de publicarlas: sin sesión, cuenta sin perfil y administrador. | M2 ✅ |
 | S8 | Registro abierto | Quitar la pantalla (RF-AUTH-02) y exigir documento activo en las reglas (RF-AUTH-07) | M2 ✅ |
-| S9 | Datos personales de huéspedes | Reglas por rol revisadas con el simulador de reglas de la consola (S7). Los documentos de identidad no aparecen en logs, mensajes de error ni respaldos sin control. Primer PR de M11: reglas de `Guests`, `Reservations` y `RoomNights` solo para recepción y administración; los ids no llevan datos personales, el texto de un huésped o una reserva en el código no muestra sus datos, y Configuración avisa que el respaldo los trae. Reglas publicadas y comprobadas con peticiones reales el 2026-11-22: 38 casos por rol, incluida una reserva de 30 noches con sus noches en un solo commit; y las de modificar, cancelar y "no llegó" del segundo PR, 24 casos, incluida la cancelación de esa reserva de 30 noches. | M11 |
+| S9 | Datos personales de huéspedes | Reglas por rol revisadas con el simulador de reglas de la consola (S7). Los documentos de identidad no aparecen en logs, mensajes de error ni respaldos sin control. Primer PR de M11: reglas de `Guests`, `Reservations` y `RoomNights` solo para recepción y administración; los ids no llevan datos personales, el texto de un huésped o una reserva en el código no muestra sus datos, y Configuración avisa que el respaldo los trae. Reglas publicadas y comprobadas con peticiones reales el 2026-11-22: 38 casos por rol, incluida una reserva de 30 noches con sus noches en un solo commit; y las de modificar, cancelar y "no llegó" del segundo PR, 24 casos, incluida la cancelación de esa reserva de 30 noches. En M12 se comprobaron igual las del check-in (42 casos, con los de M10 y M11 que comparten reglas), los pagos de la estadía (13), el check-out y las devoluciones (15) y los cambios de la estadía (23), según la sección 13. | M11 y M12 ✅ |
 | S10 | Ubicación de los empleados | Pedir el permiso solo al marcar, explicar para qué se usa y no guardar coordenadas (RF-ASI-10). Hecho: antes del permiso del sistema, la app explica que solo guarda a cuántos metros del hotel se marcó; la ubicación se lee una vez al marcar o al fijar la zona, y el permiso es solo mientras se usa la app. | M8 ✅ |
 | S11 | Palabras partidas en dos líneas | Las pruebas de diseño ya revisan que ninguna palabra se parta en dos líneas, pero solo en el calendario de fechas. Falta activarlo en todas las pantallas y corregir las que hoy la parten, casi todas a 320 dp o con la letra al 130 %: cierre de caja ("Efectivo esperado"), empleado (el correo y los chips del tipo y el área), cobro y la selección del método ("Transferencia"), la lista de pedidos ("Habitación 1204"), el aviso del inicio de sesión (el correo), el aviso sin conexión de Marcaciones › Horas y la grilla de productos. Puede haber más: cada prueba se detiene en el primer ancho que falla. | Sin asignar |
 
@@ -662,7 +662,7 @@ Las fases ordenan la construcción. El hotel no recibe la app hasta M16, que la 
 | M16 | Todas | `release/1.0.0` | Salida a producción de la versión 1.0.0, con las cuatro fases. Pruebas en dispositivos reales (Android, Windows e iOS con sesión iniciada), S4, APK firmado con la llave de producción, instalador `.msi` generado en Windows con los módulos de Java que necesitan Firebase y la app, versión visible en el menú, guía del piloto en `docs/`, piloto de 1 a 2 semanas, distribución en Android y escritorio (P10 y P22), etiqueta `v1.0.0` y merge a `main`. Validaciones V4 y V5 (precisión del GPS en el hotel). | M5, M8 y M15 |
 | M17 | 1 | `feature/design-system-1` y `-2` | Sistema de diseño Majestic (RNF-18). Primer PR: colores claro y oscuro, letra Manrope, íconos, componentes y pruebas de diseño. Segundo PR: navegación por rol y área, y las pantallas de la fase 1 con el diseño nuevo, con cobro desde En curso y propina sugerida (RF-CUR-05, RF-AUTH-05 y RF-EMP-05). | M6 |
 
-**Estado al 2026-11-28:** la fase 1 (M1 a M6) está terminada y fusionada en `develop`, y M17, el diseño nuevo, también. La fase 2 quedó hecha con M8 (asistencia), en tres PR. La fase 3 lleva M10 (habitaciones) y M11 (reservas, en tres PR, el último fusionado el 2026-11-27): son 68 de los 99 requisitos vigentes de la sección 6. M12 (estadías) empezó el 2026-11-28, en cuatro PR; el primero (RF-EST-01 a 04) lleva el total a 72, el segundo (RF-EST-09 y RF-BAL-08) a 74, el tercero (RF-EST-07) a 75 y el cuarto (RF-EST-05 y 06), que la termina, a 77. El orden de trabajo sigue con M14, M15 y M16.
+**Estado al 2026-12-02:** las fases 1 a 3 están terminadas y fusionadas en `develop`, y M17, el diseño nuevo, también: son 77 de los 99 requisitos vigentes de la sección 6. La fase 1 (M1 a M6) se cerró el 2026-11-17 y M17 el 2026-11-20; la fase 2, con M8 (asistencia, tres PR), el 2026-11-21; y la fase 3, con M10 (habitaciones), M11 (reservas, tres PR) y M12 (estadías, cuatro PR, el último fusionado el 2026-12-01). Faltan los 22 requisitos de la fase 4: M14 (RF-TAR-01 a 09 y RF-MAN-01 a 06) y M15 (RF-LIM-01 a 07). El orden de trabajo sigue con M14, M15 y M16.
 
 Pendientes que no son código y hay que cerrar antes del piloto (M16):
 - Probar en iOS con sesión iniciada: hasta ahora solo se comprobó que compila y arranca.
@@ -1397,13 +1397,14 @@ flowchart LR
         M4["M4 · Inventario"]
         M5["M5 · Balance y cierre de caja"]
         M6["M6 · Roles y administración"]
+        M17["M17 · Diseño y navegación"]
     end
 
-    subgraph phase2 ["Fase 2 · asistencia"]
+    subgraph phase2 ["Fase 2 · asistencia · terminada"]
         M8["M8 · Asistencia"]
     end
 
-    subgraph phase3 ["Fase 3 · reservas y estadías"]
+    subgraph phase3 ["Fase 3 · reservas y estadías · terminada"]
         M10["M10 · Habitaciones"]
         M11["M11 · Reservas"]
         M12["M12 · Estadías"]
@@ -1419,6 +1420,7 @@ flowchart LR
     M0 --> M1 --> M2
     M2 --> M3 & M4 & M6
     M3 & M4 --> M5
+    M6 --> M17
     M6 --> M8
     M6 --> M10 --> M11 --> M12
     M11 --> M14
