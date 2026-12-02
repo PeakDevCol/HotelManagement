@@ -654,10 +654,11 @@ service cloud.firestore {
           && room.housekeepingChangedAt == request.time;
       }
 
-      // RF-EST-01 to RF-EST-03: a free room becomes occupied only in the check-in of a reservation of
-      // its own, in the same transaction, until the day that reservation leaves. It must be clean,
-      // unless an administrator hands it over with a reason, which stays in the event of the check-in.
-      function isOccupiedByCheckIn() {
+      // RF-EST-01 to RF-EST-03 and RF-EST-06: a free room becomes occupied only in the check-in of a
+      // reservation of its own, or when a stay moves to it, in the same transaction, until the day
+      // that reservation leaves. It must be clean, unless an administrator hands it over with a
+      // reason, which stays in the event of the change.
+      function isOccupiedByItsStay() {
         let room = request.resource.data;
         let reservationPath = /databases/$(database)/documents/Reservations/$(room.stayReservationId);
         let reservation = getAfter(reservationPath).data;
@@ -669,15 +670,16 @@ service cloud.firestore {
           && reservation.state == 'checked_in'
           && reservation.roomId == roomId
           && room.expectedCheckOutDate == reservation.checkOutDate
-          && event.type == 'checked_in'
+          && event.type in ['checked_in', 'modified']
           && event.at == request.time
           && (resource.data.housekeeping == 'clean'
             || (isAdmin() && event.get('reason', null) is string && event.reason.size() > 0));
       }
 
-      // RF-EST-07: an occupied room becomes free and to be cleaned only in the check-out of the
-      // reservation in it, in the same transaction, without its guest nor its expected check-out.
-      function isVacatedByCheckOut() {
+      // RF-EST-07 and RF-EST-06: an occupied room becomes free and to be cleaned only in the check-out
+      // of the reservation in it, or when that stay moves to another room, in the same transaction,
+      // without its guest nor its expected check-out.
+      function isVacatedByItsStay() {
         let room = request.resource.data;
         let reservation = getAfter(/databases/$(database)/documents/Reservations/$(resource.data.stayReservationId)).data;
         let event = getAfter(/databases/$(database)/documents/Reservations/$(resource.data.stayReservationId)/events/$(reservation.lastEventId)).data;
@@ -687,19 +689,36 @@ service cloud.firestore {
           && room.housekeeping == 'dirty'
           && room.get('expectedCheckOutDate', null) == null
           && room.get('stayReservationId', null) == null
-          && reservation.state == 'checked_out'
-          && reservation.roomId == roomId
-          && event.type == 'checked_out'
+          && ((reservation.state == 'checked_out' && reservation.roomId == roomId && event.type == 'checked_out')
+            || (reservation.state == 'checked_in' && reservation.roomId != roomId && event.type == 'modified'))
           && event.at == request.time;
       }
 
-      // A change of occupancy goes only through the check-in or the check-out, so the rules never
-      // evaluate everything for one write (Firestore stops at 1,000 expressions per request).
+      // RF-EST-05: the expected check-out of an occupied room follows its stay when it is extended
+      // or shortened, in the same transaction.
+      function isFollowingItsStay() {
+        let room = request.resource.data;
+        let reservation = getAfter(/databases/$(database)/documents/Reservations/$(resource.data.stayReservationId)).data;
+        let event = getAfter(/databases/$(database)/documents/Reservations/$(resource.data.stayReservationId)/events/$(reservation.lastEventId)).data;
+        return room.diff(resource.data).affectedKeys().hasOnly(['expectedCheckOutDate'])
+          && resource.data.occupancy == 'occupied'
+          && reservation.state == 'checked_in'
+          && reservation.roomId == roomId
+          && room.expectedCheckOutDate == reservation.checkOutDate
+          && event.type == 'modified'
+          && event.at == request.time;
+      }
+
+      // A change of occupancy goes only through its stay, and a new expected check-out only through
+      // its stay too, so the rules never evaluate everything for one write (Firestore stops at
+      // 1,000 expressions per request).
       allow read: if isActiveEmployee();
       allow create: if isAdmin() && isNewRoom(request.resource.data);
       allow update: if request.resource.data.occupancy != resource.data.occupancy
-        ? isReceptionOrAdmin() && (resource.data.occupancy == 'vacant' ? isOccupiedByCheckIn() : isVacatedByCheckOut())
-        : (isAdmin() && isDataChange()) || (isActiveEmployee() && isHousekeepingByHand());
+        ? isReceptionOrAdmin() && (resource.data.occupancy == 'vacant' ? isOccupiedByItsStay() : isVacatedByItsStay())
+        : request.resource.data.get('expectedCheckOutDate', null) != resource.data.get('expectedCheckOutDate', null)
+          ? isReceptionOrAdmin() && isFollowingItsStay()
+          : (isAdmin() && isDataChange()) || (isActiveEmployee() && isHousekeepingByHand());
       // A room is deactivated, never deleted: its reservations and tasks point to it.
       allow delete: if false;
     }
@@ -972,6 +991,14 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/Payments/$('reservation_' + reservationId + '_' + after.lastEventId)).data.amount == -amount;
       }
 
+      // Decision 9A of M12 and RF-EST-05: the tax of the stay with a new total, in proportion and
+      // rounded down, never below the tax already paid, so what was paid always fits in the stay.
+      function taxOfTotal(before, total) {
+        let share = math.floor(before.taxAmount * total / before.total);
+        let paidTax = before.get('paidTaxAmount', 0);
+        return share < paidTax ? paidTax : share;
+      }
+
       // RF-EST-07 with decisions 9A and 3A of the third PR of M12: the guest leaves. The stay ends
       // as it was or shortened to the day of leaving, never longer, with its tax in proportion;
       // the balance is zero unless an administrator gives a reason; and the room is freed.
@@ -990,7 +1017,7 @@ service cloud.firestore {
           && after.checkOutDate <= before.checkOutDate
           && (after.checkOutDate == before.checkOutDate
             ? after.taxAmount == before.taxAmount
-            : after.taxAmount == math.floor(before.taxAmount * after.total / before.total)
+            : after.taxAmount == taxOfTotal(before, after.total)
               && request.time < startOfDay(after.checkOutDate) + duration.value(2, 'd'))
           && (after.paidAmount == after.total
             || (isAdmin() && event.get('reason', null) is string && event.reason.size() > 0))
@@ -998,6 +1025,43 @@ service cloud.firestore {
           && room.occupancy == 'vacant'
           && room.housekeeping == 'dirty'
           && room.get('stayReservationId', null) == null;
+      }
+
+      // RF-EST-05 with decision 3A of M11 and 2A of the fourth PR of M12: a stay is extended or
+      // shortened at its own rate, with its tax like the check-out, and never below what was paid
+      // (isValidReservation). The new check-out is not long gone: the app
+      // asks for tomorrow at least, with the operational day. Its room follows in the same transaction.
+      function isStayDatesChange() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let room = getAfter(/databases/$(database)/documents/Rooms/$(before.roomId)).data;
+        return before.state == 'checked_in'
+          && isValidReservation(after)
+          && after.diff(before).affectedKeys().hasOnly(['checkOutDate', 'nightlyRates', 'total', 'taxAmount', 'updatedBy', 'updatedAt', 'lastEventId'])
+          && after.nightlyRates[0] == before.nightlyRates[0]
+          && after.taxAmount == taxOfTotal(before, after.total)
+          && request.time < startOfDay(after.checkOutDate) + duration.value(1, 'd')
+          && isSignedWith('modified')
+          && room.expectedCheckOutDate == after.checkOutDate;
+      }
+
+      // RF-EST-06 with decision 11A of M12: the stay moves to another room for the same people, at
+      // the same rate. In the same transaction the new room is occupied by it, which checks that
+      // it was ready, and the one it leaves is freed to be cleaned.
+      function isRoomChange() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let room = getAfter(/databases/$(database)/documents/Rooms/$(after.roomId)).data;
+        let left = getAfter(/databases/$(database)/documents/Rooms/$(before.roomId)).data;
+        return before.state == 'checked_in'
+          && after.diff(before).affectedKeys().hasOnly(['roomId', 'roomNumber', 'updatedBy', 'updatedAt', 'lastEventId'])
+          && room.number == after.roomNumber
+          && after.adults + after.children <= get(/databases/$(database)/documents/RoomTypes/$(room.roomTypeId)).data.capacity
+          && room.occupancy == 'occupied'
+          && room.stayReservationId == reservationId
+          && left.occupancy == 'vacant'
+          && left.get('stayReservationId', null) == null
+          && isSignedWith('modified');
       }
 
       // Firestore evaluates at most 1,000 expressions per request, and a check-in also checks its
@@ -1009,7 +1073,9 @@ service cloud.firestore {
         && (request.resource.data.state == 'checked_out' ? isCheckOut()
           : request.resource.data.state == 'checked_in'
             ? (resource.data.state == 'confirmed' ? isCheckIn()
-              : request.resource.data.paidAmount > resource.data.paidAmount ? isStayPayment() : isRefund())
+              : request.resource.data.paidAmount > resource.data.paidAmount ? isStayPayment()
+              : request.resource.data.paidAmount < resource.data.paidAmount ? isRefund()
+              : request.resource.data.roomId != resource.data.roomId ? isRoomChange() : isStayDatesChange())
           : request.resource.data.state == 'confirmed' ? isModification() : isClosing());
       // Reservations are never deleted (RNF-11): they are cancelled with a reason.
       allow delete: if false;

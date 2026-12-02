@@ -214,6 +214,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PaymentSource
 import com.peakdevcol.project.hotelmanagement.ui.balance.BalanceBreakdown
 import com.peakdevcol.project.hotelmanagement.ui.balance.BalanceFiltersSheet
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayPaymentForm
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StayDatesForm
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomChangeForm
 import com.peakdevcol.project.hotelmanagement.domain.model.StayView
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckOutForm
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RefundForm
@@ -1349,6 +1351,33 @@ class ScreensLayoutTest {
     fun checkOutOwingByReception() = checkEveryFrame("check-out con saldo en recepción") {
         val reception = longStayView.copy(byAdministrator = false, today = owingStay.stay.checkOut)
         StayContent(state = StayState(isLoading = false, view = reception, checkOutForm = CheckOutForm()), onIntent = {}, onBack = {})
+    }
+
+    // ---- RF-EST-05 and RF-EST-06, with the longest stay and the largest amounts
+
+    @Test
+    fun stayShortenedWithCredit() = checkEveryFrame("acortar con saldo a favor") {
+        val paidAll = longStayView.copy(reservation = owingStay.copy(paidAmount = owingStay.total))
+        val form = StayDatesForm(nights = 2, error = ReservationError.NightsTaken(List(10) { CalendarDate(2027, 1, 1).plusDays(it.toLong()) }))
+        StayContent(state = StayState(isLoading = false, view = paidAll, datesForm = form, isSaving = true), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun stayRoomChange() = checkEveryFrame("cambiar de habitación") {
+        val search = RoomSearch.Found(
+            List(6) { index ->
+                val housekeeping = if (index % 2 == 0) Housekeeping.CLEAN else Housekeeping.CLEANING
+                AvailableRoom(Room("r-$index", 9_990 + index, "suite", floor = 99, housekeeping = housekeeping), suite, nightlyRate = 1_284_000, taxRate = 1_900)
+            },
+        )
+        val form = RoomChangeForm(search = search, roomId = "r-1", reason = reservationsList.first().notes, error = ReservationError.RoomNotReady(RoomStatus.OCCUPIED))
+        StayContent(state = StayState(isLoading = false, view = longStayView, roomForm = form), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun stayRoomChangeWithoutRooms() = checkEveryFrame("cambiar de habitación sin habitaciones") {
+        val form = RoomChangeForm(search = RoomSearch.Found(emptyList()))
+        StayContent(state = StayState(isLoading = false, view = longStayView.copy(byAdministrator = false), roomForm = form), onIntent = {}, onBack = {})
     }
 
     @Test

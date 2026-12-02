@@ -1033,5 +1033,27 @@
     <string name="reservation_history_refund">Devolución de %1$s (%2$s) por %3$s · %4$s</string>
     <string name="reservation_error_invalid_refund_amount">La devolución debe ser de $1 hasta lo pagado.</string>
     <string name="reservation_error_balance_not_settled">Queda un saldo de %1$s. Registra el pago antes del check-out.</string>
-    <string name="reservation_error_credit_to_refund">Pagó %1$s de más: registra la devolución antes del check-out.</string>
+    <string name="reservation_error_credit_to_refund">Pagó %1$s de más: primero se registra la devolución.</string>
+    <!-- M12: extend or shorten and room change (RF-EST-05 and RF-EST-06) -->
+    <string name="stay_change_dates">Cambiar salida</string>
+    <string name="stay_change_room">Cambiar habitación</string>
+    <string name="stay_dates_hint">Desde mañana y hasta 30 noches. Las noches nuevas van con la tarifa de la reserva.</string>
+    <string name="stay_dates_range">%1$s · %2$s</string>
+    <string name="stay_dates_total">Total %1$s · saldo %2$s</string>
+    <string name="stay_dates_credit">Con esas noches pagó %1$s de más. Un administrador registra la devolución antes de acortar.</string>
+    <string name="stay_dates_confirm">Guardar salida</string>
+    <string name="stay_dates_done">%1$s sale ahora el %2$s.</string>
+    <string name="stay_room_hint">Las noches desde hoy pasan a la habitación nueva, con la misma tarifa. La %1$d queda por limpiar.</string>
+    <string name="stay_room_choices">Habitaciones libres para %1$s</string>
+    <string name="stay_room_choices_empty">No hay otra habitación libre para esas noches.</string>
+    <string name="stay_room_option">%1$s · %2$s</string>
+    <string name="stay_room_reason">Por qué se entrega sin estar lista</string>
+    <string name="stay_room_reason_error">Escribe por qué se entrega sin estar lista.</string>
+    <string name="stay_room_done">%1$s pasó a la habitación %2$d.</string>
+    <plurals name="stay_room_unpaid_orders">
+        <item quantity="one">La %2$d tiene %1$d pedido sin pagar, por %3$s. Se queda en la %2$d y se cobra aparte.</item>
+        <item quantity="other">La %2$d tiene %1$d pedidos sin pagar, por %3$s. Se quedan en la %2$d y se cobran aparte.</item>
+    </plurals>
+    <string name="reservation_error_check_out_not_after_today">La salida nueva es desde mañana. Para salir hoy, haz el check-out.</string>
+    <string name="reservation_error_no_nights_left">La estadía ya no tiene noches por delante. Primero cambia la salida.</string>
 </resources>

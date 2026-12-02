@@ -2,13 +2,26 @@ package com.peakdevcol.project.hotelmanagement.ui.reservations
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.peakdevcol.project.hotelmanagement.domain.model.AvailableRoom
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.CheckOutBlocker
+import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
+import com.peakdevcol.project.hotelmanagement.domain.model.MAX_RESERVATION_NIGHTS
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
 import com.peakdevcol.project.hotelmanagement.domain.model.StayView
+import com.peakdevcol.project.hotelmanagement.domain.model.canBeHandedOverAnyway
 import com.peakdevcol.project.hotelmanagement.domain.model.checkOutBlockerOf
+import com.peakdevcol.project.hotelmanagement.domain.model.fewestNightsOn
+import com.peakdevcol.project.hotelmanagement.domain.model.nightsLeftOn
+import com.peakdevcol.project.hotelmanagement.domain.model.status
+import com.peakdevcol.project.hotelmanagement.domain.model.withCheckOut
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStayUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterRefundUseCase
@@ -24,28 +37,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** RF-EST-09: a payment of the stay being typed. The method is chosen each time, so a transfer is never taken for cash. */
-data class StayPaymentForm(
-    val amountDigits: String,
-    val method: PaymentMethod? = null,
-    val error: ReservationError? = null,
-) {
-    val amount: Long? get() = amountDigits.toLongOrNull()
-}
-
-/** Decision 10A of M12: a refund being typed, with its reason. */
-data class RefundForm(
-    val amountDigits: String,
-    val method: PaymentMethod? = null,
-    val reason: String = "",
-    val error: ReservationError? = null,
-) {
-    val amount: Long? get() = amountDigits.toLongOrNull()
-}
-
-/** RF-EST-07: the check-out being confirmed. The reason is only for an administrator who lets the guest leave owing. */
-data class CheckOutForm(val reason: String = "", val error: ReservationError? = null)
-
 data class StayState(
     val isLoading: Boolean = true,
     val loadFailed: Boolean = false,
@@ -56,7 +47,9 @@ data class StayState(
     val paymentForm: StayPaymentForm? = null,
     val refundForm: RefundForm? = null,
     val checkOutForm: CheckOutForm? = null,
-    /** A payment, a refund or the check-out waiting for the server, so it is not sent twice. */
+    val datesForm: StayDatesForm? = null,
+    val roomForm: RoomChangeForm? = null,
+    /** A payment, a refund, a change or the check-out waiting for the server, so it is not sent twice. */
     val isSaving: Boolean = false,
 ) {
     val reservation: Reservation? get() = view?.reservation
@@ -67,7 +60,50 @@ data class StayState(
     val departure: Reservation? get() = view?.departure
     val blocker: CheckOutBlocker? get() = departure?.let(::checkOutBlockerOf)
 
-    val isFormOpen: Boolean get() = paymentForm != null || refundForm != null || checkOutForm != null
+    val isFormOpen: Boolean get() = paymentForm != null || refundForm != null || checkOutForm != null || datesForm != null || roomForm != null
+
+    private val today: CalendarDate? get() = view?.today
+
+    /** RF-EST-05: from tomorrow, since leaving today is the check-out, up to 30 nights (decision 4A of M11). */
+    val fewestNights: Int get() = today?.let { reservation?.fewestNightsOn(it) } ?: 1
+    val mostNights: Int get() = MAX_RESERVATION_NIGHTS
+
+    /** RF-EST-05: the stay with the nights chosen, to show its days, its total and its balance before saving. */
+    val datesChange: Reservation?
+        get() {
+            val reservation = reservation ?: return null
+            val form = datesForm ?: return null
+            return reservation.withCheckOut(reservation.stay.checkIn.plusDays(form.nights.toLong()))
+        }
+
+    /** Decision 2A of the fourth PR of M12: what was paid beyond the shorter stay, refunded first. */
+    val datesCredit: Long get() = datesChange?.let { (it.paidAmount - it.total).coerceAtLeast(0) } ?: 0
+
+    val canConfirmDates: Boolean
+        get() {
+            val change = datesChange ?: return false
+            return change.stay != reservation?.stay && datesCredit == 0L && !isSaving
+        }
+
+    /** RF-EST-06: while the stay has nights ahead to move. */
+    val canChangeRoom: Boolean get() = today?.let { reservation?.nightsLeftOn(it) } != null
+
+    /**
+     * RF-EST-06 with decision 2A of the third PR of M12: the rooms that can be handed over for the
+     * nights left. Disponible ones and, for an administrator, free ones still being cleaned.
+     */
+    val roomChoices: List<AvailableRoom>
+        get() = (roomForm?.search as? RoomSearch.Found)?.rooms.orEmpty().filter { choice ->
+            choice.room.id != reservation?.roomId && (choice.room.status == RoomStatus.AVAILABLE || (byAdministrator && choice.room.canBeHandedOverAnyway))
+        }
+
+    val chosenRoom: AvailableRoom? get() = roomChoices.firstOrNull { it.room.id == roomForm?.roomId }
+
+    /** Decision 3A of the fourth PR of M12: a reason only for a room handed over without being ready. */
+    val needsHandoverReason: Boolean get() = chosenRoom?.room?.housekeeping?.let { it != Housekeeping.CLEAN } == true
+
+    val canConfirmRoomChange: Boolean
+        get() = chosenRoom != null && (!needsHandoverReason || roomForm?.reason?.isNotBlank() == true) && !isSaving
 
     /** RF-EST-09: while something is left to pay. */
     val canPay: Boolean get() = (reservation?.balance ?: 0) > 0
@@ -120,17 +156,30 @@ sealed interface StayIntent {
     data object StartCheckOut : StayIntent
     data class CheckOutReasonChange(val text: String) : StayIntent
     data object ConfirmCheckOut : StayIntent
+
+    data object StartDatesChange : StayIntent
+    data class NightsChange(val nights: Int) : StayIntent
+    data object ConfirmDatesChange : StayIntent
+
+    /** Also searches the rooms again after a failure. */
+    data object StartRoomChange : StayIntent
+    data class RoomSelect(val roomId: String) : StayIntent
+    data class RoomChangeReasonChange(val text: String) : StayIntent
+    data object ConfirmRoomChange : StayIntent
 }
 
 sealed interface StayEffect {
     data class Paid(val guestName: String, val amount: Long) : StayEffect
     data class Refunded(val guestName: String, val amount: Long) : StayEffect
     data class CheckedOut(val guestName: String, val roomNumber: Int) : StayEffect
+    data class CheckOutChanged(val guestName: String, val checkOut: CalendarDate) : StayEffect
+    data class RoomChanged(val guestName: String, val roomNumber: Int) : StayEffect
 }
 
 /**
- * RF-EST-07, RF-EST-09 and decision 10A of M12: a stay in the hotel, live, with its payments, the
- * refunds of an administrator and the check-out. Each action reads the history again, so it shows there.
+ * RF-EST-05 to RF-EST-07, RF-EST-09 and decision 10A of M12: a stay in the hotel, live, with its
+ * payments, the refunds of an administrator, the changes of its check-out and its room, and the
+ * check-out. Each action reads the history again, so it shows there.
  */
 class StayViewModel(
     private val reservationId: String,
@@ -139,6 +188,9 @@ class StayViewModel(
     private val registerStayPayment: RegisterStayPaymentUseCase,
     private val registerRefund: RegisterRefundUseCase,
     private val checkOut: CheckOutUseCase,
+    private val findAvailableRooms: FindAvailableRoomsUseCase,
+    private val changeCheckOut: ChangeCheckOutUseCase,
+    private val changeRoom: ChangeRoomUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(StayState())
@@ -158,7 +210,7 @@ class StayViewModel(
     fun onIntent(intent: StayIntent) {
         when (intent) {
             StayIntent.Retry -> listen()
-            StayIntent.DismissForm -> _state.update { it.copy(paymentForm = null, refundForm = null, checkOutForm = null) }
+            StayIntent.DismissForm -> _state.update { it.closingForms() }
             StayIntent.StartPayment -> startPayment()
             is StayIntent.PaymentAmountChange -> _state.update { it.copy(paymentForm = it.paymentForm?.copy(amountDigits = digitsOf(intent.digits), error = null)) }
             is StayIntent.PaymentMethodSelect -> _state.update { it.copy(paymentForm = it.paymentForm?.copy(method = intent.method, error = null)) }
@@ -171,6 +223,18 @@ class StayViewModel(
             StayIntent.StartCheckOut -> _state.update { if (it.reservation == null) it else it.closingForms().copy(checkOutForm = CheckOutForm()) }
             is StayIntent.CheckOutReasonChange -> _state.update { it.copy(checkOutForm = it.checkOutForm?.copy(reason = intent.text, error = null)) }
             StayIntent.ConfirmCheckOut -> confirmCheckOut()
+            StayIntent.StartDatesChange -> _state.update { state ->
+                val reservation = state.reservation ?: return@update state
+                state.closingForms().copy(datesForm = StayDatesForm(nights = reservation.stay.nightCount))
+            }
+            is StayIntent.NightsChange -> _state.update { state ->
+                state.copy(datesForm = state.datesForm?.copy(nights = intent.nights.coerceIn(state.fewestNights, state.mostNights), error = null))
+            }
+            StayIntent.ConfirmDatesChange -> confirmDatesChange()
+            StayIntent.StartRoomChange -> startRoomChange()
+            is StayIntent.RoomSelect -> _state.update { it.copy(roomForm = it.roomForm?.copy(roomId = intent.roomId, error = null)) }
+            is StayIntent.RoomChangeReasonChange -> _state.update { it.copy(roomForm = it.roomForm?.copy(reason = intent.text, error = null)) }
+            StayIntent.ConfirmRoomChange -> confirmRoomChange()
         }
     }
 
@@ -197,7 +261,7 @@ class StayViewModel(
         }
     }
 
-    private fun StayState.closingForms() = copy(paymentForm = null, refundForm = null, checkOutForm = null)
+    private fun StayState.closingForms() = copy(paymentForm = null, refundForm = null, checkOutForm = null, datesForm = null, roomForm = null)
 
     // Decision 1A of the second PR of M12: the form starts with the whole balance.
     private fun startPayment() = _state.update { state ->
@@ -252,7 +316,62 @@ class StayViewModel(
         )
     }
 
-    private fun save(action: suspend () -> Result<Reservation>, done: () -> StayEffect, failed: StayState.(ReservationError) -> StayState) {
+    private fun confirmDatesChange() {
+        val state = _state.value
+        val reservation = state.reservation ?: return
+        val checkOut = state.datesChange?.stay?.checkOut ?: return
+        if (!state.canConfirmDates) return
+        save(
+            action = { changeCheckOut(reservation, checkOut) },
+            done = { StayEffect.CheckOutChanged(reservation.guestName, checkOut) },
+            failed = { error -> copy(datesForm = datesForm?.copy(error = error)) },
+        )
+    }
+
+    private fun startRoomChange() {
+        if (_state.value.reservation == null) return
+        _state.update { it.closingForms().copy(roomForm = RoomChangeForm()) }
+        searchRooms()
+    }
+
+    // RF-EST-06: only the nights left, with the own nights of the stay counted as free.
+    private fun searchRooms() {
+        val state = _state.value
+        val reservation = state.reservation ?: return
+        val nightsLeft = state.view?.today?.let(reservation::nightsLeftOn) ?: return
+        _state.update { it.copy(roomForm = it.roomForm?.copy(search = RoomSearch.Searching)) }
+        viewModelScope.launch {
+            val search = findAvailableRooms(nightsLeft, reservation.adults, reservation.children, changing = reservation).fold(
+                onSuccess = { RoomSearch.Found(it) },
+                onFailure = { RoomSearch.Failed(it as? ReservationError ?: ReservationError.Unknown) },
+            )
+            _state.update { it.copy(roomForm = it.roomForm?.copy(search = search)) }
+        }
+    }
+
+    // RF-RES-03: if someone took a night of the room, or the room itself, in the meantime, the rooms are searched again.
+    private fun confirmRoomChange() {
+        val state = _state.value
+        val reservation = state.reservation ?: return
+        val room = state.chosenRoom?.room ?: return
+        val form = state.roomForm ?: return
+        if (!state.canConfirmRoomChange) return
+        save(
+            action = { changeRoom(reservation, room.id, if (state.needsHandoverReason) form.reason else "") },
+            done = { StayEffect.RoomChanged(reservation.guestName, room.number) },
+            failed = { error -> copy(roomForm = roomForm?.copy(error = error, roomId = roomForm.roomId.takeUnless { error.takesTheRoom })) },
+            afterFailure = { error -> if (error.takesTheRoom) searchRooms() },
+        )
+    }
+
+    private val ReservationError.takesTheRoom: Boolean get() = this is ReservationError.NightsTaken || this is ReservationError.RoomNotReady
+
+    private fun save(
+        action: suspend () -> Result<Reservation>,
+        done: () -> StayEffect,
+        failed: StayState.(ReservationError) -> StayState,
+        afterFailure: (ReservationError) -> Unit = {},
+    ) {
         if (_state.value.isSaving) return
         _state.update { it.copy(isSaving = true) }
         viewModelScope.launch {
@@ -262,7 +381,11 @@ class StayViewModel(
                     loadHistory(saved)
                     _effects.send(done())
                 },
-                onFailure = { failure -> _state.update { it.copy(isSaving = false).failed(failure as? ReservationError ?: ReservationError.Unknown) } },
+                onFailure = { failure ->
+                    val error = failure as? ReservationError ?: ReservationError.Unknown
+                    _state.update { it.copy(isSaving = false).failed(error) }
+                    afterFailure(error)
+                },
             )
         }
     }

@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.GuestError
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
+import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import dev.gitlive.firebase.firestore.CollectionReference
 import dev.gitlive.firebase.firestore.FirebaseFirestoreException
 import dev.gitlive.firebase.firestore.Transaction
@@ -61,3 +62,8 @@ internal fun Transaction.moveNights(nights: CollectionReference, original: Reser
         .filter { id -> after.getValue(id).arrival != before.getValue(id).arrival }
         .forEach { id -> update(nights.document(id), ROOM_NIGHT_ARRIVAL_FIELD to after.getValue(id).arrival) }
 }
+
+/** A stay still in the hotel, in the same room, with the same days and the same balance as the employee saw it. */
+internal fun Reservation.isStayAsSeen(seen: Reservation): Boolean =
+    state == ReservationState.CHECKED_IN && roomId == seen.roomId && stay == seen.stay &&
+        total == seen.total && paidAmount == seen.paidAmount && paidTaxAmount == seen.paidTaxAmount

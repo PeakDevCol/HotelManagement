@@ -7,14 +7,8 @@ package com.peakdevcol.project.hotelmanagement.domain.model
  */
 fun Reservation.departingOn(today: CalendarDate): Reservation {
     if (today >= stay.checkOut) return this
-    val checkOut = maxOf(today, stay.checkIn.plusDays(1))
-    val nights = (checkOut.epochDay - stay.checkIn.epochDay).toInt()
-    val rates = nightlyRates.take(nights)
-    return copy(stay = stay.copy(checkOut = checkOut), nightlyRates = rates, taxAmount = shareOfTax(rates.sum()))
+    return withCheckOut(maxOf(today, stay.checkIn.plusDays(1)))
 }
-
-/** The tax of [amount] of this stay, rounded down, as the rules compute it. */
-private fun Reservation.shareOfTax(amount: Long): Long = if (total == 0L) 0 else amount * taxAmount / total
 
 /**
  * Decision 10A of M12: the tax a refund of [amount] gives back, rounded up and never more than the

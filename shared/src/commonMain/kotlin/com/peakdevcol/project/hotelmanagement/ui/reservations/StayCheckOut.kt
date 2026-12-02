@@ -59,9 +59,9 @@ internal fun CheckOutFields(state: StayState, onIntent: (StayIntent) -> Unit) {
     val form = state.checkOutForm ?: return
     val today = state.view?.today
     when {
-        departure.stay != reservation.stay -> Info(stringResource(Res.string.check_out_early, nightsLabel(departure.stay.nightCount), formatPesos(departure.total)))
-        today != null && today > reservation.stay.checkOut -> Info(stringResource(Res.string.check_out_late, formatWeekday(reservation.stay.checkOut)))
-        else -> Info(stringResource(Res.string.stay_check_out_hint))
+        departure.stay != reservation.stay -> StayNote(stringResource(Res.string.check_out_early, nightsLabel(departure.stay.nightCount), formatPesos(departure.total)))
+        today != null && today > reservation.stay.checkOut -> StayNote(stringResource(Res.string.check_out_late, formatWeekday(reservation.stay.checkOut)))
+        else -> StayNote(stringResource(Res.string.stay_check_out_hint))
     }
     when (val blocker = state.blocker) {
         is CheckOutBlocker.Credit -> {
@@ -88,7 +88,7 @@ internal fun CheckOutFields(state: StayState, onIntent: (StayIntent) -> Unit) {
         null -> Unit
     }
     form.error?.takeUnless { it == ReservationError.BlankReason }?.let { error -> Banner(tone = BannerTone.Danger, message = error.text()) }
-    FormButtons(
+    StayFormButtons(
         confirm = stringResource(Res.string.stay_check_out),
         canConfirm = state.canConfirmCheckOut,
         isSaving = state.isSaving,
@@ -129,7 +129,7 @@ internal fun RefundFields(state: StayState, onIntent: (StayIntent) -> Unit) {
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         modifier = Modifier.fillMaxWidth(),
     )
-    FormButtons(
+    StayFormButtons(
         confirm = stringResource(Res.string.stay_refund),
         canConfirm = state.canConfirmRefund,
         isSaving = state.isSaving,
@@ -139,7 +139,7 @@ internal fun RefundFields(state: StayState, onIntent: (StayIntent) -> Unit) {
 }
 
 @Composable
-private fun FormButtons(confirm: String, canConfirm: Boolean, isSaving: Boolean, onConfirm: () -> Unit, onIntent: (StayIntent) -> Unit) {
+internal fun StayFormButtons(confirm: String, canConfirm: Boolean, isSaving: Boolean, onConfirm: () -> Unit, onIntent: (StayIntent) -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2, Alignment.End)) {
         MajesticButton(text = stringResource(Res.string.payment_form_back), onClick = { onIntent(StayIntent.DismissForm) }, style = ButtonStyle.Text)
         MajesticButton(text = confirm, onClick = onConfirm, enabled = canConfirm, loading = isSaving)
@@ -147,6 +147,6 @@ private fun FormButtons(confirm: String, canConfirm: Boolean, isSaving: Boolean,
 }
 
 @Composable
-private fun Info(text: String) {
+internal fun StayNote(text: String) {
     Text(text = text, style = MajesticTheme.typography.body, color = MajesticTheme.colors.ink, maxLines = 4, overflow = TextOverflow.Ellipsis)
 }
