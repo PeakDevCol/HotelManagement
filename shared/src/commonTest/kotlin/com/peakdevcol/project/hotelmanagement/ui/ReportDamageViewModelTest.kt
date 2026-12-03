@@ -1,0 +1,104 @@
+package com.peakdevcol.project.hotelmanagement.ui
+
+import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ReportDamageUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.TaskStepRunner
+import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeUserRepository
+import com.peakdevcol.project.hotelmanagement.fakes.employee
+import com.peakdevcol.project.hotelmanagement.fakes.room
+import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageEffect
+import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageIntent
+import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageViewModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** RF-MAN-01 with decisions 3A and 4A of M14. */
+class ReportDamageViewModelTest : MainDispatcherTest() {
+    private val tasks = FakeRoomTaskRepository()
+    private val users = FakeUserRepository(employee("ana", "Ana Rojas"))
+    private val viewModel = ReportDamageViewModel(
+        ReportDamageUseCase(TaskStepRunner(FakeAuthRepository(userId = "ana"), users, tasks), FakeRoomRepository(room("r-305", 305)), tasks),
+    )
+
+    @Test
+    fun fromTheBoardTheRoomComesChosenAndCannotBeChanged() {
+        viewModel.onIntent(ReportDamageIntent.Begin(305))
+
+        viewModel.onIntent(ReportDamageIntent.RoomNumberChange("204"))
+
+        assertEquals("305", viewModel.state.value.roomNumberText)
+        assertTrue(viewModel.state.value.roomFixed)
+    }
+
+    @Test
+    fun theCategorySuggestsThePriorityUntilItIsChosenByHand() {
+        viewModel.onIntent(ReportDamageIntent.Begin(null))
+
+        viewModel.onIntent(ReportDamageIntent.SelectCategory(DamageCategory.PLUMBING))
+        assertEquals(TaskPriority.URGENT, viewModel.state.value.priority)
+
+        viewModel.onIntent(ReportDamageIntent.SelectPriority(TaskPriority.LOW))
+        viewModel.onIntent(ReportDamageIntent.SelectCategory(DamageCategory.AIR_CONDITIONING))
+        assertEquals(TaskPriority.LOW, viewModel.state.value.priority)
+    }
+
+    @Test
+    fun aMissingFieldStaysInTheFormWithItsError() {
+        viewModel.onIntent(ReportDamageIntent.Begin(null))
+        viewModel.onIntent(ReportDamageIntent.RoomNumberChange("999"))
+
+        viewModel.onIntent(ReportDamageIntent.Submit)
+
+        assertEquals(TaskError.MissingRoom, viewModel.state.value.error)
+        viewModel.onIntent(ReportDamageIntent.RoomNumberChange("305"))
+        assertNull(viewModel.state.value.error)
+        assertTrue(tasks.reported.isEmpty())
+    }
+
+    @Test
+    fun aCompleteReportIsSavedAndSaysWhere() = runTest {
+        viewModel.onIntent(ReportDamageIntent.Begin(305))
+        viewModel.onIntent(ReportDamageIntent.SelectCategory(DamageCategory.LOCKSMITH))
+        viewModel.onIntent(ReportDamageIntent.DescriptionChange("La chapa no cierra"))
+
+        viewModel.onIntent(ReportDamageIntent.Submit)
+
+        assertEquals(ReportDamageEffect.Reported(305), viewModel.effects.first())
+        assertEquals(TaskPriority.URGENT, tasks.reported.single().priority)
+        assertFalse(viewModel.state.value.isSaving)
+    }
+
+    @Test
+    fun aFailureThatIsNotAFieldIsTold() = runTest {
+        tasks.reportFailure = TaskError.Unknown
+        viewModel.onIntent(ReportDamageIntent.Begin(305))
+        viewModel.onIntent(ReportDamageIntent.SelectCategory(DamageCategory.OTHER))
+        viewModel.onIntent(ReportDamageIntent.DescriptionChange("La cortina se cayó"))
+
+        viewModel.onIntent(ReportDamageIntent.Submit)
+
+        assertEquals(ReportDamageEffect.Failed(TaskError.Unknown), viewModel.effects.first())
+        assertNull(viewModel.state.value.error)
+    }
+
+    @Test
+    fun beginningAgainStartsAnEmptyReport() {
+        viewModel.onIntent(ReportDamageIntent.Begin(305))
+        viewModel.onIntent(ReportDamageIntent.DescriptionChange("La chapa no cierra"))
+
+        viewModel.onIntent(ReportDamageIntent.Begin(null))
+
+        assertEquals("", viewModel.state.value.description)
+        assertFalse(viewModel.state.value.roomFixed)
+    }
+}

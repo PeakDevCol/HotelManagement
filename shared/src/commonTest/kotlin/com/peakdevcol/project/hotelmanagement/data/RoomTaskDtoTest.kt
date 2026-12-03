@@ -1,0 +1,104 @@
+package com.peakdevcol.project.hotelmanagement.data
+
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.RoomTaskDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.TaskEventDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.TaskResolutionDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.code
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toEvent
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toFirestoreMap
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toRoomTask
+import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskEvent
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskEventType
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskResolution
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
+import com.peakdevcol.project.hotelmanagement.fakes.damageTask
+import dev.gitlive.firebase.firestore.Timestamp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** The fields and values of section 8 of the PRD, which the rules check (M14). */
+class RoomTaskDtoTest {
+    @Test
+    fun aReportCarriesOnlyWhatTheRulesLetItHaveWithTheServerDate() {
+        val task = damageTask("t", priority = TaskPriority.URGENT, category = DamageCategory.TV_OR_INTERNET)
+
+        val dto = task.toNewDto()
+
+        assertEquals("r-305", dto.roomId)
+        assertEquals("maintenance", dto.kind)
+        assertEquals("corrective", dto.type)
+        assertEquals("urgent", dto.priority)
+        assertEquals("tv_internet", dto.category)
+        assertEquals("pending", dto.state)
+        assertEquals("ana", dto.createdBy)
+        assertEquals(Timestamp.ServerTimestamp, dto.createdAt)
+    }
+
+    @Test
+    fun aStoredTaskIsReadWithWhoHasItAndWhatWasDone() {
+        val dto = RoomTaskDto(
+            roomId = "r-305",
+            kind = "maintenance",
+            type = "corrective",
+            priority = "high",
+            category = "air_conditioning",
+            description = "Gotea",
+            state = "done",
+            assignedTo = "carlos",
+            notes = "Falta un repuesto",
+            resolution = TaskResolutionDto(work = "Cambié el empaque", materials = "", cost = 35_000, minutes = 45),
+            createdBy = "ana",
+        )
+
+        val task = dto.toRoomTask("t", isPendingToSend = true)!!
+
+        assertEquals(TaskState.DONE, task.state)
+        assertEquals(DamageCategory.AIR_CONDITIONING, task.category)
+        assertEquals("carlos", task.assignedTo)
+        assertEquals(TaskResolution(work = "Cambié el empaque", cost = 35_000, minutes = 45), task.resolution)
+        assertEquals(true, task.isPendingToSend)
+    }
+
+    @Test
+    fun aTaskWithACodeTheAppDoesNotKnowIsLeftOut() {
+        val known = RoomTaskDto(roomId = "r", kind = "maintenance", type = "corrective", priority = "normal", state = "pending")
+
+        assertEquals("t", known.toRoomTask("t")?.id)
+        assertNull(known.copy(type = "departure").toRoomTask("t"))
+        assertNull(known.copy(state = "not_done").toRoomTask("t"))
+        assertNull(known.copy(priority = "critical").toRoomTask("t"))
+    }
+
+    @Test
+    fun theResolutionLeavesTheCostOutWhenThereWasNone() {
+        assertEquals(
+            mapOf("work" to "Ajusté la puerta", "materials" to "", "minutes" to 10),
+            TaskResolution(work = "Ajusté la puerta", minutes = 10).toFirestoreMap(),
+        )
+        assertEquals(20_000L, TaskResolution(work = "Cambié la chapa", cost = 20_000, minutes = 30).toFirestoreMap()["cost"])
+    }
+
+    @Test
+    fun anEventIsSignedWithTheServerDateAndKeepsItsNote() {
+        val dto = TaskEvent(id = "e", type = TaskEventType.RETURNED, by = "carlos", note = "Falta un repuesto").toNewDto()
+
+        assertEquals(TaskEventDto(type = "returned", by = "carlos", at = Timestamp.ServerTimestamp, note = "Falta un repuesto"), dto)
+        assertEquals(TaskEventType.RETURNED, dto.copy(at = null).toEvent("e")?.type)
+        assertNull(dto.copy(type = "assigned").toEvent("e"))
+    }
+
+    @Test
+    fun theCodesAreTheOnesOfTheRules() {
+        assertEquals(listOf("urgent", "high", "normal", "low"), TaskPriority.entries.map { it.code() })
+        assertEquals(listOf("pending", "in_progress", "done", "cancelled"), TaskState.entries.map { it.code() })
+        assertEquals(
+            listOf("electricity", "plumbing", "air_conditioning", "tv_internet", "locksmith", "furniture", "other"),
+            DamageCategory.entries.map { it.code() },
+        )
+        assertEquals(listOf("taken", "started", "returned", "finished", "cancelled"), TaskEventType.entries.map { it.code() })
+    }
+}

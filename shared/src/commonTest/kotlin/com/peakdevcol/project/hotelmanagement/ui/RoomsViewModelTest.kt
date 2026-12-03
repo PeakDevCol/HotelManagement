@@ -215,4 +215,26 @@ class RoomsViewModelTest : MainDispatcherTest() {
 
         assertEquals(RoomsEffect.NavigateToWalkIn("r-205"), admin.effects.first())
     }
+
+    @Test
+    fun anyEmployeeReportsADamageOfAnActiveRoomFromItsDetail() {
+        val viewModel = viewModel()
+        viewModel.onIntent(RoomsIntent.OpenRoom("r-204"))
+
+        viewModel.onIntent(RoomsIntent.ReportDamage("r-204"))
+
+        assertEquals(204, viewModel.state.value.reportRoomNumber)
+        assertNull(viewModel.state.value.openRoomId)
+        viewModel.onIntent(RoomsIntent.CloseReport)
+        assertNull(viewModel.state.value.reportRoomNumber)
+    }
+
+    @Test
+    fun anInactiveRoomHasNoDamagesToReport() {
+        val viewModel = viewModel(userId = "admin")
+
+        viewModel.onIntent(RoomsIntent.ReportDamage("r-305"))
+
+        assertNull(viewModel.state.value.reportRoomNumber)
+    }
 }

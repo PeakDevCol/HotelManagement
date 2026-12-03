@@ -1,0 +1,51 @@
+package com.peakdevcol.project.hotelmanagement.di
+
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreRoomTaskRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.TaskProgressRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskBoardUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskHistoryUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ReportDamageUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ReturnTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.StartTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.TakeTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.TaskStepRunner
+import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageViewModel
+import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksViewModel
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.firestore.firestore
+import org.koin.core.module.dsl.factoryOf
+import org.koin.core.module.dsl.viewModel
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.binds
+import org.koin.dsl.module
+
+/** Phase 4 (M14 and M15): the tasks of the rooms, in their own module so the main one does not keep growing. */
+internal val roomTasksModule = module {
+    single { FirestoreRoomTaskRepository(firestore = lazy { Firebase.firestore }) } binds arrayOf(RoomTaskRepository::class, TaskProgressRepository::class)
+
+    factoryOf(::TaskStepRunner)
+    factoryOf(::ObserveTaskBoardUseCase)
+    factoryOf(::ObserveTaskHistoryUseCase)
+    factoryOf(::ReportDamageUseCase)
+    factoryOf(::TakeTaskUseCase)
+    factoryOf(::StartTaskUseCase)
+    factoryOf(::ReturnTaskUseCase)
+    factoryOf(::FinishTaskUseCase)
+    factoryOf(::CancelTaskUseCase)
+
+    viewModel {
+        TasksViewModel(
+            observeTaskBoard = get(),
+            observeTaskHistory = get(),
+            takeTask = get(),
+            startTask = get(),
+            returnTask = get(),
+            finishTask = get(),
+            cancelTask = get(),
+        )
+    }
+    viewModelOf(::ReportDamageViewModel)
+}

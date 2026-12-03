@@ -45,6 +45,10 @@ data class StayRoute(val reservationId: String)
 @Serializable
 data class ChangeReservationRoute(val reservationId: String)
 
+/** RF-TAR-01: the tasks of the rooms (decision 2A of M14). */
+@Serializable
+data object TasksRoute
+
 @Serializable
 data object AttendanceRoute
 
@@ -101,6 +105,7 @@ fun AppSection.route(): Any = when (this) {
     AppSection.ORDERS -> OrdersRoute
     AppSection.ROOMS -> RoomsRoute
     AppSection.RESERVATIONS -> ReservationsRoute
+    AppSection.TASKS -> TasksRoute
     AppSection.ATTENDANCE -> AttendanceRoute
     AppSection.BALANCE -> BalanceRoute
     AppSection.SCHEDULES -> SchedulesRoute
@@ -117,6 +122,7 @@ fun NavDestination.section(): AppSection? = when {
     hasRoute(RoomsRoute::class) || hasRoute(RoomTypesRoute::class) -> AppSection.ROOMS
     hasRoute(ReservationsRoute::class) || hasRoute(NewReservationRoute::class) || hasRoute(ChangeReservationRoute::class) ||
         hasRoute(CheckInRoute::class) || hasRoute(StayRoute::class) -> AppSection.RESERVATIONS
+    hasRoute(TasksRoute::class) -> AppSection.TASKS
     hasRoute(AttendanceRoute::class) -> AppSection.ATTENDANCE
     hasRoute(BalanceRoute::class) || hasRoute(CashClosingRoute::class) -> AppSection.BALANCE
     hasRoute(SchedulesRoute::class) -> AppSection.SCHEDULES
@@ -131,6 +137,6 @@ fun NavDestination.section(): AppSection? = when {
 /** The screens the navigation leads to. The rest open from them, without the bottom bar of the phone. */
 fun NavDestination.isSectionStart(): Boolean =
     hasRoute(OrdersRoute::class) || hasRoute(RoomsRoute::class) || hasRoute(ReservationsRoute::class) ||
-        hasRoute(AttendanceRoute::class) || hasRoute(BalanceRoute::class) ||
+        hasRoute(TasksRoute::class) || hasRoute(AttendanceRoute::class) || hasRoute(BalanceRoute::class) ||
         hasRoute(SchedulesRoute::class) || hasRoute(AttendanceReviewRoute::class) || hasRoute(InventoryRoute::class) ||
         hasRoute(EmployeesRoute::class) || hasRoute(SettingsRoute::class) || hasRoute(MoreRoute::class)

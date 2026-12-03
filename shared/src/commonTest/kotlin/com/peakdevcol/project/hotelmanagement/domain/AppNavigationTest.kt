@@ -9,12 +9,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** RF-AUTH-05 and RF-EMP-05, with the sections built so far (PRD, section 13, 2026-11-20, and decisions 2A of M10 and M11). */
+/** RF-AUTH-05 and RF-EMP-05, with the sections built so far (PRD, section 13, 2026-11-20, and decisions 2A of M10, M11 and M14). */
 class AppNavigationTest {
     private val waiter = employee("waiter", "Ana Gómez")
     private val admin = employee("admin", "Laura Méndez", type = UserType.ADMIN).copy(area = UserArea.MANAGEMENT)
     private val everyEmployeeSection = listOf(AppSection.ORDERS, AppSection.ROOMS, AppSection.ATTENDANCE)
-    private val receptionSections = listOf(AppSection.ORDERS, AppSection.ROOMS, AppSection.RESERVATIONS, AppSection.ATTENDANCE)
+    private val receptionSections = listOf(AppSection.ORDERS, AppSection.ROOMS, AppSection.RESERVATIONS, AppSection.TASKS, AppSection.ATTENDANCE)
 
     @Test
     fun aWaiterOpensOnTheOrdersAndHasTheRoomsInMore() {
@@ -27,23 +27,31 @@ class AppNavigationTest {
     }
 
     @Test
-    fun receptionOpensOnTheRoomsWithTheReservationsBesideThem() {
+    fun receptionOpensOnTheRoomsWithTheReservationsAndTheTasksBesideThem() {
         val navigation = navigationFor(waiter.copy(type = UserType.RECEPTION, area = UserArea.RECEPTION))
 
-        assertEquals(listOf(AppSection.ROOMS, AppSection.RESERVATIONS, AppSection.ORDERS, AppSection.ATTENDANCE), navigation.mainSections)
+        assertEquals(listOf(AppSection.ROOMS, AppSection.RESERVATIONS, AppSection.TASKS, AppSection.ORDERS), navigation.mainSections)
         assertEquals(AppSection.ROOMS, navigation.startSection)
+        assertEquals(listOf(AppSection.ATTENDANCE), navigation.moreSections)
+    }
+
+    @Test
+    fun maintenanceOpensOnItsTasks() {
+        val navigation = navigationFor(waiter.copy(area = UserArea.MAINTENANCE))
+
+        assertEquals(listOf(AppSection.ORDERS, AppSection.ROOMS, AppSection.TASKS, AppSection.ATTENDANCE), navigation.sections)
+        assertEquals(listOf(AppSection.TASKS, AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE), navigation.mainSections)
+        assertEquals(AppSection.TASKS, navigation.startSection)
         assertTrue(navigation.moreSections.isEmpty())
     }
 
     @Test
-    fun housekeepingAndMaintenanceOpenOnTheRoomsWithoutReservations() {
-        listOf(UserArea.HOUSEKEEPING, UserArea.MAINTENANCE).forEach { area ->
-            val navigation = navigationFor(waiter.copy(area = area))
+    fun housekeepingOpensOnTheRoomsUntilItsTasksArrive() {
+        val navigation = navigationFor(waiter.copy(area = UserArea.HOUSEKEEPING))
 
-            assertEquals(listOf(AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE), navigation.mainSections, "$area")
-            assertEquals(AppSection.ROOMS, navigation.startSection, "$area")
-            assertTrue(navigation.moreSections.isEmpty(), "$area")
-        }
+        assertEquals(everyEmployeeSection, navigation.sections)
+        assertEquals(listOf(AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE), navigation.mainSections)
+        assertTrue(navigation.moreSections.isEmpty())
     }
 
     @Test
@@ -72,6 +80,7 @@ class AppNavigationTest {
             listOf(
                 AppSection.ROOMS,
                 AppSection.RESERVATIONS,
+                AppSection.TASKS,
                 AppSection.ATTENDANCE,
                 AppSection.SCHEDULES,
                 AppSection.ATTENDANCE_REVIEW,

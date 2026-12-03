@@ -500,6 +500,7 @@ fun initKoin(config: AppConfig, appDeclaration: KoinAppDeclaration = {}) {
             dataModule,
             domainModule,
             uiModule,
+            roomTasksModule,
         )
     }
 }

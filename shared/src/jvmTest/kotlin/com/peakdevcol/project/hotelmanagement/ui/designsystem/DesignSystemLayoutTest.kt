@@ -75,6 +75,12 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StatEmp
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StatTileData
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StatTileRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StatusBadge
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskCard
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskCardMinWidth
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskPriorityBadge
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskStateBadge
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.icon
 import kotlin.test.Test
@@ -239,6 +245,42 @@ class DesignSystemLayoutTest {
                     )
                 }
                 item { RoomTile(number = 101, typeName = "Doble", status = RoomStatus.AVAILABLE, onClick = {}, inactive = true) }
+            }
+        }
+    }
+
+    @Test
+    fun tasks() = checkEveryFrame("tarjetas de tarea") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TaskPriority.entries.forEach { TaskPriorityBadge(it) }
+                TaskState.entries.forEach { TaskStateBadge(it) }
+            }
+            LazyVerticalGrid(columns = GridCells.Adaptive(TaskCardMinWidth), modifier = Modifier.height(640.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    TaskCard(
+                        room = "Habitación 9999",
+                        title = "Aire acondicionado",
+                        description = "El aire acondicionado gotea sobre la cama y hace un ruido muy fuerte cuando se enciende de noche",
+                        priority = TaskPriority.URGENT,
+                        state = TaskState.IN_PROGRESS,
+                        meta = "Ana María Rojas Restrepo de la Cruz · Hace 2 h 45 min",
+                        isPendingToSend = true,
+                        selected = true,
+                        onClick = {},
+                    )
+                }
+                item {
+                    TaskCard(
+                        room = "Habitación 204",
+                        title = "Mobiliario",
+                        description = "Silla rota",
+                        priority = TaskPriority.LOW,
+                        state = TaskState.PENDING,
+                        meta = "Sin asignar · Hace un momento",
+                        onClick = {},
+                    )
+                }
             }
         }
     }

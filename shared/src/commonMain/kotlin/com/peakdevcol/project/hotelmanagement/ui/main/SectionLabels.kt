@@ -16,6 +16,7 @@ import com.peakdevcol.project.hotelmanagement.resources.nav_orders
 import com.peakdevcol.project.hotelmanagement.resources.nav_reservations
 import com.peakdevcol.project.hotelmanagement.resources.nav_rooms
 import com.peakdevcol.project.hotelmanagement.resources.nav_schedules
+import com.peakdevcol.project.hotelmanagement.resources.nav_tasks
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
@@ -25,6 +26,7 @@ fun AppSection.title(): StringResource = when (this) {
     AppSection.ORDERS -> Res.string.nav_orders
     AppSection.ROOMS -> Res.string.nav_rooms
     AppSection.RESERVATIONS -> Res.string.nav_reservations
+    AppSection.TASKS -> Res.string.nav_tasks
     AppSection.ATTENDANCE -> Res.string.nav_attendance
     AppSection.BALANCE -> Res.string.nav_cash_and_balance
     AppSection.SCHEDULES -> Res.string.nav_schedules
@@ -44,6 +46,7 @@ fun AppSection.icon(): DrawableResource = when (this) {
     AppSection.ORDERS -> MajesticIcons.receipt
     AppSection.ROOMS -> MajesticIcons.room
     AppSection.RESERVATIONS -> MajesticIcons.reservation
+    AppSection.TASKS -> MajesticIcons.maintenance
     AppSection.ATTENDANCE -> MajesticIcons.attendance
     AppSection.BALANCE -> MajesticIcons.payments
     AppSection.SCHEDULES -> MajesticIcons.calendar
@@ -57,6 +60,7 @@ fun AppSection.selectedIcon(): DrawableResource = when (this) {
     AppSection.ORDERS -> MajesticIcons.receiptFilled
     AppSection.ROOMS -> MajesticIcons.roomFilled
     AppSection.RESERVATIONS -> MajesticIcons.reservationFilled
+    AppSection.TASKS -> MajesticIcons.maintenanceFilled
     AppSection.ATTENDANCE -> MajesticIcons.attendanceFilled
     AppSection.BALANCE -> MajesticIcons.paymentsFilled
     AppSection.SCHEDULES -> MajesticIcons.calendar

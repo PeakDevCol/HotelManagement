@@ -14,6 +14,8 @@ import com.peakdevcol.project.hotelmanagement.resources.ic_badge_filled
 import com.peakdevcol.project.hotelmanagement.resources.ic_bed
 import com.peakdevcol.project.hotelmanagement.resources.ic_bed_filled
 import com.peakdevcol.project.hotelmanagement.resources.ic_block
+import com.peakdevcol.project.hotelmanagement.resources.ic_build
+import com.peakdevcol.project.hotelmanagement.resources.ic_build_filled
 import com.peakdevcol.project.hotelmanagement.resources.ic_calendar_month
 import com.peakdevcol.project.hotelmanagement.resources.ic_category
 import com.peakdevcol.project.hotelmanagement.resources.ic_check
@@ -133,6 +135,8 @@ object MajesticIcons {
     val roomFilled = Res.drawable.ic_bed_filled
     val reservation = Res.drawable.ic_event_available
     val reservationFilled = Res.drawable.ic_event_available_filled
+    val maintenance = Res.drawable.ic_build
+    val maintenanceFilled = Res.drawable.ic_build_filled
 }
 
 /** The icon of each kind of destination (Mesa, Habitación, Piscina, Bar, Otro). */
