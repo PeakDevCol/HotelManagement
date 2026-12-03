@@ -47,6 +47,8 @@ data class RoomsState(
     val isSaving: Boolean = false,
     /** The room being marked, so its button waits for the answer and is not touched twice. */
     val markingRoomId: String? = null,
+    /** RF-MAN-01 with decision 3A of M14: the room whose damage is being reported. */
+    val reportRoomNumber: Int? = null,
 ) {
     val floors: List<RoomFloor> get() = board.rooms.filter { filter == null || it.status == filter }.byFloor()
 
@@ -95,6 +97,10 @@ sealed interface RoomsIntent {
 
     /** Decision 3A of M12: the check-in without a reservation, from a Disponible room. */
     data class WalkIn(val roomId: String) : RoomsIntent
+
+    /** RF-MAN-01 with decision 3A of M14: any employee reports a damage of an active room from the board. */
+    data class ReportDamage(val roomId: String) : RoomsIntent
+    data object CloseReport : RoomsIntent
 }
 
 sealed interface RoomsEffect {
@@ -142,7 +148,15 @@ class RoomsViewModel(
             RoomsIntent.Retry -> listenToBoard()
             is RoomsIntent.OpenStay -> openStay(intent.reservationId)
             is RoomsIntent.WalkIn -> walkIn(intent.roomId)
+            is RoomsIntent.ReportDamage -> reportDamage(intent.roomId)
+            RoomsIntent.CloseReport -> _state.update { it.copy(reportRoomNumber = null) }
         }
+    }
+
+    private fun reportDamage(roomId: String) {
+        val room = _state.value.board.roomOf(roomId)?.room ?: return
+        if (!room.active) return
+        _state.update { it.copy(openRoomId = null, reportRoomNumber = room.number) }
     }
 
     private fun openStay(reservationId: String) {

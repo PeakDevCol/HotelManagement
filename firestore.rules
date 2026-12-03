@@ -1136,6 +1136,151 @@ service cloud.firestore {
       allow delete: if isReceptionOrAdmin() && isReleasedByItsReservation(resource.data);
     }
 
+    // Tasks of the rooms (section 6.11, M14). The first PR brings the damages that maintenance
+    // repairs: report, take, start, give back, finish and cancel. They hold no personal data, so
+    // every active employee reads them; the app shows each one the tasks of its area (RF-TAR-01).
+    match /RoomTasks/{taskId} {
+      // Section 3: an administrator, or a basic employee of maintenance. Reception does not do tasks.
+      function doesMaintenance() {
+        let employee = get(profilePath()).data;
+        return employee.type == 'admin' || (employee.type == 'basic' && employee.area == 'maintenance');
+      }
+
+      function isText(value, maxSize) {
+        return value is string && value.size() > 0 && value.size() <= maxSize;
+      }
+
+      // RF-MAN-01 with decision 3A of M14: any employee reports a damage of an active room. It
+      // starts pending and free for maintenance to take, in the name of who reports and with the
+      // server date.
+      function isDamageReport(task) {
+        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'category', 'description', 'state', 'createdBy', 'createdAt'])
+          && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'category', 'description', 'state', 'createdBy', 'createdAt'])
+          && task.kind == 'maintenance'
+          && task.type == 'corrective'
+          && task.priority in ['urgent', 'high', 'normal', 'low']
+          && task.category in ['electricity', 'plumbing', 'air_conditioning', 'tv_internet', 'locksmith', 'furniture', 'other']
+          && isText(task.description, 500)
+          && task.state == 'pending'
+          && task.createdBy == request.auth.uid
+          && task.createdAt == request.time
+          && task.roomId is string
+          && get(/databases/$(database)/documents/Rooms/$(task.roomId)).data.active == true;
+      }
+
+      // RNF-11: every change touches only its own fields, is signed and writes its event to the
+      // history in the same write.
+      function isSignedWith(eventType, fields) {
+        let before = resource.data;
+        let after = request.resource.data;
+        return after.diff(before).affectedKeys().hasOnly(fields.concat(['updatedBy', 'updatedAt', 'lastEventId']))
+          && after.updatedBy == request.auth.uid
+          && after.updatedAt == request.time
+          && after.lastEventId is string
+          && after.lastEventId != before.get('lastEventId', null)
+          && getAfter(/databases/$(database)/documents/RoomTasks/$(taskId)/events/$(after.lastEventId)).data.type == eventType;
+      }
+
+      // RF-TAR-03: an employee of maintenance takes a free pending task for themselves. The app
+      // does it in a transaction, so two people never take the same one.
+      function isTaking() {
+        let after = request.resource.data;
+        return resource.data.state == 'pending'
+          && resource.data.get('assignedTo', null) == null
+          && after.state == 'pending'
+          && after.assignedTo == request.auth.uid
+          && after.takenAt == request.time
+          && doesMaintenance()
+          && isSignedWith('taken', ['assignedTo', 'takenAt']);
+      }
+
+      // Only who has the task moves it (section 6.11). Started again after giving it back, it keeps
+      // the time of its first start.
+      function isStarting() {
+        let before = resource.data;
+        let after = request.resource.data;
+        return before.state == 'pending'
+          && before.get('assignedTo', null) == request.auth.uid
+          && after.state == 'in_progress'
+          && (before.get('startedAt', null) == null
+            ? after.startedAt == request.time && isSignedWith('started', ['state', 'startedAt'])
+            : isSignedWith('started', ['state']));
+      }
+
+      // Decision 5A of M14: back to pending with a note, still in the hands of who had it.
+      function isReturning() {
+        let after = request.resource.data;
+        return resource.data.state == 'in_progress'
+          && resource.data.assignedTo == request.auth.uid
+          && after.state == 'pending'
+          && isText(after.notes, 500)
+          && isSignedWith('returned', ['state', 'notes']);
+      }
+
+      // RF-MAN-05: what was done, the materials, the optional cost in pesos and the minutes of work.
+      function isValidResolution(resolution) {
+        return resolution.keys().hasAll(['work', 'materials', 'minutes'])
+          && resolution.keys().hasOnly(['work', 'materials', 'cost', 'minutes'])
+          && isText(resolution.work, 1000)
+          && resolution.materials is string
+          && resolution.materials.size() <= 500
+          && (!('cost' in resolution) || (resolution.cost is int && resolution.cost > 0))
+          && resolution.minutes is int
+          && resolution.minutes >= 1
+          && resolution.minutes <= 10080;
+      }
+
+      function isFinishing() {
+        let after = request.resource.data;
+        return resource.data.state == 'in_progress'
+          && resource.data.assignedTo == request.auth.uid
+          && after.state == 'done'
+          && after.finishedAt == request.time
+          && isValidResolution(after.resolution)
+          && isSignedWith('finished', ['state', 'finishedAt', 'resolution']);
+      }
+
+      // RF-TAR-06: only an administrator cancels a task, always with a reason.
+      function isCancelling() {
+        let after = request.resource.data;
+        return resource.data.state in ['pending', 'in_progress']
+          && after.state == 'cancelled'
+          && isText(after.cancelReason, 500)
+          && isAdmin()
+          && isSignedWith('cancelled', ['state', 'cancelReason']);
+      }
+
+      allow read: if isActiveEmployee();
+      allow create: if isActiveEmployee() && isDamageReport(request.resource.data);
+      // Each write goes only through the rule of the state it reaches, so the rules never evaluate
+      // everything for one write (Firestore stops at 1,000 expressions per request).
+      allow update: if isActiveEmployee()
+        && (request.resource.data.state == 'cancelled' ? isCancelling()
+          : request.resource.data.state == 'done' ? isFinishing()
+          : request.resource.data.state == 'in_progress' ? isStarting()
+          : resource.data.state == 'in_progress' ? isReturning() : isTaking());
+      // RNF-11: tasks are cancelled, never deleted.
+      allow delete: if false;
+
+      // RNF-11: the history. An event is written together with the change it explains, and is never
+      // changed. Giving back and cancelling say why in its note.
+      match /events/{eventId} {
+        function isEventOfTheChange(event) {
+          return event.keys().hasAll(['type', 'by', 'at'])
+            && event.keys().hasOnly(['type', 'by', 'at', 'note'])
+            && event.type in ['taken', 'started', 'returned', 'finished', 'cancelled']
+            && event.by == request.auth.uid
+            && event.at == request.time
+            && (event.type in ['returned', 'cancelled'] ? isText(event.get('note', null), 500) : event.get('note', null) == null)
+            && getAfter(/databases/$(database)/documents/RoomTasks/$(taskId)).data.lastEventId == eventId;
+        }
+
+        allow read: if isActiveEmployee();
+        allow create: if isActiveEmployee() && isEventOfTheChange(request.resource.data);
+        allow update, delete: if false;
+      }
+    }
+
     // RF-EMP-06: the parameters of the hotel. Every active employee reads them, because they
     // decide how each device groups the sales by day and where attendance is marked; only an
     // administrator changes them, and every change says who made it and when.

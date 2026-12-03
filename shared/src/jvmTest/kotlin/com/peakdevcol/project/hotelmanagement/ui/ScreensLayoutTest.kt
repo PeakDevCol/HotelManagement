@@ -221,6 +221,25 @@ import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckOutForm
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RefundForm
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayContent
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayState
+import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskBoard
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskEvent
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskEventType
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskHistory
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskHistoryEntry
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
+import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageFields
+import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageState
+import com.peakdevcol.project.hotelmanagement.ui.tasks.TaskDetailFields
+import com.peakdevcol.project.hotelmanagement.ui.tasks.TaskForm
+import com.peakdevcol.project.hotelmanagement.ui.tasks.TaskFormFields
+import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksContent
+import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksState
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -838,6 +857,115 @@ class ScreensLayoutTest {
         ) {
             content()
         }
+    }
+
+    // ---- Tareas (RF-TAR-01 to RF-TAR-06, RF-MAN-01 and RF-MAN-05), long on purpose
+
+    private val technicianUser = User("carlos", "Carlos Andrés Pérez Restrepo de la Cruz", "carlos@hoteljuanmajestic.com", UserType.BASIC, UserArea.MAINTENANCE, active = true)
+    private val receptionUser = User("rita", "Rita Gómez", "rita@hoteljuanmajestic.com", UserType.RECEPTION, UserArea.RECEPTION, active = true)
+    private val longDamage = "El aire acondicionado gotea sobre la cama, hace un ruido muy fuerte cuando se enciende de noche y el control remoto no responde"
+    private val longNote = "Falta un repuesto del compresor, que llega el lunes por la mañana desde Bogotá con el proveedor de siempre"
+
+    private fun task(id: String, priority: TaskPriority, category: DamageCategory, state: TaskState, assignedTo: String? = null, notes: String? = null, description: String = longDamage) = RoomTask(
+        id = id,
+        roomId = "r-$id",
+        type = TaskType.CORRECTIVE,
+        priority = priority,
+        category = category,
+        description = description,
+        state = state,
+        createdBy = "ana",
+        createdAt = now - 3.hours,
+        assignedTo = assignedTo,
+        startedAt = if (state == TaskState.IN_PROGRESS || notes != null) now - 1.hours else null,
+        notes = notes,
+    )
+
+    private val taskListings = listOf(
+        TaskListing(task("doing", TaskPriority.URGENT, DamageCategory.AIR_CONDITIONING, TaskState.IN_PROGRESS, assignedTo = "carlos").copy(isPendingToSend = true), 9_999, technicianUser.fullName, employeeName),
+        TaskListing(task("returned", TaskPriority.HIGH, DamageCategory.TV_OR_INTERNET, TaskState.PENDING, assignedTo = "carlos", notes = longNote), 1_204, technicianUser.fullName),
+        TaskListing(task("free", TaskPriority.LOW, DamageCategory.FURNITURE, TaskState.PENDING, description = "Silla rota"), 204, null),
+        TaskListing(task("gone", TaskPriority.NORMAL, DamageCategory.OTHER, TaskState.PENDING, assignedTo = "mario"), null, null),
+    )
+    private val tasksState = TasksState(isLoading = false, board = TaskBoard(user = technicianUser, tasks = taskListings), now = now)
+    private val taskHistory = TaskHistory(
+        entries = listOf(
+            TaskHistoryEntry(TaskEvent("taken", TaskEventType.TAKEN, "carlos", at = now - 2.hours), technicianUser.fullName),
+            TaskHistoryEntry(TaskEvent("started", TaskEventType.STARTED, "carlos", at = now - 1.hours), technicianUser.fullName),
+            TaskHistoryEntry(TaskEvent("returned", TaskEventType.RETURNED, "carlos", note = longNote), null),
+        ),
+    )
+
+    @Test
+    fun tasks() = checkEveryFrame("tareas") {
+        TasksContent(state = tasksState, onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun tasksOfReception() = checkEveryFrame("tareas de recepción") {
+        TasksContent(state = tasksState.copy(board = TaskBoard(user = receptionUser, tasks = taskListings)), onIntent = {})
+    }
+
+    @Test
+    fun tasksEmpty() = checkEveryFrame("tareas vacías") {
+        TasksContent(state = TasksState(isLoading = false, board = TaskBoard(user = technicianUser)), onIntent = {})
+    }
+
+    @Test
+    fun taskInProgress() = checkEveryFrame("tarea en curso") {
+        EditorFrame { TaskDetailFields(listing = taskListings[0], state = tasksState.copy(openTaskId = "doing", history = taskHistory, workingTaskId = "doing"), onIntent = {}) }
+    }
+
+    @Test
+    fun taskGivenBack() = checkEveryFrame("tarea devuelta") {
+        EditorFrame { TaskDetailFields(listing = taskListings[1], state = tasksState.copy(openTaskId = "returned", history = taskHistory), onIntent = {}) }
+    }
+
+    @Test
+    fun taskFreeForMaintenance() = checkEveryFrame("tarea libre para mantenimiento") {
+        EditorFrame { TaskDetailFields(listing = taskListings[2], state = tasksState.copy(openTaskId = "free"), onIntent = {}) }
+    }
+
+    @Test
+    fun taskForAnAdministrator() = checkEveryFrame("tarea para un administrador") {
+        val board = TaskBoard(user = admin, tasks = taskListings)
+        EditorFrame { TaskDetailFields(listing = taskListings[2], state = tasksState.copy(board = board, openTaskId = "free"), onIntent = {}) }
+    }
+
+    @Test
+    fun taskSeenByReception() = checkEveryFrame("tarea vista por recepción") {
+        val board = TaskBoard(user = receptionUser, tasks = taskListings)
+        EditorFrame { TaskDetailFields(listing = taskListings[2], state = tasksState.copy(board = board, openTaskId = "free"), onIntent = {}) }
+    }
+
+    @Test
+    fun taskFinishForm() = checkEveryFrame("terminar la tarea") {
+        val form = TaskForm.Finish("doing", work = longDamage, materials = longNote, costDigits = "1284000", minutesText = "10080", error = TaskError.InvalidMinutes)
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(form = form, workingTaskId = "doing"), onIntent = {}) }
+    }
+
+    @Test
+    fun taskReturnForm() = checkEveryFrame("devolver la tarea") {
+        val form = TaskForm.Return("doing", error = TaskError.BlankNote)
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(form = form), onIntent = {}) }
+    }
+
+    @Test
+    fun taskCancelForm() = checkEveryFrame("cancelar la tarea") {
+        val form = TaskForm.Cancel("free", reason = longNote)
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(form = form), onIntent = {}) }
+    }
+
+    @Test
+    fun reportDamage() = checkEveryFrame("reportar un daño") {
+        val state = ReportDamageState(roomNumberText = "9999", category = DamageCategory.AIR_CONDITIONING, priority = TaskPriority.HIGH, description = longDamage, error = TaskError.MissingRoom, isSaving = true)
+        EditorFrame { ReportDamageFields(state = state, onIntent = {}, onCancel = {}) }
+    }
+
+    @Test
+    fun reportDamageFromTheBoard() = checkEveryFrame("reportar un daño desde el tablero") {
+        val state = ReportDamageState(roomNumberText = "1204", roomFixed = true, error = TaskError.MissingCategory)
+        EditorFrame { ReportDamageFields(state = state, onIntent = {}, onCancel = {}) }
     }
 
     // ---- Habitaciones (RF-HAB-01 to RF-HAB-04), long on purpose

@@ -62,6 +62,7 @@ import com.peakdevcol.project.hotelmanagement.ui.main.LocalAppMessages
 import com.peakdevcol.project.hotelmanagement.ui.main.LocalWideWindow
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageSheet
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -95,6 +96,7 @@ fun RoomsScreen(
     }
 
     RoomsContent(state = state, onIntent = viewModel::onIntent, onBack = onBack)
+    state.reportRoomNumber?.let { number -> ReportDamageSheet(roomNumber = number, onClose = { viewModel.onIntent(RoomsIntent.CloseReport) }) }
 }
 
 @Composable

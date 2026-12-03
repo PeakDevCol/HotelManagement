@@ -84,6 +84,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationStart
 import com.peakdevcol.project.hotelmanagement.ui.reservations.ReservationsScreen
 import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomTypesScreen
 import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomsScreen
+import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksScreen
 import com.peakdevcol.project.hotelmanagement.ui.schedules.SchedulesScreen
 import com.peakdevcol.project.hotelmanagement.ui.hotelzone.HotelZoneScreen
 import com.peakdevcol.project.hotelmanagement.ui.settings.SettingsScreen
@@ -245,6 +246,7 @@ private fun MainNavHost(
             }
         }
         composable<ChangeReservationRoute> { entry -> NewReservationScreen(onBack = back, reservationId = entry.toRoute<ChangeReservationRoute>().reservationId) }
+        composable<TasksRoute> { TasksScreen(onBack = backToMore(AppSection.TASKS)) }
         composable<AttendanceRoute> { AttendanceScreen(onBack = backToMore(AppSection.ATTENDANCE)) }
         composable<SchedulesRoute> { SchedulesScreen(onBack = backToMore(AppSection.SCHEDULES)) }
         composable<AttendanceReviewRoute> {

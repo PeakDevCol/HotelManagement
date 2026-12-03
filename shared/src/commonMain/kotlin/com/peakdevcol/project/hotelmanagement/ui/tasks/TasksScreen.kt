@@ -1,0 +1,159 @@
+package com.peakdevcol.project.hotelmanagement.ui.tasks
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskGroup
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
+import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.error_check_connection
+import com.peakdevcol.project.hotelmanagement.resources.nav_tasks
+import com.peakdevcol.project.hotelmanagement.resources.retry
+import com.peakdevcol.project.hotelmanagement.resources.task_done
+import com.peakdevcol.project.hotelmanagement.resources.tasks_empty_message
+import com.peakdevcol.project.hotelmanagement.resources.tasks_empty_title
+import com.peakdevcol.project.hotelmanagement.resources.tasks_error
+import com.peakdevcol.project.hotelmanagement.resources.tasks_report
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.EmptyState
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticFloatingActionButton
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTopBar
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SectionLabel
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskCard
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskCardMinWidth
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSizes
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
+import com.peakdevcol.project.hotelmanagement.ui.main.AppMessagesHost
+import com.peakdevcol.project.hotelmanagement.ui.main.LocalAppMessages
+import com.peakdevcol.project.hotelmanagement.ui.main.LocalWideWindow
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
+
+/**
+ * RF-TAR-01: the open tasks, live, grouped by whether they are the employee's, free or someone
+ * else's. [onBack] is the arrow back to "Más", when the section was opened from there on the phone.
+ */
+@Composable
+fun TasksScreen(onBack: (() -> Unit)? = null, viewModel: TasksViewModel = koinViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val messages = LocalAppMessages.current
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is TasksEffect.Done -> messages.show(
+                    effect.roomNumber?.let { getString(effect.action.doneMessage(), it) } ?: getString(Res.string.task_done),
+                )
+                is TasksEffect.Failed -> messages.show(getString(effect.error.message()))
+            }
+        }
+    }
+
+    TasksContent(state = state, onIntent = viewModel::onIntent, onBack = onBack)
+    if (state.isReporting) {
+        ReportDamageSheet(roomNumber = null, onClose = { viewModel.onIntent(TasksIntent.CloseReport) })
+    }
+}
+
+@Composable
+fun TasksContent(state: TasksState, onIntent: (TasksIntent) -> Unit, onBack: (() -> Unit)? = null) {
+    val wide = LocalWideWindow.current
+    Scaffold(
+        topBar = {
+            MajesticTopBar(title = stringResource(Res.string.nav_tasks), onBack = onBack) {
+                if (wide && state.canReport) {
+                    MajesticButton(
+                        text = stringResource(Res.string.tasks_report),
+                        onClick = { onIntent(TasksIntent.ReportDamage) },
+                        icon = MajesticIcons.maintenance,
+                        modifier = Modifier.padding(end = MajesticSpacing.space3),
+                    )
+                }
+            }
+        },
+        floatingActionButton = {
+            if (!wide && state.canReport) {
+                MajesticFloatingActionButton(text = stringResource(Res.string.tasks_report), icon = MajesticIcons.maintenance, onClick = { onIntent(TasksIntent.ReportDamage) })
+            }
+        },
+        snackbarHost = { AppMessagesHost() },
+        containerColor = MajesticTheme.colors.surface,
+    ) { padding ->
+        TaskList(
+            state = state,
+            onIntent = onIntent,
+            // Room for the floating button, so it never covers the last task.
+            bottomClearance = if (!wide && state.canReport) MajesticSizes.floatingActionButtonClearance else MajesticSpacing.space4,
+            modifier = Modifier.padding(padding),
+        )
+    }
+    state.openTask?.let { listing -> TaskDetailSheet(listing = listing, state = state, onIntent = onIntent) }
+    state.form?.let { form -> TaskFormSheet(form = form, state = state, onIntent = onIntent) }
+}
+
+@Composable
+private fun TaskList(state: TasksState, onIntent: (TasksIntent) -> Unit, bottomClearance: Dp, modifier: Modifier = Modifier) {
+    when {
+        state.isLoading -> MajesticLoading(modifier)
+        state.loadFailed -> EmptyState(
+            icon = MajesticIcons.error,
+            title = stringResource(Res.string.tasks_error),
+            message = stringResource(Res.string.error_check_connection),
+            actionText = stringResource(Res.string.retry),
+            onAction = { onIntent(TasksIntent.Retry) },
+            modifier = modifier,
+        )
+        state.board.groups.isEmpty() -> EmptyState(
+            icon = MajesticIcons.maintenance,
+            title = stringResource(Res.string.tasks_empty_title),
+            message = stringResource(Res.string.tasks_empty_message),
+            modifier = modifier,
+        )
+        else -> LazyVerticalGrid(
+            columns = GridCells.Adaptive(TaskCardMinWidth),
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = MajesticSpacing.space4, end = MajesticSpacing.space4, top = MajesticSpacing.space2, bottom = bottomClearance),
+            horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
+            verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
+        ) {
+            state.board.groups.forEach { (group, listings) -> taskGroup(group, listings, state, onIntent) }
+        }
+    }
+}
+
+// Prefixed, so a task id never takes the key of a heading.
+private fun LazyGridScope.taskGroup(group: TaskGroup, listings: List<TaskListing>, state: TasksState, onIntent: (TasksIntent) -> Unit) {
+    item(key = "group-${group.name}", span = { GridItemSpan(maxLineSpan) }) {
+        SectionLabel(text = "${stringResource(group.title())} · ${listings.size}", modifier = Modifier.padding(top = MajesticSpacing.space2))
+    }
+    items(listings, key = { "task-${it.task.id}" }) { listing ->
+        TaskCard(
+            room = listing.roomLabel(),
+            title = listing.title(),
+            description = listing.task.description,
+            priority = listing.task.priority,
+            state = listing.task.state,
+            meta = listing.meta(state.now, viewerId = state.board.user?.id),
+            isPendingToSend = listing.task.isPendingToSend,
+            selected = listing.task.id == state.openTaskId,
+            onClick = { onIntent(TasksIntent.OpenTask(listing.task.id)) },
+        )
+    }
+}

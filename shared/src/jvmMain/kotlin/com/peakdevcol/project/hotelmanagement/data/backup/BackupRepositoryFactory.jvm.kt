@@ -4,6 +4,7 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.CLOCK_IN_AT_FIELD
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestorePaths
 import com.peakdevcol.project.hotelmanagement.data.firebase.RESERVATION_CHECK_OUT_FIELD
 import com.peakdevcol.project.hotelmanagement.data.firebase.RESERVATION_EVENTS
+import com.peakdevcol.project.hotelmanagement.data.firebase.TASK_EVENTS
 import com.peakdevcol.project.hotelmanagement.data.firebase.ROOM_NIGHT_DATE_FIELD
 import com.peakdevcol.project.hotelmanagement.domain.model.BackupError
 import com.peakdevcol.project.hotelmanagement.domain.model.BackupSummary
@@ -65,7 +66,11 @@ internal class DesktopBackupRepository(
         WHOLE_COLLECTIONS.associateWith { name -> documentsOf(name, dateField = null, since = null) } +
             DATED_COLLECTIONS.mapValues { (name, dateField) -> documentsOf(name, dateField, since) } +
             DAY_COLLECTIONS.mapValues { (name, dayField) -> documentsFromDay(name, dayField, since) } +
-            mapOf(FirestorePaths.ORDERS to ordersWithHistory(since), FirestorePaths.RESERVATIONS to reservationsWithHistory(since))
+            mapOf(
+                FirestorePaths.ORDERS to ordersWithHistory(since),
+                FirestorePaths.RESERVATIONS to reservationsWithHistory(since),
+                FirestorePaths.ROOM_TASKS to tasksWithHistory(since),
+            )
 
     // Source.SERVER: a backup made from the cache of the device could silently miss documents.
     private suspend fun documentsOf(collection: String, dateField: String?, since: Instant?): Map<String, Any?> =
@@ -99,6 +104,10 @@ internal class DesktopBackupRepository(
     // The history of an order lives in its own subcollection, so each order brings its events (RF-CUR-11).
     private suspend fun ordersWithHistory(since: Instant?): Map<String, Any?> =
         withSubcollection(snapshotsOf(FirestorePaths.ORDERS, dateField = "dateOrder", since = since), FirestorePaths.ORDER_EVENTS)
+
+    // Each task of a room brings its history too (RNF-11). A task goes if it was reported from [since] on, like an order.
+    private suspend fun tasksWithHistory(since: Instant?): Map<String, Any?> =
+        withSubcollection(snapshotsOf(FirestorePaths.ROOM_TASKS, dateField = "createdAt", since = since), TASK_EVENTS)
 
     private suspend fun withSubcollection(documents: List<DocumentSnapshot>, subcollection: String): Map<String, Any?> = coroutineScope {
         documents
@@ -144,7 +153,7 @@ internal class DesktopBackupRepository(
     }
 }
 
-/** The collections the backup always exports whole. Besides them go [DATED_COLLECTIONS] and the orders. */
+/** The collections the backup always exports whole. Besides them go [DATED_COLLECTIONS], [DAY_COLLECTIONS] and the ones with a history: orders, reservations and tasks. */
 internal val WHOLE_COLLECTIONS = listOf(
     FirestorePaths.USERS,
     FirestorePaths.PRODUCTS,

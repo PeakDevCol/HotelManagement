@@ -12,13 +12,17 @@ enum class SectionAccess {
 
     /** RNF-14: the sections with the data of the guests. */
     RECEPTION_AND_ADMINISTRATORS,
+
+    /** RF-TAR-01 and decision 2A of M14: who does the tasks of an area, and reception and the administrators, who see them all. */
+    ROOM_TASKS,
     ADMINISTRATORS,
     ;
 
-    fun allows(type: UserType): Boolean = when (this) {
+    fun allows(user: User): Boolean = when (this) {
         EVERY_EMPLOYEE -> true
-        RECEPTION_AND_ADMINISTRATORS -> type == UserType.RECEPTION || type == UserType.ADMIN
-        ADMINISTRATORS -> type == UserType.ADMIN
+        RECEPTION_AND_ADMINISTRATORS -> user.type == UserType.RECEPTION || user.type == UserType.ADMIN
+        ROOM_TASKS -> user.seesEveryTask || TaskKind.entries.any(user::doesTasksOf)
+        ADMINISTRATORS -> user.type == UserType.ADMIN
     }
 }
 
@@ -31,6 +35,9 @@ enum class AppSection(val group: SectionGroup, val access: SectionAccess) {
 
     /** RF-RES-01 to RF-RES-09, with decision 2A of M11: today, the upcoming reservations and the calendar. */
     RESERVATIONS(SectionGroup.OPERATION, SectionAccess.RECEPTION_AND_ADMINISTRATORS),
+
+    /** RF-TAR-01 to RF-TAR-06 and RF-MAN-01: the tasks of the rooms (decision 2A of M14). */
+    TASKS(SectionGroup.OPERATION, SectionAccess.ROOM_TASKS),
 
     /** RF-ASI-02 to RF-ASI-05: the shifts of the employee and, from the second PR of M8, marking them. */
     ATTENDANCE(SectionGroup.OPERATION, SectionAccess.EVERY_EMPLOYEE),
@@ -62,19 +69,24 @@ data class AppNavigation(
 
 /** The Firestore rules apply the same permissions (PRD, section 3). */
 fun navigationFor(user: User): AppNavigation {
-    val allowed = AppSection.entries.filter { section -> section.access.allows(user.type) }
-    val main = user.area.mainSections().filter { it in allowed }.ifEmpty { allowed.take(1) }
+    val allowed = AppSection.entries.filter { section -> section.access.allows(user) }
+    val main = user.area.mainSections().filter { it in allowed }.take(MAX_BAR_SECTIONS).ifEmpty { allowed.take(1) }
     return AppNavigation(sections = allowed, mainSections = main)
 }
 
-// Only the sections that exist today: tasks (phase 4) join the bar of their areas when they are
-// built (PRD, section 13, 2026-11-20). With decision 2A of M10, reception, housekeeping and
-// maintenance open on the rooms; service and administration have them in "Más", like
-// administration has attendance. With decision 2A of M11, the reservations go next to the rooms
-// in the bar of reception.
+/** The sections the bottom bar of the phone fits next to "Más". */
+private const val MAX_BAR_SECTIONS = 4
+
+// In order of importance for each area: the bar keeps the first ones the role allows, and the rest
+// go to "Más". With decision 2A of M10, reception, housekeeping and maintenance open on the rooms;
+// service and administration have them in "Más", like administration has attendance. With decision
+// 2A of M11, the reservations go next to the rooms in the bar of reception. With decision 2A of M14,
+// maintenance opens on its tasks and reception has them in its bar, so its attendance goes to "Más";
+// housekeeping gets its tasks with M15.
 private fun UserArea.mainSections(): List<AppSection> = when (this) {
     UserArea.MANAGEMENT -> listOf(AppSection.ORDERS, AppSection.BALANCE)
     UserArea.SERVICE -> listOf(AppSection.ORDERS, AppSection.ATTENDANCE)
-    UserArea.RECEPTION -> listOf(AppSection.ROOMS, AppSection.RESERVATIONS, AppSection.ORDERS, AppSection.ATTENDANCE)
-    UserArea.HOUSEKEEPING, UserArea.MAINTENANCE -> listOf(AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE)
+    UserArea.RECEPTION -> listOf(AppSection.ROOMS, AppSection.RESERVATIONS, AppSection.TASKS, AppSection.ORDERS, AppSection.ATTENDANCE)
+    UserArea.HOUSEKEEPING -> listOf(AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE)
+    UserArea.MAINTENANCE -> listOf(AppSection.TASKS, AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE)
 }

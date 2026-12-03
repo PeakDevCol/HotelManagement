@@ -49,6 +49,7 @@ import com.peakdevcol.project.hotelmanagement.resources.rooms_walk_in
 import com.peakdevcol.project.hotelmanagement.ui.reservations.peopleLabel
 import androidx.compose.ui.text.style.TextOverflow
 import com.peakdevcol.project.hotelmanagement.resources.save
+import com.peakdevcol.project.hotelmanagement.resources.tasks_report
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonSize
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FieldLabel
@@ -112,6 +113,15 @@ fun RoomDetailFields(room: BoardRoom, state: RoomsState, onIntent: (RoomsIntent)
         )
     }
     HousekeepingAction(room = room, marking = state.markingRoomId == data.id, onIntent = onIntent)
+    if (data.active) {
+        MajesticButton(
+            text = stringResource(Res.string.tasks_report),
+            onClick = { onIntent(RoomsIntent.ReportDamage(data.id)) },
+            style = ButtonStyle.Outline,
+            icon = MajesticIcons.maintenance,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     if (state.board.canManage) {
         MajesticButton(
             text = stringResource(Res.string.rooms_edit),
