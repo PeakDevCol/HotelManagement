@@ -26,6 +26,9 @@ enum class TaskEventType {
 
     /** Decision 3A of the third PR of M14: the days could not be blocked, so they wait for reception. */
     BLOCK_REQUESTED,
+
+    /** RF-TAR-07: a photo was added, or it replaced the one before. */
+    PHOTO_ADDED,
 }
 
 /**
@@ -76,11 +79,22 @@ sealed interface TaskStep {
 
     /** Decision 5A: the note goes in the event and in the task. */
     data class Return(override val event: TaskEvent) : TaskStep
-    /** RF-MAN-05: with a block, it is lifted in the same change, which then needs connection (decision 6A of the third PR). */
-    data class Finish(override val event: TaskEvent, val resolution: TaskResolution, val lift: BlockLift? = null) : TaskStep
+    /**
+     * RF-MAN-05: with a block, it is lifted in the same change, which then needs connection (decision
+     * 6A of the third PR). Its photo, [photoId], starts counting the days until it expires (10A).
+     */
+    data class Finish(
+        override val event: TaskEvent,
+        val resolution: TaskResolution,
+        val lift: BlockLift? = null,
+        val photoId: String? = null,
+    ) : TaskStep
 
     /** RF-TAR-06: the reason goes in the event and in the task. With a block, it is lifted in the same change. */
-    data class Cancel(override val event: TaskEvent, val lift: BlockLift? = null) : TaskStep
+    data class Cancel(override val event: TaskEvent, val lift: BlockLift? = null, val photoId: String? = null) : TaskStep
+
+    /** RF-TAR-07: the new photo and the task change together; the one it replaces, [replacedPhotoId], is deleted. It works without connection (2A of the fourth PR). */
+    data class AttachPhoto(override val event: TaskEvent, val photo: Photo, val replacedPhotoId: String? = null) : TaskStep
 
     /** RF-MAN-03: the block and its nights are created with the change of the task. It needs connection. */
     data class Block(override val event: TaskEvent, val block: RoomBlock) : TaskStep

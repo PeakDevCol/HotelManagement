@@ -1217,4 +1217,26 @@
     <string name="task_finish_needs_cleaning">La habitación necesita limpieza</string>
     <string name="task_finish_needs_cleaning_help">Queda por limpiar en el tablero.</string>
     <string name="task_finish_occupied">La habitación está ocupada: se limpia con el huésped.</string>
+    <!-- M14, cuarto PR: fotos -->
+    <string name="task_photo">Foto</string>
+    <string name="task_take_photo">Tomar foto</string>
+    <string name="task_choose_photo">Elegir foto</string>
+    <string name="task_change_photo">Cambiar foto</string>
+    <string name="task_remove_photo">Quitar foto</string>
+    <string name="task_photo_loading">Cargando la foto…</string>
+    <string name="task_photo_failed">No se pudo cargar la foto. Revisa la conexión.</string>
+    <string name="task_photo_gone">La foto ya no está.</string>
+    <string name="task_photo_preparing">Preparando la foto…</string>
+    <string name="task_photo_description">Foto del daño</string>
+    <string name="task_photo_close">Cerrar</string>
+    <string name="task_done_photo">Agregaste la foto de la habitación %1$d</string>
+    <string name="task_event_photo">Foto agregada por %1$s</string>
+    <string name="report_photo_hint">Opcional. Se guarda comprimida y solo se carga al abrir la tarea.</string>
+    <string name="photo_error_unreadable">No se pudo leer esa foto. Prueba con otra.</string>
+    <string name="photo_error_unknown">No se pudo preparar la foto. Inténtalo de nuevo.</string>
+    <string name="settings_photos_title">Fotos</string>
+    <string name="settings_photos_hint">El tamaño máximo de cada foto y los días que se guarda después de cerrar su tarea.</string>
+    <string name="settings_photo_kilobytes">Tamaño máximo (KB)</string>
+    <string name="settings_photo_days">Días que se guarda</string>
+    <string name="settings_photos_error">El tamaño va de 100 a 500 KB y los días, de 30 a 365.</string>
 </resources>

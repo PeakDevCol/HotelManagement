@@ -68,6 +68,7 @@ fun TasksScreen(onBack: (() -> Unit)? = null, viewModel: TasksViewModel = koinVi
                 )
                 is TasksEffect.Failed -> messages.show(getString(effect.error.message()))
                 TasksEffect.BlockRequested -> messages.show(getString(Res.string.task_block_requested))
+                is TasksEffect.PhotoFailed -> messages.show(getString(effect.error.message()))
             }
         }
     }
@@ -112,6 +113,8 @@ fun TasksContent(state: TasksState, onIntent: (TasksIntent) -> Unit, onBack: (()
     }
     state.openTask?.let { listing -> TaskDetailSheet(listing = listing, state = state, onIntent = onIntent) }
     state.form?.let { form -> TaskFormSheet(form = form, state = state, onIntent = onIntent) }
+    val photo = state.loadedPhoto
+    if (state.isViewingPhoto && photo != null) TaskPhotoViewer(photo = photo, onDismiss = { onIntent(TasksIntent.ClosePhoto) })
     val blockForm = state.form as? TaskForm.Block
     val today = state.today
     if (state.isPickingBlockDates && blockForm != null && today != null) {

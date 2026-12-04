@@ -37,6 +37,11 @@ import com.peakdevcol.project.hotelmanagement.resources.order_error_no_session
 import com.peakdevcol.project.hotelmanagement.resources.save
 import com.peakdevcol.project.hotelmanagement.resources.settings_attendance_error
 import com.peakdevcol.project.hotelmanagement.resources.settings_maintenance_error
+import com.peakdevcol.project.hotelmanagement.resources.settings_photo_days
+import com.peakdevcol.project.hotelmanagement.resources.settings_photo_kilobytes
+import com.peakdevcol.project.hotelmanagement.resources.settings_photos_error
+import com.peakdevcol.project.hotelmanagement.resources.settings_photos_hint
+import com.peakdevcol.project.hotelmanagement.resources.settings_photos_title
 import com.peakdevcol.project.hotelmanagement.resources.settings_maintenance_hint
 import com.peakdevcol.project.hotelmanagement.resources.settings_maintenance_normal_days
 import com.peakdevcol.project.hotelmanagement.resources.settings_maintenance_title
@@ -148,6 +153,7 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, on
                     OperationalDayStart(state = state, onIntent = onIntent)
                     AttendanceRules(state = state, onIntent = onIntent)
                     MaintenanceTimes(state = state, onIntent = onIntent)
+                    PhotoSettings(state = state, onIntent = onIntent)
                     MarkingPlaces(state = state, onIntent = onIntent)
                     Backup(state = state, onIntent = onIntent)
                 }
@@ -285,6 +291,39 @@ private fun MaintenanceTimes(state: SettingsState, onIntent: (SettingsIntent) ->
     }
 }
 
+/** RF-TAR-07 with decision 3A of the fourth PR of M14: how big a photo can be and how long it stays. */
+@Composable
+private fun PhotoSettings(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
+    SectionCard(title = stringResource(Res.string.settings_photos_title), help = stringResource(Res.string.settings_photos_hint)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3)) {
+            NumberField(
+                value = state.photoKilobytesText,
+                label = stringResource(Res.string.settings_photo_kilobytes),
+                hasError = state.showPhotoError,
+                onChange = { onIntent(SettingsIntent.PhotoKilobytesChange(it)) },
+                modifier = Modifier.weight(1f),
+            )
+            NumberField(
+                value = state.photoDaysText,
+                label = stringResource(Res.string.settings_photo_days),
+                hasError = state.showPhotoError,
+                onChange = { onIntent(SettingsIntent.PhotoDaysChange(it)) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (state.showPhotoError) {
+            Text(text = stringResource(Res.string.settings_photos_error), style = MajesticTheme.typography.caption, color = MajesticTheme.colors.danger)
+        }
+        MajesticButton(
+            text = stringResource(Res.string.save),
+            onClick = { onIntent(SettingsIntent.SavePhotoSettings) },
+            enabled = !state.isWorking,
+            loading = state.isSavingPhotos,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
 /** RF-ASI-10 and RF-ASI-11: where the attendance is marked, each in its own screen. */
 @Composable
 private fun MarkingPlaces(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
@@ -364,6 +403,7 @@ private suspend fun SettingsEffect.message(): String? = when (this) {
             SettingsError.InvalidTime -> Res.string.settings_time_error
             SettingsError.InvalidAttendanceRules -> Res.string.settings_attendance_error
             SettingsError.InvalidMaintenanceTimes -> Res.string.settings_maintenance_error
+            SettingsError.InvalidPhotoSettings -> Res.string.settings_photos_error
             SettingsError.InvalidZone -> Res.string.hotel_zone_error
             SettingsError.NoSession -> Res.string.order_error_no_session
             SettingsError.NotAllowed -> Res.string.settings_not_allowed

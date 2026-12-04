@@ -100,7 +100,10 @@ class TaskBlockUseCasesTest {
         assertTrue(TaskAction.BLOCK in mine.actionsFor(users.employeeOf("admin")))
         assertTrue(mine.actionsFor(users.employeeOf("mario")).isEmpty())
         val blocked = mine.copy(blockId = "b")
-        assertEquals(listOf(TaskAction.FINISH, TaskAction.RETURN, TaskAction.EXTEND_BLOCK, TaskAction.UNBLOCK), blocked.actionsFor(users.employeeOf("carlos")))
+        assertEquals(
+            listOf(TaskAction.FINISH, TaskAction.RETURN, TaskAction.EXTEND_BLOCK, TaskAction.UNBLOCK, TaskAction.ATTACH_PHOTO),
+            blocked.actionsFor(users.employeeOf("carlos")),
+        )
     }
 
     @Test

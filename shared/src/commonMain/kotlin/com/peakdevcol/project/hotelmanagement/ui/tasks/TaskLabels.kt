@@ -10,6 +10,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskHistoryEntry
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.task_done_photo
+import com.peakdevcol.project.hotelmanagement.resources.task_event_photo
 import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
 import com.peakdevcol.project.hotelmanagement.domain.model.formatDayRange
 import com.peakdevcol.project.hotelmanagement.domain.model.TakenNight
@@ -133,6 +135,7 @@ fun TaskAction.doneMessage(): StringResource = when (this) {
     TaskAction.BLOCK -> Res.string.task_done_block
     TaskAction.EXTEND_BLOCK -> Res.string.task_done_extend_block
     TaskAction.UNBLOCK -> Res.string.task_done_unblock
+    TaskAction.ATTACH_PHOTO -> Res.string.task_done_photo
 }
 
 /** "Habitación 305". */
@@ -180,6 +183,7 @@ fun TaskHistoryEntry.label(): String {
         TaskEventType.BLOCK_EXTENDED -> stringResource(Res.string.task_event_block_extended, name, event.block.daysLabel())
         TaskEventType.UNBLOCKED -> stringResource(Res.string.task_event_unblocked, name)
         TaskEventType.BLOCK_REQUESTED -> stringResource(Res.string.task_event_block_requested, name, event.block.daysLabel())
+        TaskEventType.PHOTO_ADDED -> stringResource(Res.string.task_event_photo, name)
     }
 }
 

@@ -20,6 +20,11 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.formatBogotaDateTime
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.retry
+import com.peakdevcol.project.hotelmanagement.resources.task_photo_failed
+import com.peakdevcol.project.hotelmanagement.resources.task_photo_gone
+import com.peakdevcol.project.hotelmanagement.resources.task_photo_loading
+import com.peakdevcol.project.hotelmanagement.resources.task_photo_description
 import org.jetbrains.compose.resources.pluralStringResource
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticSwitchRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.CountStepper
@@ -91,6 +96,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerT
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonSize
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.PhotoThumbnail
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskLateBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticIcon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListRow
@@ -171,6 +177,7 @@ fun TaskDetailFields(listing: TaskListing, state: TasksState, onIntent: (TasksIn
             Text(text = stringResource(Res.string.task_provider_hint), style = typography.caption, color = colors.inkMuted)
         }
     }
+    TaskPhoto(listing = listing, state = state, onIntent = onIntent)
     TaskActions(listing = listing, state = state, onIntent = onIntent)
     TaskHistoryList(state)
 }
@@ -225,6 +232,8 @@ private fun TaskActions(listing: TaskListing, state: TasksState, onIntent: (Task
                 icon = MajesticIcons.checkCircle,
                 enabled = !working,
             )
+            // The photo has its own place in the detail, with its picture.
+            TaskAction.ATTACH_PHOTO -> Unit
             TaskAction.ASSIGN -> MajesticButton(
                 text = stringResource(if (listing.task.isFree) Res.string.task_assign else Res.string.task_reassign),
                 onClick = { onIntent(TasksIntent.OpenAssign(taskId)) },
@@ -255,6 +264,36 @@ private fun MainActionButton(text: String, icon: DrawableResource, working: Bool
         enabled = !working,
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+/** RF-TAR-07 with decisions 1A and 4A of the fourth PR of M14: the photo, read when the detail opens, and adding or changing it. */
+@Composable
+private fun TaskPhoto(listing: TaskListing, state: TasksState, onIntent: (TasksIntent) -> Unit) {
+    val task = listing.task
+    val canAttach = TaskAction.ATTACH_PHOTO in state.actionsOf(listing)
+    if (task.photoId == null && !canAttach) return
+    val loaded = state.loadedPhoto
+    if (canAttach) {
+        TaskPhotoField(
+            photo = loaded,
+            isPreparing = state.isPreparingPhoto,
+            onPicked = { onIntent(TasksIntent.PhotoPicked(task.id, it)) },
+            onView = { onIntent(TasksIntent.ViewPhoto) },
+            enabled = state.workingTaskId != task.id,
+        )
+    } else if (loaded != null) {
+        PhotoThumbnail(jpeg = loaded, contentDescription = stringResource(Res.string.task_photo_description), onClick = { onIntent(TasksIntent.ViewPhoto) })
+    }
+    val caption = when (state.photo) {
+        is PhotoLoad.Loading -> Res.string.task_photo_loading
+        is PhotoLoad.Missing -> Res.string.task_photo_gone
+        is PhotoLoad.Failed -> Res.string.task_photo_failed
+        else -> null
+    }
+    caption?.let { Text(text = stringResource(it), style = MajesticTheme.typography.caption, color = MajesticTheme.colors.inkMuted) }
+    if (state.photo is PhotoLoad.Failed) {
+        MajesticButton(text = stringResource(Res.string.retry), onClick = { onIntent(TasksIntent.RetryPhoto) }, style = ButtonStyle.Text)
+    }
 }
 
 /** RNF-11: each change, from the oldest, with who made it and when. */

@@ -27,6 +27,9 @@ data class HotelSettings(
      */
     val maintenanceUrgentHours: Int = DEFAULT_MAINTENANCE_URGENT_HOURS,
     val maintenanceNormalDays: Int = DEFAULT_MAINTENANCE_NORMAL_DAYS,
+    /** RF-TAR-07 with decision 3A of the fourth PR of M14: how big a photo can be, and how long it stays after its task closes. */
+    val maxPhotoKilobytes: Int = DEFAULT_MAX_PHOTO_KILOBYTES,
+    val photoRetentionDays: Int = DEFAULT_PHOTO_RETENTION_DAYS,
     /** Who made the last change and when. Both are null while nobody has changed the defaults. */
     val updatedBy: String? = null,
     val updatedAt: Instant? = null,
@@ -53,6 +56,10 @@ data class HotelSettings(
         const val DEFAULT_MAINTENANCE_NORMAL_DAYS = 3
         val MAINTENANCE_URGENT_HOURS_RANGE = 1..24
         val MAINTENANCE_NORMAL_DAYS_RANGE = 1..30
+        const val DEFAULT_MAX_PHOTO_KILOBYTES = 200
+        const val DEFAULT_PHOTO_RETENTION_DAYS = 180
+        val MAX_PHOTO_KILOBYTES_RANGE = 100..500
+        val PHOTO_RETENTION_DAYS_RANGE = 30..365
     }
 }
 
@@ -66,6 +73,7 @@ sealed class SettingsError(message: String) : Exception(message) {
     data object InvalidTime : SettingsError("The time is not a valid time of the day")
     data object InvalidAttendanceRules : SettingsError("The tolerance or the hours are out of range")
     data object InvalidZone : SettingsError("The location, radius or accuracy are out of range")
+    data object InvalidPhotoSettings : SettingsError("The size or the days of the photos are out of range")
     data object InvalidMaintenanceTimes : SettingsError("The hours or the days to start a maintenance are out of range")
     data object NoSession : SettingsError("There is no logged-in employee")
     data object NotAllowed : SettingsError("Only an administrator changes the settings")

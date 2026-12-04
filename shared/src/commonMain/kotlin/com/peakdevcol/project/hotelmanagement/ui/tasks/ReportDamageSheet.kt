@@ -29,6 +29,7 @@ import com.peakdevcol.project.hotelmanagement.resources.report_description
 import com.peakdevcol.project.hotelmanagement.resources.report_description_help
 import com.peakdevcol.project.hotelmanagement.resources.report_done
 import com.peakdevcol.project.hotelmanagement.resources.report_priority
+import com.peakdevcol.project.hotelmanagement.resources.report_photo_hint
 import com.peakdevcol.project.hotelmanagement.resources.report_priority_help
 import com.peakdevcol.project.hotelmanagement.resources.report_room
 import com.peakdevcol.project.hotelmanagement.resources.report_title
@@ -65,6 +66,7 @@ fun ReportDamageSheet(roomNumber: Int?, onClose: () -> Unit, viewModel: ReportDa
                     close()
                 }
                 is ReportDamageEffect.Failed -> messages.show(getString(effect.error.message()))
+                is ReportDamageEffect.PhotoFailed -> messages.show(getString(effect.error.message()))
             }
         }
     }
@@ -77,6 +79,8 @@ fun ReportDamageSheet(roomNumber: Int?, onClose: () -> Unit, viewModel: ReportDa
     ) {
         ReportDamageFields(state = state, onIntent = viewModel::onIntent, onCancel = onClose)
     }
+    val photo = state.photo
+    if (state.isViewingPhoto && photo != null) TaskPhotoViewer(photo = photo, onDismiss = { viewModel.onIntent(ReportDamageIntent.ClosePhoto) })
 }
 
 /** The room when it was not chosen on the board, the category, the priority it suggests and the description. */
@@ -133,12 +137,21 @@ fun ReportDamageFields(state: ReportDamageState, onIntent: (ReportDamageIntent) 
         minLines = 3,
         modifier = Modifier.fillMaxWidth(),
     )
+    TaskPhotoField(
+        photo = state.photo,
+        isPreparing = state.isPreparingPhoto,
+        onPicked = { onIntent(ReportDamageIntent.PhotoPicked(it)) },
+        onView = { onIntent(ReportDamageIntent.ViewPhoto) },
+        hint = stringResource(Res.string.report_photo_hint),
+        onRemove = { onIntent(ReportDamageIntent.RemovePhoto) },
+        enabled = !state.isSaving,
+    )
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2, Alignment.End)) {
         MajesticButton(text = stringResource(Res.string.cancel), onClick = onCancel, style = ButtonStyle.Text)
         MajesticButton(
             text = stringResource(Res.string.report_confirm),
             onClick = { onIntent(ReportDamageIntent.Submit) },
-            enabled = !state.isSaving,
+            enabled = !state.isSaving && !state.isPreparingPhoto,
             loading = state.isSaving,
         )
     }

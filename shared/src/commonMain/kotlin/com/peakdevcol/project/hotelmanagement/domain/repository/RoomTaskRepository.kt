@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain.repository
 
+import com.peakdevcol.project.hotelmanagement.domain.model.Photo
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskStep
@@ -13,8 +14,8 @@ interface RoomTaskRepository {
     /** The history of one task, from the oldest change. */
     fun observeEvents(taskId: String): Flow<List<TaskEvent>>
 
-    /** RF-MAN-01 and RF-TAR-05: saved on the device at once and sent when there is connection. */
-    suspend fun report(task: RoomTask): Result<Unit>
+    /** RF-MAN-01 and RF-TAR-05: saved on the device at once, with its [photo] if any, and sent when there is connection. */
+    suspend fun report(task: RoomTask, photo: Photo? = null): Result<Unit>
 }
 
 /** The changes of section 6.11, each with its event in the history (RNF-11). */

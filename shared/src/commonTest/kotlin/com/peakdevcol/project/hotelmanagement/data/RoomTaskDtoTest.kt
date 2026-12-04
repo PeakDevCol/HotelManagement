@@ -22,6 +22,10 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toSettings
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskProvider
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.PhotoDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toPhoto
+import com.peakdevcol.project.hotelmanagement.domain.model.Photo
+import kotlin.test.assertContentEquals
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -106,7 +110,7 @@ class RoomTaskDtoTest {
             DamageCategory.entries.map { it.code() },
         )
         assertEquals(
-            listOf("taken", "started", "returned", "finished", "cancelled", "assigned", "blocked", "block_extended", "unblocked", "block_requested"),
+            listOf("taken", "started", "returned", "finished", "cancelled", "assigned", "blocked", "block_extended", "unblocked", "block_requested", "photo_added"),
             TaskEventType.entries.map { it.code() },
         )
     }
@@ -145,5 +149,25 @@ class RoomTaskDtoTest {
         assertEquals(2 to 5, dto.maintenanceUrgentHours to dto.maintenanceNormalDays)
         assertEquals(HotelSettings.DEFAULT_MAINTENANCE_URGENT_HOURS, SettingsDto().toSettings().maintenanceUrgentHours)
         assertEquals(HotelSettings.DEFAULT_MAINTENANCE_NORMAL_DAYS, SettingsDto().toSettings().maintenanceNormalDays)
+    }
+
+    @Test
+    fun aPhotoIsStoredInBase64WithItsSizeAndOwner() {
+        val photo = Photo("p", "t", byteArrayOf(-1, -40, 0, 1, 2), "ana")
+
+        val dto = photo.toNewDto()
+
+        assertEquals("task", dto.ownerType)
+        assertEquals(5, dto.sizeBytes)
+        assertEquals(Timestamp.ServerTimestamp, dto.createdAt)
+        val read = PhotoDto(data = dto.data, sizeBytes = dto.sizeBytes, ownerType = dto.ownerType, ownerId = dto.ownerId, createdBy = dto.createdBy).toPhoto("p")
+        assertContentEquals(photo.jpeg, read?.jpeg)
+        assertNull(PhotoDto(data = "%%%").toPhoto("p"))
+    }
+
+    @Test
+    fun aReportWithAPhotoPointsToIt() {
+        assertEquals("p", damageTask("t").copy(photoId = "p").toNewDto().photoId)
+        assertNull(damageTask("t").toNewDto().photoId)
     }
 }

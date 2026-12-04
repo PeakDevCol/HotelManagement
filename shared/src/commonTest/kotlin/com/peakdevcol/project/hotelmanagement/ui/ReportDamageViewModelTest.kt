@@ -16,6 +16,11 @@ import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageIntent
 import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
+import com.peakdevcol.project.hotelmanagement.domain.usecase.PreparePhotoUseCase
+import com.peakdevcol.project.hotelmanagement.fakes.FakePhotoCompressor
+import com.peakdevcol.project.hotelmanagement.fakes.FakeSettingsRepository
+import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -26,8 +31,10 @@ import kotlin.test.assertTrue
 class ReportDamageViewModelTest : MainDispatcherTest() {
     private val tasks = FakeRoomTaskRepository()
     private val users = FakeUserRepository(employee("ana", "Ana Rojas"))
+    private val compressor = FakePhotoCompressor()
     private val viewModel = ReportDamageViewModel(
         ReportDamageUseCase(TaskStepRunner(FakeAuthRepository(userId = "ana"), users, tasks), FakeRoomRepository(room("r-305", 305)), tasks),
+        PreparePhotoUseCase(compressor, FakeSettingsRepository(HotelSettings(maxPhotoKilobytes = 100))),
     )
 
     @Test
@@ -100,5 +107,35 @@ class ReportDamageViewModelTest : MainDispatcherTest() {
 
         assertEquals("", viewModel.state.value.description)
         assertFalse(viewModel.state.value.roomFixed)
+    }
+
+    @Test
+    fun aPhotoIsPreparedToTheSizeOfTheParameterAndGoesWithTheReport() = runTest {
+        viewModel.onIntent(ReportDamageIntent.Begin(305))
+        viewModel.onIntent(ReportDamageIntent.SelectCategory(DamageCategory.TV_OR_INTERNET))
+        viewModel.onIntent(ReportDamageIntent.DescriptionChange("El TV no enciende"))
+
+        viewModel.onIntent(ReportDamageIntent.PhotoPicked(ByteArray(300_000) { 1 }))
+        assertEquals(100 * 1_024, viewModel.state.value.photo?.size)
+        viewModel.onIntent(ReportDamageIntent.ViewPhoto)
+        assertTrue(viewModel.state.value.isViewingPhoto)
+
+        viewModel.onIntent(ReportDamageIntent.Submit)
+
+        assertEquals(ReportDamageEffect.Reported(305), viewModel.effects.first())
+        assertEquals(100 * 1_024, tasks.photos.value.values.single().sizeBytes)
+    }
+
+    @Test
+    fun aPhotoCanBeRemovedAndOneThatCannotBeReadIsTold() = runTest {
+        viewModel.onIntent(ReportDamageIntent.Begin(305))
+        viewModel.onIntent(ReportDamageIntent.PhotoPicked(byteArrayOf(1)))
+        viewModel.onIntent(ReportDamageIntent.RemovePhoto)
+        assertNull(viewModel.state.value.photo)
+
+        viewModel.onIntent(ReportDamageIntent.PhotoPicked(ByteArray(0)))
+
+        assertEquals(ReportDamageEffect.PhotoFailed(PhotoError.Unreadable), viewModel.effects.first())
+        assertNull(viewModel.state.value.photo)
     }
 }

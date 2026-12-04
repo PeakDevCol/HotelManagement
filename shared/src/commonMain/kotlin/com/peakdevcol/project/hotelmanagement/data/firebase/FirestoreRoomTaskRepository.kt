@@ -10,6 +10,7 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toFirestoreMap
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toRoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.BlockLift
+import com.peakdevcol.project.hotelmanagement.domain.model.Photo
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAssignee
@@ -20,6 +21,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskStep
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaskProgressRepository
 import dev.gitlive.firebase.firestore.Direction
+import dev.gitlive.firebase.firestore.DocumentReference
 import dev.gitlive.firebase.firestore.DocumentSnapshot
 import dev.gitlive.firebase.firestore.FieldValue
 import dev.gitlive.firebase.firestore.FirebaseFirestore
@@ -46,6 +48,7 @@ internal class FirestoreRoomTaskRepository(
     private val tasks get() = firestore.value.collection(FirestorePaths.ROOM_TASKS)
     private val blocks get() = firestore.value.collection(FirestorePaths.ROOM_BLOCKS)
     private val nights get() = firestore.value.collection(FirestorePaths.ROOM_NIGHTS)
+    private val photos get() = firestore.value.collection(FirestorePaths.PHOTOS)
 
     // RNF-12: finished and cancelled tasks leave the query by themselves.
     override fun observeOpenTasks(): Flow<List<RoomTask>> =
@@ -61,8 +64,17 @@ internal class FirestoreRoomTaskRepository(
             .snapshots
             .map { events -> events.documents.mapNotNull { it.data<TaskEventDto>(ServerTimestampBehavior.ESTIMATE).toEvent(it.id) } }
 
-    override suspend fun report(task: RoomTask): Result<Unit> =
-        offlineWrite { tasks.document(task.id).set(task.toNewDto()) }
+    // RF-TAR-07 with decision 2A of the fourth PR of M14: the photo travels with its report, also without connection.
+    override suspend fun report(task: RoomTask, photo: Photo?): Result<Unit> = offlineWrite {
+        if (photo == null) {
+            tasks.document(task.id).set(task.toNewDto())
+        } else {
+            val batch = firestore.value.batch()
+            batch.set(photos.document(photo.id), photo.toNewDto())
+            batch.set(tasks.document(task.id), task.toNewDto())
+            batch.commit()
+        }
+    }
 
     override suspend fun apply(taskId: String, step: TaskStep): Result<Unit> = when {
         step.needsConnection -> onlineChange(taskId, step)
@@ -70,6 +82,7 @@ internal class FirestoreRoomTaskRepository(
             val batch = firestore.value.batch()
             batch.update(tasks.document(taskId), *step.fields())
             batch.set(tasks.document(taskId).collection(TASK_EVENTS).document(step.event.id), step.event.toNewDto())
+            writePhotos(step, set = { reference, photo -> batch.set(reference, photo.toNewDto()) }, update = batch::update, delete = batch::delete)
             batch.commit()
         }
     }
@@ -81,7 +94,7 @@ internal class FirestoreRoomTaskRepository(
             is TaskStep.Take, is TaskStep.Assign, is TaskStep.Block, is TaskStep.ExtendBlock, is TaskStep.Unblock, is TaskStep.RequestBlock -> true
             is TaskStep.Finish -> lift != null
             is TaskStep.Cancel -> lift != null
-            is TaskStep.Start, is TaskStep.Return -> false
+            is TaskStep.Start, is TaskStep.Return, is TaskStep.AttachPhoto -> false
         }
 
     // These read the task from the server in a transaction, so two people never take the same one
@@ -113,7 +126,28 @@ internal class FirestoreRoomTaskRepository(
         transaction.update(reference, *step.fields())
         transaction.set(reference.collection(TASK_EVENTS).document(step.event.id), step.event.toNewDto())
         writeNights(transaction, step)
+        writePhotos(step, set = { reference, photo -> transaction.set(reference, photo.toNewDto()) }, update = transaction::update, delete = transaction::delete)
         return Result.success(Unit)
+    }
+
+    // RF-TAR-07: a new photo and the one it replaces change with their task; a task that closes
+    // starts the days of its photo (decision 10A of M14), with the time of the server.
+    private fun writePhotos(
+        step: TaskStep,
+        set: (DocumentReference, Photo) -> Unit,
+        update: (DocumentReference, Array<out Pair<String, Any?>>) -> Unit,
+        delete: (DocumentReference) -> Unit,
+    ) {
+        val closing = when (step) {
+            is TaskStep.Finish -> step.photoId
+            is TaskStep.Cancel -> step.photoId
+            else -> null
+        }
+        closing?.let { update(photos.document(it), arrayOf(PHOTO_OWNER_CLOSED_AT_FIELD to FieldValue.serverTimestamp)) }
+        if (step is TaskStep.AttachPhoto) {
+            set(photos.document(step.photo.id), step.photo)
+            step.replacedPhotoId?.let { delete(photos.document(it)) }
+        }
     }
 
     // RF-MAN-03: the block and its nights change in the same transaction as the task, so a night is
@@ -181,6 +215,7 @@ internal class FirestoreRoomTaskRepository(
             is TaskStep.ExtendBlock -> emptyArray()
             is TaskStep.Unblock -> arrayOf(BLOCK_ID_FIELD to null)
             is TaskStep.RequestBlock -> arrayOf(BLOCK_REQUEST_FIELD to stay.toBlockDaysMap())
+            is TaskStep.AttachPhoto -> arrayOf(PHOTO_ID_FIELD to photo.id)
         }
         return change + signature
     }
@@ -217,6 +252,7 @@ internal class FirestoreRoomTaskRepository(
         const val STATE_FIELD = "state"
         const val BLOCK_ID_FIELD = "blockId"
         const val BLOCK_REQUEST_FIELD = "blockRequest"
+        const val PHOTO_ID_FIELD = "photoId"
         val OPEN_STATES = listOf(TaskState.PENDING.code(), TaskState.IN_PROGRESS.code())
     }
 }

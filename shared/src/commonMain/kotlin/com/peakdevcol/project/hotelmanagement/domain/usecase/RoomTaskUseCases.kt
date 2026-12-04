@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_TEXT_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_WORK_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
+import com.peakdevcol.project.hotelmanagement.domain.model.Photo
 import com.peakdevcol.project.hotelmanagement.domain.model.Room
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomBlock
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
@@ -92,6 +93,8 @@ data class DamageReport(
     val category: DamageCategory?,
     val priority: TaskPriority,
     val description: String,
+    /** RF-TAR-07: the photo, already compressed to the size of the parameter. */
+    val photo: ByteArray? = null,
 )
 
 /**
@@ -110,8 +113,10 @@ class ReportDamageUseCase(
         val category = report.category ?: return Result.failure(TaskError.MissingCategory)
         val description = report.description.trim().take(MAX_TASK_TEXT_LENGTH)
         if (description.isEmpty()) return Result.failure(TaskError.BlankDescription)
+        val taskId = newId()
+        val photo = report.photo?.takeIf { it.isNotEmpty() }?.let { Photo(id = newId(), ownerId = taskId, jpeg = it, createdBy = user.id) }
         val task = RoomTask(
-            id = newId(),
+            id = taskId,
             roomId = room.id,
             type = TaskType.CORRECTIVE,
             priority = report.priority,
@@ -119,8 +124,9 @@ class ReportDamageUseCase(
             description = description,
             state = TaskState.PENDING,
             createdBy = user.id,
+            photoId = photo?.id,
         )
-        return roomTaskRepository.report(task).map { task }
+        return roomTaskRepository.report(task, photo).map { task }
     }
 }
 
@@ -161,6 +167,7 @@ class TaskStepRunner(
         TaskAction.BLOCK -> TaskEventType.BLOCKED
         TaskAction.EXTEND_BLOCK -> TaskEventType.BLOCK_EXTENDED
         TaskAction.UNBLOCK -> TaskEventType.UNBLOCKED
+        TaskAction.ATTACH_PHOTO -> TaskEventType.PHOTO_ADDED
     }
 }
 
@@ -219,7 +226,7 @@ class FinishTaskUseCase(
             minutes = minutes,
         )
         val lift = block?.takeIf { it.id == task.blockId }?.liftedOn(hotelToday.date())
-        stepRunner.run(task, TaskAction.FINISH) { event -> TaskStep.Finish(event, resolution, lift) }.onFailure { return Result.failure(it) }
+        stepRunner.run(task, TaskAction.FINISH) { event -> TaskStep.Finish(event, resolution, lift, photoId = task.photoId) }.onFailure { return Result.failure(it) }
         val toClean = room?.takeIf { details.roomNeedsCleaning && it.canBeLeftToClean }
         // Apart from the task, so a room that changed meanwhile never undoes the finished work.
         if (toClean != null) stepRunner.currentEmployee().onSuccess { housekeepingRepository.mark(toClean.id, Housekeeping.DIRTY, markedBy = it.id) }
@@ -240,6 +247,6 @@ class CancelTaskUseCase(
         val trimmed = reason.trim().take(MAX_TASK_TEXT_LENGTH)
         if (trimmed.isEmpty()) return Result.failure(TaskError.BlankReason)
         val lift = block?.takeIf { it.id == task.blockId }?.liftedOn(hotelToday.date())
-        return stepRunner.run(task, TaskAction.CANCEL, note = trimmed) { event -> TaskStep.Cancel(event, lift) }
+        return stepRunner.run(task, TaskAction.CANCEL, note = trimmed) { event -> TaskStep.Cancel(event, lift, photoId = task.photoId) }
     }
 }
