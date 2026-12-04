@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskProvider
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskResolution
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
@@ -25,6 +26,13 @@ internal data class NewRoomTaskDto(
     val state: String,
     val createdBy: String,
     val createdAt: BaseTimestamp,
+)
+
+/** RF-MAN-04: the provider that has the task. */
+@Serializable
+internal data class TaskProviderDto(
+    val name: String = "",
+    val phone: String = "",
 )
 
 /** RF-MAN-05: what was done. The cost is left out when there was none. */
@@ -47,6 +55,7 @@ internal data class RoomTaskDto(
     val description: String = "",
     val state: String = "",
     val assignedTo: String? = null,
+    val provider: TaskProviderDto? = null,
     val takenAt: BaseTimestamp? = null,
     val startedAt: BaseTimestamp? = null,
     val finishedAt: BaseTimestamp? = null,
@@ -64,6 +73,8 @@ internal data class TaskEventDto(
     val by: String = "",
     val at: BaseTimestamp? = null,
     val note: String? = null,
+    val assignedTo: String? = null,
+    val providerName: String? = null,
 )
 
 internal fun RoomTask.toNewDto() = NewRoomTaskDto(
@@ -92,6 +103,7 @@ internal fun RoomTaskDto.toRoomTask(id: String, isPendingToSend: Boolean = false
         createdBy = createdBy,
         createdAt = (createdAt as? Timestamp)?.toInstant(),
         assignedTo = assignedTo,
+        provider = provider?.let { TaskProvider(name = it.name, phone = it.phone) },
         takenAt = (takenAt as? Timestamp)?.toInstant(),
         startedAt = (startedAt as? Timestamp)?.toInstant(),
         finishedAt = (finishedAt as? Timestamp)?.toInstant(),
@@ -110,12 +122,30 @@ internal fun TaskResolution.toFirestoreMap(): Map<String, Any> = buildMap {
     put("minutes", minutes)
 }
 
-internal fun TaskEvent.toNewDto() = TaskEventDto(type = type.code(), by = by, at = Timestamp.ServerTimestamp, note = note)
+/** The provider as Firestore stores it inside the task. */
+internal fun TaskProvider.toFirestoreMap(): Map<String, Any> = mapOf("name" to name, "phone" to phone)
+
+internal fun TaskEvent.toNewDto() = TaskEventDto(
+    type = type.code(),
+    by = by,
+    at = Timestamp.ServerTimestamp,
+    note = note,
+    assignedTo = assignedTo,
+    providerName = providerName,
+)
 
 /** Null when its type is unknown, so a history never shows a change the app cannot explain. */
 internal fun TaskEventDto.toEvent(id: String): TaskEvent? {
     val eventType = TaskEventType.entries.firstOrNull { it.code() == type } ?: return null
-    return TaskEvent(id = id, type = eventType, by = by, at = (at as? Timestamp)?.toInstant(), note = note)
+    return TaskEvent(
+        id = id,
+        type = eventType,
+        by = by,
+        at = (at as? Timestamp)?.toInstant(),
+        note = note,
+        assignedTo = assignedTo,
+        providerName = providerName,
+    )
 }
 
 internal fun TaskKind.code(): String = when (this) {
@@ -156,4 +186,5 @@ internal fun TaskEventType.code(): String = when (this) {
     TaskEventType.RETURNED -> "returned"
     TaskEventType.FINISHED -> "finished"
     TaskEventType.CANCELLED -> "cancelled"
+    TaskEventType.ASSIGNED -> "assigned"
 }

@@ -233,6 +233,10 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskProvider
+import com.peakdevcol.project.hotelmanagement.domain.usecase.AssigneeOption
+import com.peakdevcol.project.hotelmanagement.ui.main.UrgentTasksBanner
+import com.peakdevcol.project.hotelmanagement.ui.tasks.AssignTarget
 import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageFields
 import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageState
 import com.peakdevcol.project.hotelmanagement.ui.tasks.TaskDetailFields
@@ -886,6 +890,16 @@ class ScreensLayoutTest {
         TaskListing(task("returned", TaskPriority.HIGH, DamageCategory.TV_OR_INTERNET, TaskState.PENDING, assignedTo = "carlos", notes = longNote), 1_204, technicianUser.fullName),
         TaskListing(task("free", TaskPriority.LOW, DamageCategory.FURNITURE, TaskState.PENDING, description = "Silla rota"), 204, null),
         TaskListing(task("gone", TaskPriority.NORMAL, DamageCategory.OTHER, TaskState.PENDING, assignedTo = "mario"), null, null),
+        TaskListing(
+            task("provider", TaskPriority.URGENT, DamageCategory.PLUMBING, TaskState.PENDING).copy(provider = TaskProvider("Refrigeración y Plomería Andina de Colombia", "3001234567")),
+            305,
+            null,
+            employeeName,
+        ),
+    )
+    private val assigneeOptions = listOf(
+        AssigneeOption(technicianUser.copy(id = "mario", fullName = "Mario Alberto Díaz Restrepo de la Cruz"), onShift = true),
+        AssigneeOption(technicianUser, onShift = false),
     )
     private val tasksState = TasksState(isLoading = false, board = TaskBoard(user = technicianUser, tasks = taskListings), now = now)
     private val taskHistory = TaskHistory(
@@ -936,6 +950,34 @@ class ScreensLayoutTest {
     fun taskSeenByReception() = checkEveryFrame("tarea vista por recepción") {
         val board = TaskBoard(user = receptionUser, tasks = taskListings)
         EditorFrame { TaskDetailFields(listing = taskListings[2], state = tasksState.copy(board = board, openTaskId = "free"), onIntent = {}) }
+    }
+
+    @Test
+    fun taskWithAProvider() = checkEveryFrame("tarea con proveedor") {
+        val board = TaskBoard(user = receptionUser, tasks = taskListings)
+        EditorFrame { TaskDetailFields(listing = taskListings[4], state = tasksState.copy(board = board, openTaskId = "provider"), onIntent = {}) }
+    }
+
+    @Test
+    fun taskAssignForm() = checkEveryFrame("asignar la tarea") {
+        val board = TaskBoard(user = receptionUser, tasks = taskListings)
+        val form = TaskForm.Assign("doing", target = AssignTarget.Employee("mario"))
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(board = board, form = form, assignees = assigneeOptions), onIntent = {}) }
+    }
+
+    @Test
+    fun taskAssignToAProvider() = checkEveryFrame("asignar a un proveedor") {
+        val board = TaskBoard(user = receptionUser, tasks = taskListings)
+        val form = TaskForm.Assign("free", target = AssignTarget.Provider, providerName = "Refrigeración y Plomería Andina de Colombia", providerPhone = "300", error = TaskError.InvalidProviderPhone)
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(board = board, form = form, assignees = null), onIntent = {}) }
+    }
+
+    @Test
+    fun urgentTasksBanner() = checkEveryFrame("aviso de tareas urgentes") {
+        Column {
+            UrgentTasksBanner(count = 12, onOpen = {})
+            UrgentTasksBanner(count = 1, onOpen = {})
+        }
     }
 
     @Test

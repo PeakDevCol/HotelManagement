@@ -77,6 +77,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StatTil
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StatusBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskCard
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskCardMinWidth
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskLateBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskPriorityBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskStateBadge
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
@@ -255,6 +256,7 @@ class DesignSystemLayoutTest {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TaskPriority.entries.forEach { TaskPriorityBadge(it) }
                 TaskState.entries.forEach { TaskStateBadge(it) }
+                TaskLateBadge()
             }
             LazyVerticalGrid(columns = GridCells.Adaptive(TaskCardMinWidth), modifier = Modifier.height(640.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
@@ -278,6 +280,20 @@ class DesignSystemLayoutTest {
                         priority = TaskPriority.LOW,
                         state = TaskState.PENDING,
                         meta = "Sin asignar · Hace un momento",
+                        onClick = {},
+                    )
+                }
+                item {
+                    TaskCard(
+                        room = "Habitación 1204",
+                        title = "Plomería",
+                        description = "La ducha no tiene agua caliente y gotea toda la noche",
+                        priority = TaskPriority.URGENT,
+                        state = TaskState.PENDING,
+                        meta = "Proveedor: Refrigeración y Plomería Andina de Colombia · Hace 3 h",
+                        isPendingToSend = true,
+                        late = true,
+                        highlighted = true,
                         onClick = {},
                     )
                 }

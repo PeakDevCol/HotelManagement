@@ -25,6 +25,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.sees
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.SettingsRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaskProgressRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.UserRepository
 import kotlinx.coroutines.flow.Flow
@@ -39,17 +40,23 @@ class ObserveTaskBoardUseCase(
     private val userRepository: UserRepository,
     private val roomRepository: RoomRepository,
     private val roomTaskRepository: RoomTaskRepository,
+    private val settingsRepository: SettingsRepository,
 ) {
     operator fun invoke(): Flow<TaskBoard> = flow {
         val userId = authRepository.currentUserId()
         emitAll(
-            combine(roomTaskRepository.observeOpenTasks(), roomRepository.observeRooms(), userRepository.observeEmployees()) { tasks, rooms, employees ->
+            combine(
+                roomTaskRepository.observeOpenTasks(),
+                roomRepository.observeRooms(),
+                userRepository.observeEmployees(),
+                settingsRepository.observeSettings(),
+            ) { tasks, rooms, employees, settings ->
                 val user = employees.firstOrNull { it.id == userId && it.active }
                 val numbers = rooms.associate { it.id to it.number }
                 val names = employees.associate { it.id to it.fullName }
                 val visible = if (user == null) emptyList() else tasks.filter { it.isOpen && user.sees(it) }
                 val listings = visible.map { TaskListing(it, numbers[it.roomId], it.assignedTo?.let(names::get), names[it.createdBy]) }
-                TaskBoard(user = user, tasks = listings)
+                TaskBoard(user = user, tasks = listings, settings = settings)
             },
         )
     }
@@ -63,7 +70,7 @@ class ObserveTaskHistoryUseCase(
     operator fun invoke(taskId: String): Flow<TaskHistory> =
         combine(roomTaskRepository.observeEvents(taskId), userRepository.observeEmployees()) { events, employees ->
             val names = employees.associate { it.id to it.fullName }
-            TaskHistory(entries = events.map { TaskHistoryEntry(it, names[it.by]) })
+            TaskHistory(entries = events.map { TaskHistoryEntry(it, names[it.by], it.assignedTo?.let(names::get)) })
         }
 }
 
@@ -132,6 +139,7 @@ class TaskStepRunner(
         TaskAction.FINISH -> TaskEventType.FINISHED
         TaskAction.RETURN -> TaskEventType.RETURNED
         TaskAction.CANCEL -> TaskEventType.CANCELLED
+        TaskAction.ASSIGN -> TaskEventType.ASSIGNED
     }
 }
 

@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskGroup
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.resources.Res
 import com.peakdevcol.project.hotelmanagement.resources.error_check_connection
 import com.peakdevcol.project.hotelmanagement.resources.nav_tasks
@@ -152,6 +154,9 @@ private fun LazyGridScope.taskGroup(group: TaskGroup, listings: List<TaskListing
             state = listing.task.state,
             meta = listing.meta(state.now, viewerId = state.board.user?.id),
             isPendingToSend = listing.task.isPendingToSend,
+            late = state.isLate(listing),
+            // RF-MAN-02: an urgent task nobody has started stands out until someone does.
+            highlighted = listing.task.priority == TaskPriority.URGENT && listing.task.state == TaskState.PENDING,
             selected = listing.task.id == state.openTaskId,
             onClick = { onIntent(TasksIntent.OpenTask(listing.task.id)) },
         )

@@ -36,6 +36,11 @@ import com.peakdevcol.project.hotelmanagement.resources.menu_settings
 import com.peakdevcol.project.hotelmanagement.resources.order_error_no_session
 import com.peakdevcol.project.hotelmanagement.resources.save
 import com.peakdevcol.project.hotelmanagement.resources.settings_attendance_error
+import com.peakdevcol.project.hotelmanagement.resources.settings_maintenance_error
+import com.peakdevcol.project.hotelmanagement.resources.settings_maintenance_hint
+import com.peakdevcol.project.hotelmanagement.resources.settings_maintenance_normal_days
+import com.peakdevcol.project.hotelmanagement.resources.settings_maintenance_title
+import com.peakdevcol.project.hotelmanagement.resources.settings_maintenance_urgent_hours
 import com.peakdevcol.project.hotelmanagement.resources.settings_attendance_hint
 import com.peakdevcol.project.hotelmanagement.resources.settings_attendance_title
 import com.peakdevcol.project.hotelmanagement.resources.settings_backup_date
@@ -142,6 +147,7 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, on
                 ) {
                     OperationalDayStart(state = state, onIntent = onIntent)
                     AttendanceRules(state = state, onIntent = onIntent)
+                    MaintenanceTimes(state = state, onIntent = onIntent)
                     MarkingPlaces(state = state, onIntent = onIntent)
                     Backup(state = state, onIntent = onIntent)
                 }
@@ -246,6 +252,39 @@ private fun AttendanceRules(state: SettingsState, onIntent: (SettingsIntent) -> 
     }
 }
 
+/** Section 6.13 with decision 6A of the second PR of M14: how long a maintenance has to start. */
+@Composable
+private fun MaintenanceTimes(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
+    SectionCard(title = stringResource(Res.string.settings_maintenance_title), help = stringResource(Res.string.settings_maintenance_hint)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3)) {
+            NumberField(
+                value = state.urgentHoursText,
+                label = stringResource(Res.string.settings_maintenance_urgent_hours),
+                hasError = state.showMaintenanceError,
+                onChange = { onIntent(SettingsIntent.UrgentHoursChange(it)) },
+                modifier = Modifier.weight(1f),
+            )
+            NumberField(
+                value = state.normalDaysText,
+                label = stringResource(Res.string.settings_maintenance_normal_days),
+                hasError = state.showMaintenanceError,
+                onChange = { onIntent(SettingsIntent.NormalDaysChange(it)) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (state.showMaintenanceError) {
+            Text(text = stringResource(Res.string.settings_maintenance_error), style = MajesticTheme.typography.caption, color = MajesticTheme.colors.danger)
+        }
+        MajesticButton(
+            text = stringResource(Res.string.save),
+            onClick = { onIntent(SettingsIntent.SaveMaintenanceTimes) },
+            enabled = !state.isWorking,
+            loading = state.isSavingMaintenance,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
 /** RF-ASI-10 and RF-ASI-11: where the attendance is marked, each in its own screen. */
 @Composable
 private fun MarkingPlaces(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
@@ -324,6 +363,7 @@ private suspend fun SettingsEffect.message(): String? = when (this) {
         when (error) {
             SettingsError.InvalidTime -> Res.string.settings_time_error
             SettingsError.InvalidAttendanceRules -> Res.string.settings_attendance_error
+            SettingsError.InvalidMaintenanceTimes -> Res.string.settings_maintenance_error
             SettingsError.InvalidZone -> Res.string.hotel_zone_error
             SettingsError.NoSession -> Res.string.order_error_no_session
             SettingsError.NotAllowed -> Res.string.settings_not_allowed

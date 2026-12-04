@@ -49,6 +49,14 @@ import com.peakdevcol.project.hotelmanagement.resources.task_priority_normal
 import com.peakdevcol.project.hotelmanagement.resources.task_priority_urgent
 import com.peakdevcol.project.hotelmanagement.resources.task_room_unknown
 import com.peakdevcol.project.hotelmanagement.resources.task_unassigned
+import com.peakdevcol.project.hotelmanagement.resources.task_event_unassigned
+import com.peakdevcol.project.hotelmanagement.resources.task_event_assigned
+import com.peakdevcol.project.hotelmanagement.resources.task_event_assigned_provider
+import com.peakdevcol.project.hotelmanagement.resources.task_provider_meta
+import com.peakdevcol.project.hotelmanagement.resources.task_error_provider_phone
+import com.peakdevcol.project.hotelmanagement.resources.task_error_blank_provider
+import com.peakdevcol.project.hotelmanagement.resources.task_error_invalid_assignee
+import com.peakdevcol.project.hotelmanagement.resources.task_done_assign
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.elapsedLabel
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.employeeNameOrUnknown
 import org.jetbrains.compose.resources.StringResource
@@ -86,6 +94,9 @@ fun TaskError.message(): StringResource = when (this) {
     TaskError.BlankWork -> Res.string.task_error_blank_work
     TaskError.InvalidMinutes -> Res.string.task_error_minutes
     TaskError.BlankReason -> Res.string.task_error_blank_reason
+    TaskError.InvalidAssignee -> Res.string.task_error_invalid_assignee
+    TaskError.BlankProviderName -> Res.string.task_error_blank_provider
+    TaskError.InvalidProviderPhone -> Res.string.task_error_provider_phone
     TaskError.Changed -> Res.string.task_error_changed
     TaskError.NoConnection -> Res.string.task_error_no_connection
     TaskError.NotAllowed -> Res.string.task_error_not_allowed
@@ -100,6 +111,7 @@ fun TaskAction.doneMessage(): StringResource = when (this) {
     TaskAction.FINISH -> Res.string.task_done_finish
     TaskAction.RETURN -> Res.string.task_done_return
     TaskAction.CANCEL -> Res.string.task_done_cancel
+    TaskAction.ASSIGN -> Res.string.task_done_assign
 }
 
 /** "Habitación 305". */
@@ -118,9 +130,11 @@ fun TaskListing.title(): String = task.category?.let { stringResource(it.label()
 @Composable
 fun TaskListing.meta(now: Instant, viewerId: String?): String {
     val age = elapsedLabel(task.createdAt, now)
-    return when (task.assignedTo) {
-        null -> listOf(stringResource(Res.string.task_unassigned), age).joinToString(" · ")
-        viewerId -> age
+    val provider = task.provider
+    return when {
+        provider != null -> listOf(stringResource(Res.string.task_provider_meta, provider.name), age).joinToString(" · ")
+        task.assignedTo == null -> listOf(stringResource(Res.string.task_unassigned), age).joinToString(" · ")
+        task.assignedTo == viewerId -> age
         else -> listOf(employeeNameOrUnknown(assignedToName), age).joinToString(" · ")
     }
 }
@@ -136,5 +150,10 @@ fun TaskHistoryEntry.label(): String {
         TaskEventType.RETURNED -> stringResource(Res.string.task_event_returned, name, note)
         TaskEventType.FINISHED -> stringResource(Res.string.task_event_finished, name)
         TaskEventType.CANCELLED -> stringResource(Res.string.task_event_cancelled, name, note)
+        TaskEventType.ASSIGNED -> when {
+            event.providerName != null -> stringResource(Res.string.task_event_assigned_provider, name, event.providerName)
+            event.assignedTo != null -> stringResource(Res.string.task_event_assigned, name, employeeNameOrUnknown(assignedName))
+            else -> stringResource(Res.string.task_event_unassigned, name)
+        }
     }
 }

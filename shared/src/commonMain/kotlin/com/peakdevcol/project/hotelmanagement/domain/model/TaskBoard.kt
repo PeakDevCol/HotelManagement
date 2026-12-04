@@ -15,6 +15,9 @@ enum class TaskEventType {
 
     /** RF-TAR-06: its note is the reason. */
     CANCELLED,
+
+    /** RF-TAR-02 and RF-MAN-04: given to an employee or a provider, or left to nobody. */
+    ASSIGNED,
 }
 
 /**
@@ -27,7 +30,27 @@ data class TaskEvent(
     val by: String,
     val at: Instant? = null,
     val note: String? = null,
+    /** Who the task went to when it was assigned: an employee, a provider or, with both null, nobody. */
+    val assignedTo: String? = null,
+    val providerName: String? = null,
 )
+
+/** RF-TAR-02 and RF-MAN-04: who a task is given to. */
+sealed interface TaskAssignee {
+    data class Employee(val employeeId: String) : TaskAssignee
+    data class Provider(val provider: TaskProvider) : TaskAssignee
+
+    /** Free again, for anyone of the area to take. */
+    data object Nobody : TaskAssignee
+}
+
+/** Who has [this] task now, to compare it with a new assignment. */
+val RoomTask.assignee: TaskAssignee
+    get() = when {
+        provider != null -> TaskAssignee.Provider(provider)
+        assignedTo != null -> TaskAssignee.Employee(assignedTo)
+        else -> TaskAssignee.Nobody
+    }
 
 /**
  * A change of a task, with the event that explains it. Taking needs connection (RF-TAR-03); the
@@ -47,10 +70,16 @@ sealed interface TaskStep {
 
     /** RF-TAR-06: the reason goes in the event and in the task. */
     data class Cancel(override val event: TaskEvent) : TaskStep
+
+    /**
+     * RF-TAR-02 with decision 2A of the second PR of M14: it needs connection, and leaves the task
+     * pending in its new hands, keeping its first start.
+     */
+    data class Assign(override val event: TaskEvent, val assignee: TaskAssignee) : TaskStep
 }
 
-/** An event of the history with the name of who made it, null when the employee is unknown. */
-data class TaskHistoryEntry(val event: TaskEvent, val byName: String?)
+/** An event of the history with the names of who made it and, for an assignment, of who got it; null when unknown. */
+data class TaskHistoryEntry(val event: TaskEvent, val byName: String?, val assignedName: String? = null)
 
 /** Each change of a task, from the oldest. */
 data class TaskHistory(val entries: List<TaskHistoryEntry>)
@@ -72,10 +101,19 @@ enum class TaskGroup {
     OTHERS,
 }
 
-/** RF-TAR-01: the open tasks [user] sees, live. */
+/** What the navigation warns about (RF-MAN-02), with decisions 4A and 7A of the second PR of M14. */
+data class TaskAlerts(
+    /** The urgent tasks the employee sees that nobody has started. */
+    val urgentNotStarted: Int = 0,
+    /** For maintenance, its pending tasks and the free ones; for reception and the administrators, the free ones to assign. */
+    val needingAttention: Int = 0,
+)
+
+/** RF-TAR-01: the open tasks [user] sees, live, with the [settings] that say when each one is late. */
 data class TaskBoard(
     val user: User? = null,
     val tasks: List<TaskListing> = emptyList(),
+    val settings: HotelSettings = HotelSettings(),
 ) {
     /**
      * The groups that have tasks, each by priority and age. The employee's own tasks put the ones
@@ -99,9 +137,19 @@ data class TaskBoard(
 
     fun actionsOf(task: RoomTask): List<TaskAction> = user?.let(task::actionsFor).orEmpty()
 
-    private fun groupOf(task: RoomTask): TaskGroup = when (task.assignedTo) {
-        null -> TaskGroup.UNASSIGNED
-        user?.id -> TaskGroup.MINE
+    fun isLate(task: RoomTask, now: Instant): Boolean = task.isLate(now, settings)
+
+    val alerts: TaskAlerts
+        get() {
+            val viewer = user ?: return TaskAlerts()
+            val pending = tasks.map { it.task }.filter { it.state == TaskState.PENDING }
+            val attention = pending.count { it.isFree || (!viewer.seesEveryTask && it.assignedTo == viewer.id) }
+            return TaskAlerts(urgentNotStarted = pending.count { it.priority == TaskPriority.URGENT }, needingAttention = attention)
+        }
+
+    private fun groupOf(task: RoomTask): TaskGroup = when {
+        task.isFree -> TaskGroup.UNASSIGNED
+        task.assignedTo == user?.id -> TaskGroup.MINE
         else -> TaskGroup.OTHERS
     }
 }

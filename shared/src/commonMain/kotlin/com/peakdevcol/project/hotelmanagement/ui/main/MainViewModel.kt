@@ -6,7 +6,10 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Access
 import com.peakdevcol.project.hotelmanagement.domain.model.AppNavigation
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingAddition
 import com.peakdevcol.project.hotelmanagement.domain.model.User
+import com.peakdevcol.project.hotelmanagement.domain.model.AppSection
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskAlerts
 import com.peakdevcol.project.hotelmanagement.domain.model.navigationFor
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskAlertsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DismissRejectedAdditionsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LogOutOutcome
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LogOutUseCase
@@ -38,7 +41,16 @@ data class MainState(
     val logOutDialog: LogOutDialog? = null,
     /** RF-CUR-13: products added without connection that the server did not accept. */
     val rejectedAdditions: List<PendingAddition> = emptyList(),
-)
+    /** RF-MAN-02 with decisions 4A and 7A of the second PR of M14. */
+    val taskAlerts: TaskAlerts = TaskAlerts(),
+) {
+    /** How many items each section of the navigation shows on its icon. */
+    fun badgeOf(section: AppSection): Int = when (section) {
+        AppSection.ORDERS -> pendingOrderCount
+        AppSection.TASKS -> taskAlerts.needingAttention
+        else -> 0
+    }
+}
 
 sealed interface MainIntent {
     data object LogOutClick : MainIntent
@@ -54,6 +66,7 @@ class MainViewModel(
     reconcilePendingAdditions: ReconcilePendingAdditionsUseCase,
     private val dismissRejectedAdditions: DismissRejectedAdditionsUseCase,
     private val logOut: LogOutUseCase,
+    observeTaskAlerts: ObserveTaskAlertsUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MainState())
@@ -79,6 +92,12 @@ class MainViewModel(
                     val employee = (access as? Access.Granted)?.user
                     _state.update { it.copy(employee = employee, navigation = employee?.let(::navigationFor)) }
                 }
+        }
+        viewModelScope.launch {
+            // Without the alerts the app still works: the list of tasks shows them too.
+            observeTaskAlerts()
+                .catch { emit(TaskAlerts()) }
+                .collect { alerts -> _state.update { it.copy(taskAlerts = alerts) } }
         }
         viewModelScope.launch {
             observeRejectedAdditions()

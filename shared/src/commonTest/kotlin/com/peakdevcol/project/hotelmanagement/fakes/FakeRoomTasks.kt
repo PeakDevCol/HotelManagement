@@ -2,6 +2,7 @@ package com.peakdevcol.project.hotelmanagement.fakes
 
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskAssignee
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
@@ -88,5 +89,10 @@ class FakeRoomTaskRepository(vararg tasks: RoomTask, private val now: Instant = 
         is TaskStep.Return -> copy(state = TaskState.PENDING, notes = step.event.note)
         is TaskStep.Finish -> copy(state = TaskState.DONE, finishedAt = now, resolution = step.resolution)
         is TaskStep.Cancel -> copy(state = TaskState.CANCELLED, cancelReason = step.event.note)
+        is TaskStep.Assign -> when (val assignee = step.assignee) {
+            is TaskAssignee.Employee -> copy(state = TaskState.PENDING, assignedTo = assignee.employeeId, provider = null, takenAt = now)
+            is TaskAssignee.Provider -> copy(state = TaskState.PENDING, assignedTo = null, provider = assignee.provider, takenAt = now)
+            TaskAssignee.Nobody -> copy(state = TaskState.PENDING, assignedTo = null, provider = null, takenAt = null)
+        }
     }
 }

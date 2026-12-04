@@ -7,6 +7,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ExportBackupUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelSettingsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveAttendanceRulesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveMaintenanceTimesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveOperationalDayStartUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeBackupRepository
@@ -34,6 +35,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
         ObserveHotelSettingsUseCase(settings, users),
         SaveOperationalDayStartUseCase(auth, settings),
         SaveAttendanceRulesUseCase(auth, settings),
+        SaveMaintenanceTimesUseCase(auth, settings),
         ExportBackupUseCase(backups),
     )
 
@@ -184,5 +186,32 @@ class SettingsViewModelTest : MainDispatcherTest() {
 
         viewModel.onIntent(SettingsIntent.OpenDevices)
         assertEquals(SettingsEffect.NavigateToDevices, viewModel.effects.first())
+    }
+
+    @Test
+    fun showsAndSavesTheTimesToStartAMaintenance() = runTest {
+        val viewModel = viewModel()
+        assertEquals("1" to "3", viewModel.state.value.urgentHoursText to viewModel.state.value.normalDaysText)
+
+        viewModel.onIntent(SettingsIntent.UrgentHoursChange("2 h"))
+        viewModel.onIntent(SettingsIntent.NormalDaysChange("5"))
+        viewModel.onIntent(SettingsIntent.SaveMaintenanceTimes)
+
+        assertEquals(2, settings.settings.value.maintenanceUrgentHours)
+        assertEquals(5, settings.settings.value.maintenanceNormalDays)
+        assertEquals(SettingsEffect.Saved, viewModel.effects.first())
+    }
+
+    @Test
+    fun maintenanceTimesOutOfRangeShowTheirError() {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(SettingsIntent.UrgentHoursChange("30"))
+        viewModel.onIntent(SettingsIntent.SaveMaintenanceTimes)
+
+        assertTrue(viewModel.state.value.showMaintenanceError)
+        assertEquals(1, settings.settings.value.maintenanceUrgentHours)
+        viewModel.onIntent(SettingsIntent.UrgentHoursChange("3"))
+        assertFalse(viewModel.state.value.showMaintenanceError)
     }
 }

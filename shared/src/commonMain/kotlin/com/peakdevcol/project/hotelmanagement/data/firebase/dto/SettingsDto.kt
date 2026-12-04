@@ -16,6 +16,8 @@ internal data class SettingsDto(
     val hotelLongitude: Double? = null,
     val zoneRadiusMeters: Int = HotelSettings.DEFAULT_ZONE_RADIUS_METERS,
     val minAccuracyMeters: Int = HotelSettings.DEFAULT_MIN_ACCURACY_METERS,
+    val maintenanceUrgentHours: Int = HotelSettings.DEFAULT_MAINTENANCE_URGENT_HOURS,
+    val maintenanceNormalDays: Int = HotelSettings.DEFAULT_MAINTENANCE_NORMAL_DAYS,
     val updatedBy: String? = null,
     val updatedAt: BaseTimestamp? = null,
 )
@@ -28,6 +30,8 @@ internal fun SettingsDto.toSettings() = HotelSettings(
     hotelLongitude = hotelLongitude,
     zoneRadiusMeters = zoneRadiusMeters,
     minAccuracyMeters = minAccuracyMeters,
+    maintenanceUrgentHours = maintenanceUrgentHours,
+    maintenanceNormalDays = maintenanceNormalDays,
     updatedBy = updatedBy,
     updatedAt = (updatedAt as? Timestamp)?.let { Instant.fromEpochSeconds(it.seconds, it.nanoseconds) },
 )
@@ -40,6 +44,8 @@ internal fun HotelSettings.toDto(updatedBy: String) = SettingsDto(
     hotelLongitude = hotelLongitude,
     zoneRadiusMeters = zoneRadiusMeters,
     minAccuracyMeters = minAccuracyMeters,
+    maintenanceUrgentHours = maintenanceUrgentHours,
+    maintenanceNormalDays = maintenanceNormalDays,
     updatedBy = updatedBy,
     updatedAt = Timestamp.ServerTimestamp,
 )

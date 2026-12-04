@@ -17,6 +17,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.TaskStepRunner
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeSettingsRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeUserRepository
 import com.peakdevcol.project.hotelmanagement.fakes.damageTask
 import com.peakdevcol.project.hotelmanagement.fakes.employee
@@ -26,6 +27,12 @@ import com.peakdevcol.project.hotelmanagement.ui.tasks.TaskForm
 import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksEffect
 import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksIntent
 import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksViewModel
+import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveAssigneesUseCase
+import com.peakdevcol.project.hotelmanagement.fakes.FakeAttendanceRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeTeamAttendanceRepository
+import com.peakdevcol.project.hotelmanagement.fakes.entry
+import com.peakdevcol.project.hotelmanagement.ui.tasks.AssignTarget
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -42,6 +49,7 @@ import kotlin.time.Instant
 class TasksViewModelTest : MainDispatcherTest() {
     private val users = FakeUserRepository(
         technician("carlos", "Carlos Pérez"),
+        technician("mario", "Mario Díaz"),
         employee("rita", "Rita Gómez", UserType.RECEPTION).copy(area = UserArea.RECEPTION),
         employee("admin", "Laura Méndez", UserType.ADMIN).copy(area = UserArea.MANAGEMENT),
     )
@@ -52,6 +60,10 @@ class TasksViewModelTest : MainDispatcherTest() {
         damageTask("doing", state = TaskState.IN_PROGRESS, assignedTo = "carlos", startedAt = startedAt),
     )
 
+    private val settings = FakeSettingsRepository()
+    private val attendance = FakeAttendanceRepository(entry("e-mario", "mario", at = "2026-12-02T12:00:00Z"))
+    private val team = FakeTeamAttendanceRepository(attendance)
+
     private val clock = object : Clock {
         override fun now() = Instant.parse("2026-12-02T14:45:30Z")
     }
@@ -59,13 +71,15 @@ class TasksViewModelTest : MainDispatcherTest() {
     private fun viewModel(userId: String = "carlos"): TasksViewModel {
         val runner = TaskStepRunner(FakeAuthRepository(userId = userId), users, tasks)
         return TasksViewModel(
-            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = userId), users, rooms, tasks),
+            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = userId), users, rooms, tasks, FakeSettingsRepository()),
             observeTaskHistory = ObserveTaskHistoryUseCase(tasks, users),
             takeTask = TakeTaskUseCase(runner),
             startTask = StartTaskUseCase(runner),
             returnTask = ReturnTaskUseCase(runner),
             finishTask = FinishTaskUseCase(runner),
             cancelTask = CancelTaskUseCase(runner),
+            assignTask = AssignTaskUseCase(runner, users),
+            observeAssignees = ObserveAssigneesUseCase(users, team, settings, clock),
             minuteTicks = emptyFlow(),
             clock = clock,
         )
@@ -213,16 +227,101 @@ class TasksViewModelTest : MainDispatcherTest() {
         val ticks = Instant.parse("2026-12-02T15:00:00Z")
         val runner = TaskStepRunner(FakeAuthRepository(userId = "carlos"), users, tasks)
         val viewModel = TasksViewModel(
-            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "carlos"), users, rooms, tasks),
+            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "carlos"), users, rooms, tasks, FakeSettingsRepository()),
             observeTaskHistory = ObserveTaskHistoryUseCase(tasks, users),
             takeTask = TakeTaskUseCase(runner),
             startTask = StartTaskUseCase(runner),
             returnTask = ReturnTaskUseCase(runner),
             finishTask = FinishTaskUseCase(runner),
             cancelTask = CancelTaskUseCase(runner),
+            assignTask = AssignTaskUseCase(runner, users),
+            observeAssignees = ObserveAssigneesUseCase(users, team, settings, clock),
             minuteTicks = flowOf(ticks),
         )
 
         assertEquals(ticks, viewModel.state.value.now)
+    }
+
+    @Test
+    fun receptionAssignsATaskToMaintenanceWithWhoIsOnShiftFirst() = runTest {
+        val viewModel = viewModel(userId = "rita")
+        viewModel.onIntent(TasksIntent.OpenAssign("free"))
+
+        assertEquals(listOf("mario", "carlos"), viewModel.state.value.assignees?.map { it.employee.id })
+        assertEquals(listOf(true, false), viewModel.state.value.assignees?.map { it.onShift })
+        viewModel.onIntent(TasksIntent.SelectAssignTarget(AssignTarget.Employee("mario")))
+        viewModel.onIntent(TasksIntent.SubmitForm)
+
+        assertEquals(TasksEffect.Done(TaskAction.ASSIGN, 204), viewModel.effects.first())
+        assertEquals("mario", tasks.tasks.value.first { it.id == "free" }.assignedTo)
+        assertNull(viewModel.state.value.form)
+        assertNull(viewModel.state.value.assignees)
+    }
+
+    @Test
+    fun aTaskInProgressGivenToSomeoneElseGoesBackToPending() = runTest {
+        val viewModel = viewModel(userId = "rita")
+        viewModel.onIntent(TasksIntent.OpenAssign("doing"))
+        viewModel.onIntent(TasksIntent.SelectAssignTarget(AssignTarget.Employee("mario")))
+
+        viewModel.onIntent(TasksIntent.SubmitForm)
+
+        assertEquals(TasksEffect.Done(TaskAction.ASSIGN, 305), viewModel.effects.first())
+        val task = tasks.tasks.value.first { it.id == "doing" }
+        assertEquals(TaskState.PENDING, task.state)
+        assertEquals("mario", task.assignedTo)
+        assertEquals(startedAt, task.startedAt)
+    }
+
+    @Test
+    fun aProviderNeedsANameAndAPhone() {
+        val viewModel = viewModel(userId = "rita")
+        viewModel.onIntent(TasksIntent.OpenAssign("free"))
+        viewModel.onIntent(TasksIntent.SelectAssignTarget(AssignTarget.Provider))
+
+        viewModel.onIntent(TasksIntent.SubmitForm)
+        assertEquals(TaskError.BlankProviderName, viewModel.state.value.form?.error)
+
+        viewModel.onIntent(TasksIntent.ProviderNameChange("Refrigeración Andina"))
+        viewModel.onIntent(TasksIntent.ProviderPhoneChange("300 12"))
+        viewModel.onIntent(TasksIntent.SubmitForm)
+        assertEquals(TaskError.InvalidProviderPhone, viewModel.state.value.form?.error)
+
+        viewModel.onIntent(TasksIntent.ProviderPhoneChange("300 123 4567"))
+        viewModel.onIntent(TasksIntent.SubmitForm)
+        val task = tasks.tasks.value.first { it.id == "free" }
+        assertEquals("Refrigeración Andina", task.provider?.name)
+        assertEquals("3001234567", task.provider?.phone)
+    }
+
+    @Test
+    fun givingAPendingTaskToWhoAlreadyHasItJustClosesTheForm() {
+        tasks.tasks.value = tasks.tasks.value.map { if (it.id == "free") it.copy(assignedTo = "carlos") else it }
+        val viewModel = viewModel(userId = "rita")
+        viewModel.onIntent(TasksIntent.OpenAssign("free"))
+
+        viewModel.onIntent(TasksIntent.SubmitForm)
+
+        assertNull(viewModel.state.value.form)
+        assertTrue(tasks.steps.isEmpty())
+    }
+
+    @Test
+    fun maintenanceDoesNotAssign() {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(TasksIntent.OpenAssign("free"))
+
+        assertNull(viewModel.state.value.form)
+    }
+
+    @Test
+    fun aTaskThatDidNotStartInItsTimeIsLate() {
+        val viewModel = viewModel()
+        val free = viewModel.state.value.board.listingOf("free")!!
+
+        assertFalse(viewModel.state.value.isLate(free))
+        val late = viewModel.state.value.copy(now = Instant.parse("2026-12-06T13:00:00Z"))
+        assertTrue(late.isLate(free))
     }
 }

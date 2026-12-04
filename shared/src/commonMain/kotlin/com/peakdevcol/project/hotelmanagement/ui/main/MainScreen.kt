@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -130,7 +133,7 @@ private fun MainLayout(state: MainState, employee: User, navigation: AppNavigati
             Row(modifier = Modifier.fillMaxSize()) {
                 if (!phone) {
                     SideNavigation(
-                        sections = sideSections(navigation, state.pendingOrderCount),
+                        sections = sideSections(navigation, state),
                         selected = destination?.section() ?: navigation.startSection,
                         onSelect = { section -> navController.openSection(section.route(), navigation) },
                         employeeName = employee.fullName,
@@ -165,19 +168,30 @@ private fun ScreensWithBottomBar(
     onIntent: (MainIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val urgentCount = state.taskAlerts.urgentNotStarted
+    // The list of tasks already shows them, so the notice stays out of it.
+    val showsUrgent = urgentCount > 0 && destination?.section() != AppSection.TASKS
     Column(modifier = modifier.fillMaxHeight()) {
+        if (showsUrgent) {
+            UrgentTasksBanner(
+                count = urgentCount,
+                onOpen = { navController.openSection(TasksRoute, navigation) },
+                modifier = Modifier.fillMaxWidth().background(MajesticTheme.colors.surface).windowInsetsPadding(WindowInsets.statusBars),
+            )
+        }
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .consumeWindowInsets(WindowInsets.systemBars.only(if (showsBar) WindowInsetsSides.Bottom else WindowInsetsSides.Start)),
+                .consumeWindowInsets(WindowInsets.systemBars.only(if (showsBar) WindowInsetsSides.Bottom else WindowInsetsSides.Start))
+                .then(if (showsUrgent) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier),
         ) {
             MainNavHost(navController = navController, navigation = navigation, phone = phone, state = state, onIntent = onIntent)
         }
         if (showsBar) {
             val selected = barItemOf(destination, navigation)
             MajesticNavigationBar(
-                destinations = barDestinations(navigation, state.pendingOrderCount),
+                destinations = barDestinations(navigation, state),
                 selected = selected,
                 onSelect = { item ->
                     // Touching the destination already open goes back to its start.
@@ -326,14 +340,14 @@ private fun barItemOf(destination: NavDestination?, navigation: AppNavigation): 
 }
 
 @Composable
-private fun barDestinations(navigation: AppNavigation, pendingOrderCount: Int): List<NavigationDestination<BarItem>> =
+private fun barDestinations(navigation: AppNavigation, state: MainState): List<NavigationDestination<BarItem>> =
     navigation.mainSections.map { section ->
         NavigationDestination<BarItem>(
             key = BarItem.Section(section),
             label = stringResource(section.shortTitle()),
             icon = section.icon(),
             selectedIcon = section.selectedIcon(),
-            badgeCount = if (section == AppSection.ORDERS) pendingOrderCount else 0,
+            badgeCount = state.badgeOf(section),
         )
     } + NavigationDestination(
         key = BarItem.More,
@@ -343,7 +357,7 @@ private fun barDestinations(navigation: AppNavigation, pendingOrderCount: Int): 
     )
 
 @Composable
-private fun sideSections(navigation: AppNavigation, pendingOrderCount: Int): List<NavigationSection<AppSection>> =
+private fun sideSections(navigation: AppNavigation, state: MainState): List<NavigationSection<AppSection>> =
     SectionGroup.entries.mapNotNull { group ->
         val sections = navigation.sections.filter { it.group == group }
         if (sections.isEmpty()) return@mapNotNull null
@@ -355,7 +369,7 @@ private fun sideSections(navigation: AppNavigation, pendingOrderCount: Int): Lis
                     label = stringResource(section.title()),
                     icon = section.icon(),
                     selectedIcon = section.selectedIcon(),
-                    badgeCount = if (section == AppSection.ORDERS) pendingOrderCount else 0,
+                    badgeCount = state.badgeOf(section),
                 )
             },
         )

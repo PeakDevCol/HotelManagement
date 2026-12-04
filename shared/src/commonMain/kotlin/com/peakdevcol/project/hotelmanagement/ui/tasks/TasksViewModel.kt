@@ -2,16 +2,25 @@ package com.peakdevcol.project.hotelmanagement.ui.tasks
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.peakdevcol.project.hotelmanagement.domain.model.MAX_PROVIDER_NAME_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_MINUTES
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_TEXT_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_WORK_LENGTH
+import com.peakdevcol.project.hotelmanagement.domain.model.PROVIDER_PHONE_DIGITS
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskAssignee
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
+import com.peakdevcol.project.hotelmanagement.domain.model.assignee
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAction
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskBoard
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskHistory
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
+import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignChoice
+import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.AssigneeOption
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveAssigneesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishDetails
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskBoardUseCase
@@ -53,6 +62,22 @@ sealed interface TaskForm {
 
     /** RF-TAR-06. */
     data class Cancel(override val taskId: String, val reason: String = "", override val error: TaskError? = null) : TaskForm
+
+    /** RF-TAR-02 and RF-MAN-04: it starts on who has the task now. */
+    data class Assign(
+        override val taskId: String,
+        val target: AssignTarget,
+        val providerName: String = "",
+        val providerPhone: String = "",
+        override val error: TaskError? = null,
+    ) : TaskForm
+}
+
+/** Who the assignment form gives the task to. */
+sealed interface AssignTarget {
+    data class Employee(val employeeId: String) : AssignTarget
+    data object Provider : AssignTarget
+    data object Nobody : AssignTarget
 }
 
 data class TasksState(
@@ -68,7 +93,11 @@ data class TasksState(
     val workingTaskId: String? = null,
     /** RF-MAN-01: the form to report a damage is open. */
     val isReporting: Boolean = false,
+    /** RF-TAR-02: who the open assignment form offers, the ones on shift first. Null while it is read. */
+    val assignees: List<AssigneeOption>? = null,
 ) {
+    fun isLate(listing: TaskListing): Boolean = board.isLate(listing.task, now)
+
     val openTask: TaskListing? get() = openTaskId?.let(board::listingOf)
 
     val canReport: Boolean get() = board.user != null
@@ -90,6 +119,10 @@ sealed interface TasksIntent {
     data class CostChange(val digits: String) : TasksIntent
     data class MinutesChange(val text: String) : TasksIntent
     data class ReasonChange(val text: String) : TasksIntent
+    data class OpenAssign(val taskId: String) : TasksIntent
+    data class SelectAssignTarget(val target: AssignTarget) : TasksIntent
+    data class ProviderNameChange(val text: String) : TasksIntent
+    data class ProviderPhoneChange(val text: String) : TasksIntent
     data object SubmitForm : TasksIntent
     data object DismissForm : TasksIntent
     data object ReportDamage : TasksIntent
@@ -111,6 +144,8 @@ class TasksViewModel(
     private val returnTask: ReturnTaskUseCase,
     private val finishTask: FinishTaskUseCase,
     private val cancelTask: CancelTaskUseCase,
+    private val assignTask: AssignTaskUseCase,
+    private val observeAssignees: ObserveAssigneesUseCase,
     minuteTicks: Flow<Instant> = everyMinute(),
     private val clock: Clock = Clock.System,
 ) : ViewModel() {
@@ -123,6 +158,7 @@ class TasksViewModel(
 
     private var boardJob: Job? = null
     private var historyJob: Job? = null
+    private var assigneesJob: Job? = null
 
     init {
         listenToBoard()
@@ -146,8 +182,12 @@ class TasksViewModel(
             is TasksIntent.CostChange -> editFinish { it.copy(costDigits = intent.digits.filter(Char::isDigit)) }
             is TasksIntent.MinutesChange -> editFinish { it.copy(minutesText = intent.text.filter(Char::isDigit).take(MAX_MINUTES_DIGITS)) }
             is TasksIntent.ReasonChange -> editForm { (it as? TaskForm.Cancel)?.copy(reason = intent.text.take(MAX_TASK_TEXT_LENGTH), error = null) }
+            is TasksIntent.OpenAssign -> openAssign(intent.taskId)
+            is TasksIntent.SelectAssignTarget -> editAssign { it.copy(target = intent.target) }
+            is TasksIntent.ProviderNameChange -> editAssign { it.copy(providerName = intent.text.take(MAX_PROVIDER_NAME_LENGTH)) }
+            is TasksIntent.ProviderPhoneChange -> editAssign { it.copy(providerPhone = intent.text.filter(Char::isDigit).take(PROVIDER_PHONE_DIGITS.last)) }
             TasksIntent.SubmitForm -> submitForm()
-            TasksIntent.DismissForm -> _state.update { it.copy(form = null) }
+            TasksIntent.DismissForm -> closeForm()
             TasksIntent.ReportDamage -> if (_state.value.canReport) _state.update { it.copy(isReporting = true, openTaskId = null, form = null) }
             TasksIntent.CloseReport -> _state.update { it.copy(isReporting = false) }
             TasksIntent.Retry -> listenToBoard()
@@ -191,8 +231,33 @@ class TasksViewModel(
 
     private fun closeTask() {
         historyJob?.cancel()
-        _state.update { it.copy(openTaskId = null, history = null, form = null) }
+        assigneesJob?.cancel()
+        _state.update { it.copy(openTaskId = null, history = null, form = null, assignees = null) }
     }
+
+    private fun closeForm() {
+        assigneesJob?.cancel()
+        _state.update { it.copy(form = null, assignees = null) }
+    }
+
+    // Who is on shift comes live, so the form follows whoever marks their entry meanwhile.
+    private fun openAssign(taskId: String) {
+        val listing = _state.value.board.listingOf(taskId) ?: return
+        openForm(taskId, TaskAction.ASSIGN) { task ->
+            TaskForm.Assign(task.id, target = task.assignee.toTarget(), providerName = task.provider?.name.orEmpty(), providerPhone = task.provider?.phone.orEmpty())
+        }
+        if (_state.value.form !is TaskForm.Assign) return
+        assigneesJob?.cancel()
+        _state.update { it.copy(assignees = null) }
+        assigneesJob = viewModelScope.launch {
+            observeAssignees(listing.task.kind)
+                .catch { emit(emptyList()) }
+                .collect { options -> _state.update { it.copy(assignees = options) } }
+        }
+    }
+
+    private fun editAssign(change: (TaskForm.Assign) -> TaskForm.Assign) =
+        editForm { form -> (form as? TaskForm.Assign)?.let(change)?.copy(error = null) }
 
     private fun act(taskId: String, action: TaskAction, change: suspend (RoomTask) -> Result<Unit>) {
         val state = _state.value
@@ -230,6 +295,12 @@ class TasksViewModel(
             is TaskForm.Return -> TaskAction.RETURN
             is TaskForm.Finish -> TaskAction.FINISH
             is TaskForm.Cancel -> TaskAction.CANCEL
+            is TaskForm.Assign -> TaskAction.ASSIGN
+        }
+        // Giving a pending task to who already has it changes nothing.
+        if (form is TaskForm.Assign && listing.task.state == TaskState.PENDING && form.target == listing.task.assignee.toTarget() && form.target != AssignTarget.Provider) {
+            closeForm()
+            return
         }
         _state.update { it.copy(workingTaskId = form.taskId) }
         viewModelScope.launch {
@@ -237,6 +308,7 @@ class TasksViewModel(
                 is TaskForm.Return -> returnTask(listing.task, form.note)
                 is TaskForm.Finish -> finishTask(listing.task, form.details())
                 is TaskForm.Cancel -> cancelTask(listing.task, form.reason)
+                is TaskForm.Assign -> assignTask(listing.task, form.choice())
             }
             val error = result.exceptionOrNull()?.let { it as? TaskError ?: TaskError.Unknown }
             val fieldError = error?.takeIf { it in FIELD_ERRORS }
@@ -244,8 +316,10 @@ class TasksViewModel(
                 current.copy(
                     workingTaskId = null,
                     form = fieldError?.let { form.withError(it) },
+                    assignees = current.assignees.takeIf { fieldError != null },
                 )
             }
+            if (fieldError == null) assigneesJob?.cancel()
             when {
                 error == null -> _effects.send(TasksEffect.Done(action, listing.roomNumber))
                 fieldError == null -> _effects.send(TasksEffect.Failed(error))
@@ -270,10 +344,31 @@ class TasksViewModel(
         is TaskForm.Return -> copy(error = error)
         is TaskForm.Finish -> copy(error = error)
         is TaskForm.Cancel -> copy(error = error)
+        is TaskForm.Assign -> copy(error = error)
+    }
+
+    private fun TaskForm.Assign.choice(): AssignChoice = when (target) {
+        is AssignTarget.Employee -> AssignChoice.Employee(target.employeeId)
+        AssignTarget.Provider -> AssignChoice.Provider(providerName, providerPhone)
+        AssignTarget.Nobody -> AssignChoice.Nobody
+    }
+
+    private fun TaskAssignee.toTarget(): AssignTarget = when (this) {
+        is TaskAssignee.Employee -> AssignTarget.Employee(employeeId)
+        is TaskAssignee.Provider -> AssignTarget.Provider
+        TaskAssignee.Nobody -> AssignTarget.Nobody
     }
 
     private companion object {
         const val MAX_MINUTES_DIGITS = 5
-        val FIELD_ERRORS = setOf(TaskError.BlankNote, TaskError.BlankWork, TaskError.InvalidMinutes, TaskError.BlankReason)
+        val FIELD_ERRORS = setOf(
+            TaskError.BlankNote,
+            TaskError.BlankWork,
+            TaskError.InvalidMinutes,
+            TaskError.BlankReason,
+            TaskError.InvalidAssignee,
+            TaskError.BlankProviderName,
+            TaskError.InvalidProviderPhone,
+        )
     }
 }
