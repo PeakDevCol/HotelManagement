@@ -294,6 +294,8 @@ class DesignSystemLayoutTest {
                         isPendingToSend = true,
                         late = true,
                         highlighted = true,
+                        blocked = true,
+                        blockPending = true,
                         onClick = {},
                     )
                 }

@@ -55,14 +55,15 @@ data class Room(
 
 /**
  * RF-HAB-04: the one state the board shows for a room (section 6.8, P31), in the order of its life:
- * free, occupied, to be cleaned and being cleaned. "En mantenimiento" comes with the blocks of the
- * rooms (RF-MAN-03, M14).
+ * free, occupied, to be cleaned, being cleaned and, with a block in effect today, in maintenance
+ * (RF-MAN-03).
  */
 enum class RoomStatus {
     AVAILABLE,
     OCCUPIED,
     DIRTY,
     CLEANING,
+    MAINTENANCE,
 }
 
 val Room.status: RoomStatus

@@ -52,7 +52,7 @@ class MainViewModelTest : MainDispatcherTest() {
             reconcilePendingAdditions = ReconcilePendingAdditionsUseCase(orders, pendingAdditions),
             dismissRejectedAdditions = DismissRejectedAdditionsUseCase(pendingAdditions),
             logOut = LogOutUseCase(auth, orders, pendingAdditions),
-            observeTaskAlerts = ObserveTaskAlertsUseCase(auth, users, ObserveTaskBoardUseCase(auth, users, rooms, tasks, FakeSettingsRepository())),
+            observeTaskAlerts = ObserveTaskAlertsUseCase(auth, users, ObserveTaskBoardUseCase(auth, users, rooms, tasks, FakeSettingsRepository(), tasks)),
         )
 
     @Test

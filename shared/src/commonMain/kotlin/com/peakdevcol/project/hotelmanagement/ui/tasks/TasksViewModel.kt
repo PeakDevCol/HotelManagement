@@ -2,7 +2,11 @@ package com.peakdevcol.project.hotelmanagement.ui.tasks
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_PROVIDER_NAME_LENGTH
+import com.peakdevcol.project.hotelmanagement.domain.model.Stay
+import com.peakdevcol.project.hotelmanagement.domain.model.TakenNight
+import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_MINUTES
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_TEXT_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_WORK_LENGTH
@@ -19,7 +23,10 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignChoice
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssigneeOption
+import com.peakdevcol.project.hotelmanagement.domain.usecase.BlockRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ExtendBlockUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.UnblockRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveAssigneesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishDetails
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishTaskUseCase
@@ -57,8 +64,29 @@ sealed interface TaskForm {
         val materials: String = "",
         val costDigits: String = "",
         val minutesText: String = "",
+        /** Decision 5B of the third PR of M14: checked unless unchecked by hand. */
+        val roomNeedsCleaning: Boolean = true,
         override val error: TaskError? = null,
     ) : TaskForm
+
+    /** RF-MAN-03: [taken] are the nights other stays hold, when the last attempt found some. */
+    data class Block(
+        override val taskId: String,
+        val stay: Stay,
+        val taken: List<TakenNight> = emptyList(),
+        override val error: TaskError? = null,
+    ) : TaskForm
+
+    /** Decision 4A of the third PR of M14. */
+    data class ExtendBlock(
+        override val taskId: String,
+        val extraNights: Int = 1,
+        val taken: List<TakenNight> = emptyList(),
+        override val error: TaskError? = null,
+    ) : TaskForm
+
+    /** Decision 4A of the third PR of M14: what lifting means, before doing it. */
+    data class Unblock(override val taskId: String, override val error: TaskError? = null) : TaskForm
 
     /** RF-TAR-06. */
     data class Cancel(override val taskId: String, val reason: String = "", override val error: TaskError? = null) : TaskForm
@@ -95,6 +123,9 @@ data class TasksState(
     val isReporting: Boolean = false,
     /** RF-TAR-02: who the open assignment form offers, the ones on shift first. Null while it is read. */
     val assignees: List<AssigneeOption>? = null,
+    /** RF-MAN-03: the operational day when the block form opened, the first night it can block. */
+    val today: CalendarDate? = null,
+    val isPickingBlockDates: Boolean = false,
 ) {
     fun isLate(listing: TaskListing): Boolean = board.isLate(listing.task, now)
 
@@ -123,6 +154,14 @@ sealed interface TasksIntent {
     data class SelectAssignTarget(val target: AssignTarget) : TasksIntent
     data class ProviderNameChange(val text: String) : TasksIntent
     data class ProviderPhoneChange(val text: String) : TasksIntent
+    data class OpenBlock(val taskId: String) : TasksIntent
+    data class OpenExtendBlock(val taskId: String) : TasksIntent
+    data class OpenUnblock(val taskId: String) : TasksIntent
+    data object PickBlockDates : TasksIntent
+    data class BlockDatesChosen(val firstEpochDay: Long, val lastEpochDay: Long) : TasksIntent
+    data object DismissBlockDates : TasksIntent
+    data class ExtraNightsChange(val nights: Int) : TasksIntent
+    data class RoomCleaningChange(val needsCleaning: Boolean) : TasksIntent
     data object SubmitForm : TasksIntent
     data object DismissForm : TasksIntent
     data object ReportDamage : TasksIntent
@@ -133,6 +172,9 @@ sealed interface TasksIntent {
 sealed interface TasksEffect {
     data class Done(val action: TaskAction, val roomNumber: Int?) : TasksEffect
     data class Failed(val error: TaskError) : TasksEffect
+
+    /** Decision 3A of the third PR of M14: the nights were taken, so the block waits for reception. */
+    data object BlockRequested : TasksEffect
 }
 
 /** RF-TAR-01, RF-TAR-03, RF-TAR-05, RF-TAR-06 and RF-MAN-05: the tasks of the rooms and what each employee does with them. */
@@ -146,6 +188,9 @@ class TasksViewModel(
     private val cancelTask: CancelTaskUseCase,
     private val assignTask: AssignTaskUseCase,
     private val observeAssignees: ObserveAssigneesUseCase,
+    private val blockRoom: BlockRoomUseCase,
+    private val extendBlock: ExtendBlockUseCase,
+    private val unblockRoom: UnblockRoomUseCase,
     minuteTicks: Flow<Instant> = everyMinute(),
     private val clock: Clock = Clock.System,
 ) : ViewModel() {
@@ -186,6 +231,14 @@ class TasksViewModel(
             is TasksIntent.SelectAssignTarget -> editAssign { it.copy(target = intent.target) }
             is TasksIntent.ProviderNameChange -> editAssign { it.copy(providerName = intent.text.take(MAX_PROVIDER_NAME_LENGTH)) }
             is TasksIntent.ProviderPhoneChange -> editAssign { it.copy(providerPhone = intent.text.filter(Char::isDigit).take(PROVIDER_PHONE_DIGITS.last)) }
+            is TasksIntent.OpenBlock -> openBlock(intent.taskId)
+            is TasksIntent.OpenExtendBlock -> openForm(intent.taskId, TaskAction.EXTEND_BLOCK) { TaskForm.ExtendBlock(it.id) }
+            is TasksIntent.OpenUnblock -> openForm(intent.taskId, TaskAction.UNBLOCK) { TaskForm.Unblock(it.id) }
+            TasksIntent.PickBlockDates -> if (_state.value.form is TaskForm.Block) _state.update { it.copy(isPickingBlockDates = true) }
+            is TasksIntent.BlockDatesChosen -> chooseBlockDates(intent.firstEpochDay, intent.lastEpochDay)
+            TasksIntent.DismissBlockDates -> _state.update { it.copy(isPickingBlockDates = false) }
+            is TasksIntent.ExtraNightsChange -> editForm { (it as? TaskForm.ExtendBlock)?.copy(extraNights = intent.nights, taken = emptyList(), error = null) }
+            is TasksIntent.RoomCleaningChange -> editFinish { it.copy(roomNeedsCleaning = intent.needsCleaning) }
             TasksIntent.SubmitForm -> submitForm()
             TasksIntent.DismissForm -> closeForm()
             TasksIntent.ReportDamage -> if (_state.value.canReport) _state.update { it.copy(isReporting = true, openTaskId = null, form = null) }
@@ -237,7 +290,7 @@ class TasksViewModel(
 
     private fun closeForm() {
         assigneesJob?.cancel()
-        _state.update { it.copy(form = null, assignees = null) }
+        _state.update { it.copy(form = null, assignees = null, isPickingBlockDates = false) }
     }
 
     // Who is on shift comes live, so the form follows whoever marks their entry meanwhile.
@@ -253,6 +306,20 @@ class TasksViewModel(
             observeAssignees(listing.task.kind)
                 .catch { emit(emptyList()) }
                 .collect { options -> _state.update { it.copy(assignees = options) } }
+        }
+    }
+
+    // RF-MAN-03: it starts on the days reception was asked for, or on tonight.
+    private fun openBlock(taskId: String) {
+        val today = operationalDateOf(clock.now(), _state.value.board.settings.operationalDayStartMinutes)
+        openForm(taskId, TaskAction.BLOCK) { task -> TaskForm.Block(task.id, stay = task.blockRequest?.takeIf { it.checkIn >= today } ?: Stay(today, today.plusDays(1))) }
+        if (_state.value.form is TaskForm.Block) _state.update { it.copy(today = today) }
+    }
+
+    private fun chooseBlockDates(firstEpochDay: Long, lastEpochDay: Long) {
+        val stay = Stay(CalendarDate.fromEpochDay(firstEpochDay), CalendarDate.fromEpochDay(lastEpochDay))
+        _state.update { state ->
+            state.copy(isPickingBlockDates = false, form = (state.form as? TaskForm.Block)?.copy(stay = stay, taken = emptyList(), error = null) ?: state.form)
         }
     }
 
@@ -296,6 +363,9 @@ class TasksViewModel(
             is TaskForm.Finish -> TaskAction.FINISH
             is TaskForm.Cancel -> TaskAction.CANCEL
             is TaskForm.Assign -> TaskAction.ASSIGN
+            is TaskForm.Block -> TaskAction.BLOCK
+            is TaskForm.ExtendBlock -> TaskAction.EXTEND_BLOCK
+            is TaskForm.Unblock -> TaskAction.UNBLOCK
         }
         // Giving a pending task to who already has it changes nothing.
         if (form is TaskForm.Assign && listing.task.state == TaskState.PENDING && form.target == listing.task.assignee.toTarget() && form.target != AssignTarget.Provider) {
@@ -306,12 +376,16 @@ class TasksViewModel(
         viewModelScope.launch {
             val result = when (form) {
                 is TaskForm.Return -> returnTask(listing.task, form.note)
-                is TaskForm.Finish -> finishTask(listing.task, form.details())
-                is TaskForm.Cancel -> cancelTask(listing.task, form.reason)
+                is TaskForm.Finish -> finishTask(listing.task, form.details(), listing.block, listing.room)
+                is TaskForm.Cancel -> cancelTask(listing.task, form.reason, listing.block)
                 is TaskForm.Assign -> assignTask(listing.task, form.choice())
+                is TaskForm.Block -> blockRoom(listing.task, form.stay)
+                is TaskForm.ExtendBlock -> listing.block?.let { extendBlock(listing.task, it, form.extraNights) } ?: Result.failure(TaskError.Changed)
+                is TaskForm.Unblock -> listing.block?.let { unblockRoom(listing.task, it) } ?: Result.failure(TaskError.Changed)
             }
             val error = result.exceptionOrNull()?.let { it as? TaskError ?: TaskError.Unknown }
-            val fieldError = error?.takeIf { it in FIELD_ERRORS }
+            // Decision 3A of the third PR of M14: the taken nights stay in sight, in the form.
+            val fieldError = error?.takeIf { it in FIELD_ERRORS || it is TaskError.NightsTaken }
             _state.update { current ->
                 current.copy(
                     workingTaskId = null,
@@ -322,6 +396,7 @@ class TasksViewModel(
             if (fieldError == null) assigneesJob?.cancel()
             when {
                 error == null -> _effects.send(TasksEffect.Done(action, listing.roomNumber))
+                error is TaskError.NightsTaken && error.requested -> _effects.send(TasksEffect.BlockRequested)
                 fieldError == null -> _effects.send(TasksEffect.Failed(error))
             }
         }
@@ -338,6 +413,7 @@ class TasksViewModel(
         materials = materials,
         cost = costDigits.toLongOrNull(),
         minutes = minutesText.toIntOrNull(),
+        roomNeedsCleaning = roomNeedsCleaning,
     )
 
     private fun TaskForm.withError(error: TaskError): TaskForm = when (this) {
@@ -345,6 +421,9 @@ class TasksViewModel(
         is TaskForm.Finish -> copy(error = error)
         is TaskForm.Cancel -> copy(error = error)
         is TaskForm.Assign -> copy(error = error)
+        is TaskForm.Block -> copy(error = error, taken = (error as? TaskError.NightsTaken)?.nights.orEmpty())
+        is TaskForm.ExtendBlock -> copy(error = error, taken = (error as? TaskError.NightsTaken)?.nights.orEmpty())
+        is TaskForm.Unblock -> copy(error = error)
     }
 
     private fun TaskForm.Assign.choice(): AssignChoice = when (target) {
@@ -369,6 +448,7 @@ class TasksViewModel(
             TaskError.InvalidAssignee,
             TaskError.BlankProviderName,
             TaskError.InvalidProviderPhone,
+            TaskError.InvalidBlockDates,
         )
     }
 }

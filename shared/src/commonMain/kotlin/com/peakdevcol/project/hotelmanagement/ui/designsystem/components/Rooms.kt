@@ -24,6 +24,7 @@ import com.peakdevcol.project.hotelmanagement.resources.room_inactive
 import com.peakdevcol.project.hotelmanagement.resources.room_status_available
 import com.peakdevcol.project.hotelmanagement.resources.room_status_cleaning
 import com.peakdevcol.project.hotelmanagement.resources.room_status_dirty
+import com.peakdevcol.project.hotelmanagement.resources.room_status_maintenance
 import com.peakdevcol.project.hotelmanagement.resources.room_status_occupied
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticRadius
@@ -111,6 +112,7 @@ private fun RoomStatus.look(): RoomLook {
         RoomStatus.OCCUPIED -> RoomLook(Res.string.room_status_occupied, MajesticIcons.person, colors.primarySoft, colors.onPrimarySoft)
         RoomStatus.DIRTY -> RoomLook(Res.string.room_status_dirty, MajesticIcons.cleaning, colors.warningSoft, colors.warning)
         RoomStatus.CLEANING -> RoomLook(Res.string.room_status_cleaning, MajesticIcons.timelapse, colors.warningSoft, colors.warning)
+        RoomStatus.MAINTENANCE -> RoomLook(Res.string.room_status_maintenance, MajesticIcons.maintenance, colors.dangerSoft, colors.danger)
     }
 }
 

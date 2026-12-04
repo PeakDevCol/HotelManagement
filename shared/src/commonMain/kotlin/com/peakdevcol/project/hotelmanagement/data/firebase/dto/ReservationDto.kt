@@ -206,9 +206,11 @@ internal data class RoomNightDto(
     val date: String = "",
     val reservationId: String = "",
     val arrival: Boolean = false,
+    /** RF-MAN-03: a night held by a block instead of a reservation. */
+    val blockId: String? = null,
 )
 
 internal fun RoomNight.toDto() = RoomNightDto(roomId = roomId, date = date.isoText, reservationId = reservationId, arrival = arrival)
 
 internal fun RoomNightDto.toRoomNight(): RoomNight? =
-    CalendarDate.parse(date)?.let { night -> RoomNight(roomId = roomId, date = night, reservationId = reservationId, arrival = arrival) }
+    CalendarDate.parse(date)?.let { night -> RoomNight(roomId = roomId, date = night, reservationId = reservationId, arrival = arrival, blockId = blockId) }

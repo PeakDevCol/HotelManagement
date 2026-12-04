@@ -24,6 +24,9 @@ import kotlinx.coroutines.test.runTest
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.fakes.reservation
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomBlockRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeSettingsRepository
+import com.peakdevcol.project.hotelmanagement.fakes.clockAt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -43,11 +46,12 @@ class RoomsViewModelTest : MainDispatcherTest() {
     private val users = FakeUserRepository(employee("admin", "Laura Méndez", UserType.ADMIN), employee("ana", "Ana Rojas"))
 
     private val reservations = FakeReservationRepository()
+    private val blocks = FakeRoomBlockRepository()
 
     private fun viewModel(userId: String = "ana"): RoomsViewModel {
         val auth = FakeAuthRepository(userId = userId)
         return RoomsViewModel(
-            observeRoomBoard = ObserveRoomBoardUseCase(auth, users, rooms, types, reservations),
+            observeRoomBoard = ObserveRoomBoardUseCase(auth, users, rooms, types, reservations, blocks, FakeSettingsRepository(), clockAt("2026-12-03T15:00:00Z")),
             markHousekeeping = MarkHousekeepingUseCase(auth, rooms),
             saveRoom = SaveRoomUseCase(rooms, types),
         )

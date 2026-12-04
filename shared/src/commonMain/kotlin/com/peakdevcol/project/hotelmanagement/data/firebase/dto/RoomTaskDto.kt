@@ -1,6 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.data.firebase.dto
 
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
+import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEventType
@@ -62,8 +64,17 @@ internal data class RoomTaskDto(
     val notes: String? = null,
     val resolution: TaskResolutionDto? = null,
     val cancelReason: String? = null,
+    val blockId: String? = null,
+    val blockRequest: BlockDaysDto? = null,
     val createdBy: String = "",
     val createdAt: BaseTimestamp? = null,
+)
+
+/** Decision 3A of the third PR of M14: the days asked for a block, of Colombia, written as `2026-12-03`. */
+@Serializable
+internal data class BlockDaysDto(
+    val from: String = "",
+    val until: String = "",
 )
 
 /** An event of the history at `RoomTasks/{id}/events/{id}`, signed with the time of the server (RNF-11). */
@@ -75,6 +86,9 @@ internal data class TaskEventDto(
     val note: String? = null,
     val assignedTo: String? = null,
     val providerName: String? = null,
+    /** RF-MAN-03: the days blocked, extended, freed or asked for. */
+    val from: String? = null,
+    val until: String? = null,
 )
 
 internal fun RoomTask.toNewDto() = NewRoomTaskDto(
@@ -110,6 +124,8 @@ internal fun RoomTaskDto.toRoomTask(id: String, isPendingToSend: Boolean = false
         notes = notes,
         resolution = resolution?.let { TaskResolution(work = it.work, materials = it.materials, cost = it.cost, minutes = it.minutes) },
         cancelReason = cancelReason,
+        blockId = blockId,
+        blockRequest = blockRequest?.toStay(),
         isPendingToSend = isPendingToSend,
     )
 }
@@ -132,7 +148,18 @@ internal fun TaskEvent.toNewDto() = TaskEventDto(
     note = note,
     assignedTo = assignedTo,
     providerName = providerName,
+    from = block?.checkIn?.isoText,
+    until = block?.checkOut?.isoText,
 )
+
+/** The days of a block as Firestore stores them inside the task. */
+internal fun Stay.toBlockDaysMap(): Map<String, Any> = mapOf("from" to checkIn.isoText, "until" to checkOut.isoText)
+
+private fun BlockDaysDto.toStay(): Stay? {
+    val first = CalendarDate.parse(from) ?: return null
+    val last = CalendarDate.parse(until) ?: return null
+    return Stay(first, last)
+}
 
 /** Null when its type is unknown, so a history never shows a change the app cannot explain. */
 internal fun TaskEventDto.toEvent(id: String): TaskEvent? {
@@ -145,7 +172,14 @@ internal fun TaskEventDto.toEvent(id: String): TaskEvent? {
         note = note,
         assignedTo = assignedTo,
         providerName = providerName,
+        block = blockDays(),
     )
+}
+
+private fun TaskEventDto.blockDays(): Stay? {
+    val first = from?.let(CalendarDate::parse) ?: return null
+    val last = until?.let(CalendarDate::parse) ?: return null
+    return Stay(first, last)
 }
 
 internal fun TaskKind.code(): String = when (this) {
@@ -187,4 +221,8 @@ internal fun TaskEventType.code(): String = when (this) {
     TaskEventType.FINISHED -> "finished"
     TaskEventType.CANCELLED -> "cancelled"
     TaskEventType.ASSIGNED -> "assigned"
+    TaskEventType.BLOCKED -> "blocked"
+    TaskEventType.BLOCK_EXTENDED -> "block_extended"
+    TaskEventType.UNBLOCKED -> "unblocked"
+    TaskEventType.BLOCK_REQUESTED -> "block_requested"
 }

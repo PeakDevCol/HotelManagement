@@ -39,6 +39,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.room
 import com.peakdevcol.project.hotelmanagement.fakes.roomType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomBlockRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -236,8 +237,8 @@ class CheckInUseCasesTest {
     fun onlyReceptionAndTheAdministratorsSeeTheGuestOnTheBoard() = runTest {
         checkIn()(ana, "r-204", details()).getOrThrow()
 
-        val forReception = ObserveRoomBoardUseCase(FakeAuthRepository("reception"), users, rooms, types, reservations)().first()
-        val forWaiter = ObserveRoomBoardUseCase(FakeAuthRepository("waiter"), users, rooms, types, reservations)().first()
+        val forReception = ObserveRoomBoardUseCase(FakeAuthRepository("reception"), users, rooms, types, reservations, FakeRoomBlockRepository(), FakeSettingsRepository())().first()
+        val forWaiter = ObserveRoomBoardUseCase(FakeAuthRepository("waiter"), users, rooms, types, reservations, FakeRoomBlockRepository(), FakeSettingsRepository())().first()
 
         assertEquals("Ana Rojas", forReception.roomOf("r-204")?.stay?.guestName)
         assertTrue(forReception.canReceiveGuests)

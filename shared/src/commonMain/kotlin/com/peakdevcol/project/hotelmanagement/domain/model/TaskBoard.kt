@@ -18,6 +18,14 @@ enum class TaskEventType {
 
     /** RF-TAR-02 and RF-MAN-04: given to an employee or a provider, or left to nobody. */
     ASSIGNED,
+
+    /** RF-MAN-03: its block says the days. */
+    BLOCKED,
+    BLOCK_EXTENDED,
+    UNBLOCKED,
+
+    /** Decision 3A of the third PR of M14: the days could not be blocked, so they wait for reception. */
+    BLOCK_REQUESTED,
 }
 
 /**
@@ -33,6 +41,8 @@ data class TaskEvent(
     /** Who the task went to when it was assigned: an employee, a provider or, with both null, nobody. */
     val assignedTo: String? = null,
     val providerName: String? = null,
+    /** RF-MAN-03: the days blocked, extended, freed or asked for. */
+    val block: Stay? = null,
 )
 
 /** RF-TAR-02 and RF-MAN-04: who a task is given to. */
@@ -66,10 +76,23 @@ sealed interface TaskStep {
 
     /** Decision 5A: the note goes in the event and in the task. */
     data class Return(override val event: TaskEvent) : TaskStep
-    data class Finish(override val event: TaskEvent, val resolution: TaskResolution) : TaskStep
+    /** RF-MAN-05: with a block, it is lifted in the same change, which then needs connection (decision 6A of the third PR). */
+    data class Finish(override val event: TaskEvent, val resolution: TaskResolution, val lift: BlockLift? = null) : TaskStep
 
-    /** RF-TAR-06: the reason goes in the event and in the task. */
-    data class Cancel(override val event: TaskEvent) : TaskStep
+    /** RF-TAR-06: the reason goes in the event and in the task. With a block, it is lifted in the same change. */
+    data class Cancel(override val event: TaskEvent, val lift: BlockLift? = null) : TaskStep
+
+    /** RF-MAN-03: the block and its nights are created with the change of the task. It needs connection. */
+    data class Block(override val event: TaskEvent, val block: RoomBlock) : TaskStep
+
+    /** Decision 4A of the third PR of M14: the block holds the nights until [until] too. */
+    data class ExtendBlock(override val event: TaskEvent, val block: RoomBlock, val until: CalendarDate) : TaskStep
+
+    /** Decision 4A of the third PR of M14: the room is freed before the task ends. */
+    data class Unblock(override val event: TaskEvent, val lift: BlockLift) : TaskStep
+
+    /** Decision 3A of the third PR of M14: the days wait for reception. */
+    data class RequestBlock(override val event: TaskEvent, val stay: Stay) : TaskStep
 
     /**
      * RF-TAR-02 with decision 2A of the second PR of M14: it needs connection, and leaves the task
@@ -84,12 +107,14 @@ data class TaskHistoryEntry(val event: TaskEvent, val byName: String?, val assig
 /** Each change of a task, from the oldest. */
 data class TaskHistory(val entries: List<TaskHistoryEntry>)
 
-/** A task of the list, with the number of its room and the names of who has it and who reported it. */
+/** A task of the list, with the number of its room, the names of who has it and who reported it, its room and its block. */
 data class TaskListing(
     val task: RoomTask,
     val roomNumber: Int?,
     val assignedToName: String?,
     val reportedByName: String? = null,
+    val room: Room? = null,
+    val block: RoomBlock? = null,
 )
 
 /** How the list groups the tasks for the person who looks at it (RF-TAR-01). */

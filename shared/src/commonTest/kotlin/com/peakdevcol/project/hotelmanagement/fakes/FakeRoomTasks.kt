@@ -1,6 +1,11 @@
 package com.peakdevcol.project.hotelmanagement.fakes
 
+import com.peakdevcol.project.hotelmanagement.domain.model.BlockLift
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomBlock
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
+import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAssignee
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
@@ -12,6 +17,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.domain.model.User
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.repository.RoomBlockRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaskProgressRepository
 import kotlinx.coroutines.flow.Flow
@@ -53,9 +59,14 @@ fun damageTask(
  * listens to and adds its event, signed with the time of [now]; finished and cancelled tasks leave
  * the open ones.
  */
-class FakeRoomTaskRepository(vararg tasks: RoomTask, private val now: Instant = Instant.parse("2026-12-02T15:00:00Z")) :
-    RoomTaskRepository, TaskProgressRepository {
+class FakeRoomTaskRepository(
+    vararg tasks: RoomTask,
+    private val now: Instant = Instant.parse("2026-12-02T15:00:00Z"),
+    /** The nights of the hotel, shared with the reservations, so a block holds them like Firestore does. */
+    val nights: MutableStateFlow<List<RoomNight>> = MutableStateFlow(emptyList()),
+) : RoomTaskRepository, TaskProgressRepository, RoomBlockRepository {
     val tasks = MutableStateFlow(tasks.toList())
+    val blocks = MutableStateFlow<List<RoomBlock>>(emptyList())
     val events = MutableStateFlow<Map<String, List<TaskEvent>>>(emptyMap())
     var readFailure: Throwable? = null
     var reportFailure: TaskError? = null
@@ -80,19 +91,62 @@ class FakeRoomTaskRepository(vararg tasks: RoomTask, private val now: Instant = 
         steps += taskId to step
         tasks.value = tasks.value.map { task -> if (task.id == taskId) task.after(step) else task }
         events.value += taskId to events.value[taskId].orEmpty() + step.event.copy(at = now)
+        holdNights(step)
         return Result.success(Unit)
+    }
+
+    override fun observeActiveBlocks(): Flow<List<RoomBlock>> = blocks.map { all -> all.filter { it.active } }
+
+    override fun observeBlocksStartingBetween(from: CalendarDate, until: CalendarDate): Flow<List<RoomBlock>> =
+        blocks.map { all -> all.filter { it.stay.checkIn >= from && it.stay.checkIn < until } }
+
+    private fun holdNights(step: TaskStep) {
+        when (step) {
+            is TaskStep.Block -> {
+                blocks.value += step.block
+                nights.value += step.block.roomNights
+            }
+            is TaskStep.ExtendBlock -> {
+                blocks.value = blocks.value.map { if (it.id == step.block.id) it.copy(stay = Stay(it.stay.checkIn, step.until)) else it }
+                nights.value += step.block.copy(stay = Stay(step.block.stay.checkOut, step.until)).roomNights
+            }
+            is TaskStep.Unblock -> lift(step.lift)
+            is TaskStep.Finish -> step.lift?.let(::lift)
+            is TaskStep.Cancel -> step.lift?.let(::lift)
+            else -> Unit
+        }
+    }
+
+    private fun lift(lift: BlockLift) {
+        blocks.value = blocks.value.map { if (it.id == lift.block.id) it.copy(active = false, stay = Stay(it.stay.checkIn, lift.from)) else it }
+        val freed = lift.freedNights.map { it.id }.toSet()
+        nights.value = nights.value.filterNot { it.id in freed }
     }
 
     private fun RoomTask.after(step: TaskStep): RoomTask = when (step) {
         is TaskStep.Take -> copy(assignedTo = step.event.by, takenAt = now)
         is TaskStep.Start -> copy(state = TaskState.IN_PROGRESS, startedAt = if (step.firstStart) now else startedAt)
         is TaskStep.Return -> copy(state = TaskState.PENDING, notes = step.event.note)
-        is TaskStep.Finish -> copy(state = TaskState.DONE, finishedAt = now, resolution = step.resolution)
-        is TaskStep.Cancel -> copy(state = TaskState.CANCELLED, cancelReason = step.event.note)
+        is TaskStep.Finish -> copy(state = TaskState.DONE, finishedAt = now, resolution = step.resolution, blockId = if (step.lift != null) null else blockId)
+        is TaskStep.Cancel -> copy(state = TaskState.CANCELLED, cancelReason = step.event.note, blockId = if (step.lift != null) null else blockId)
+        is TaskStep.Block -> copy(blockId = step.block.id, blockRequest = null)
+        is TaskStep.ExtendBlock -> this
+        is TaskStep.Unblock -> copy(blockId = null)
+        is TaskStep.RequestBlock -> copy(blockRequest = step.stay)
         is TaskStep.Assign -> when (val assignee = step.assignee) {
             is TaskAssignee.Employee -> copy(state = TaskState.PENDING, assignedTo = assignee.employeeId, provider = null, takenAt = now)
             is TaskAssignee.Provider -> copy(state = TaskState.PENDING, assignedTo = null, provider = assignee.provider, takenAt = now)
             TaskAssignee.Nobody -> copy(state = TaskState.PENDING, assignedTo = null, provider = null, takenAt = null)
         }
     }
+}
+
+/** The blocks of the rooms, for the tests of the board and the calendar that do not do tasks. */
+class FakeRoomBlockRepository(vararg blocks: RoomBlock) : RoomBlockRepository {
+    val blocks = MutableStateFlow(blocks.toList())
+
+    override fun observeActiveBlocks(): Flow<List<RoomBlock>> = this.blocks.map { all -> all.filter { it.active } }
+
+    override fun observeBlocksStartingBetween(from: CalendarDate, until: CalendarDate): Flow<List<RoomBlock>> =
+        this.blocks.map { all -> all.filter { it.stay.checkIn >= from && it.stay.checkIn < until } }
 }

@@ -97,9 +97,12 @@ data class Reservation(
 data class RoomNight(
     val roomId: String,
     val date: CalendarDate,
-    val reservationId: String,
+    /** Blank for a night held by a block (RF-MAN-03). */
+    val reservationId: String = "",
     /** The first night of a reservation: housekeeping knows the arrivals of the day by it (RF-LIM-02). */
-    val arrival: Boolean,
+    val arrival: Boolean = false,
+    /** RF-MAN-03: the block that holds the night instead of a reservation. */
+    val blockId: String? = null,
 ) {
     val id: String get() = "${roomId}_${date.isoText}"
 }

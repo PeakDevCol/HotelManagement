@@ -21,6 +21,9 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.task_block_requested
+import com.peakdevcol.project.hotelmanagement.ui.main.DaysRangeDialog
+import com.peakdevcol.project.hotelmanagement.resources.task_block_pick_title
 import com.peakdevcol.project.hotelmanagement.resources.error_check_connection
 import com.peakdevcol.project.hotelmanagement.resources.nav_tasks
 import com.peakdevcol.project.hotelmanagement.resources.retry
@@ -64,6 +67,7 @@ fun TasksScreen(onBack: (() -> Unit)? = null, viewModel: TasksViewModel = koinVi
                     effect.roomNumber?.let { getString(effect.action.doneMessage(), it) } ?: getString(Res.string.task_done),
                 )
                 is TasksEffect.Failed -> messages.show(getString(effect.error.message()))
+                TasksEffect.BlockRequested -> messages.show(getString(Res.string.task_block_requested))
             }
         }
     }
@@ -108,6 +112,19 @@ fun TasksContent(state: TasksState, onIntent: (TasksIntent) -> Unit, onBack: (()
     }
     state.openTask?.let { listing -> TaskDetailSheet(listing = listing, state = state, onIntent = onIntent) }
     state.form?.let { form -> TaskFormSheet(form = form, state = state, onIntent = onIntent) }
+    val blockForm = state.form as? TaskForm.Block
+    val today = state.today
+    if (state.isPickingBlockDates && blockForm != null && today != null) {
+        DaysRangeDialog(
+            firstDay = blockForm.stay.checkIn,
+            lastDay = blockForm.stay.checkOut,
+            onConfirm = { first, last -> onIntent(TasksIntent.BlockDatesChosen(first, last)) },
+            onDismiss = { onIntent(TasksIntent.DismissBlockDates) },
+            title = Res.string.task_block_pick_title,
+            firstSelectableDay = today,
+            differentDays = true,
+        )
+    }
 }
 
 @Composable
@@ -157,6 +174,8 @@ private fun LazyGridScope.taskGroup(group: TaskGroup, listings: List<TaskListing
             late = state.isLate(listing),
             // RF-MAN-02: an urgent task nobody has started stands out until someone does.
             highlighted = listing.task.priority == TaskPriority.URGENT && listing.task.state == TaskState.PENDING,
+            blocked = listing.task.blockId != null,
+            blockPending = listing.task.blockId == null && listing.task.blockRequest != null,
             selected = listing.task.id == state.openTaskId,
             onClick = { onIntent(TasksIntent.OpenTask(listing.task.id)) },
         )

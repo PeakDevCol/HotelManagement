@@ -4,6 +4,7 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.CLOCK_IN_AT_FIELD
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestorePaths
 import com.peakdevcol.project.hotelmanagement.data.firebase.RESERVATION_CHECK_OUT_FIELD
 import com.peakdevcol.project.hotelmanagement.data.firebase.RESERVATION_EVENTS
+import com.peakdevcol.project.hotelmanagement.data.firebase.BLOCK_UNTIL_FIELD
 import com.peakdevcol.project.hotelmanagement.data.firebase.TASK_EVENTS
 import com.peakdevcol.project.hotelmanagement.data.firebase.ROOM_NIGHT_DATE_FIELD
 import com.peakdevcol.project.hotelmanagement.domain.model.BackupError
@@ -184,4 +185,6 @@ internal val DATED_COLLECTIONS = mapOf(
  */
 internal val DAY_COLLECTIONS = mapOf(
     FirestorePaths.ROOM_NIGHTS to ROOM_NIGHT_DATE_FIELD,
+    // RF-MAN-03: a block goes if it ends on that day or later.
+    FirestorePaths.ROOM_BLOCKS to BLOCK_UNTIL_FIELD,
 )

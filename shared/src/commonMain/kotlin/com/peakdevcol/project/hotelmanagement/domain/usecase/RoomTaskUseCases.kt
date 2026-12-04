@@ -4,6 +4,10 @@ import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_MINUTES
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_TEXT_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_WORK_LENGTH
+import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
+import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
+import com.peakdevcol.project.hotelmanagement.domain.model.Room
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomBlock
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAction
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskBoard
@@ -23,6 +27,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.actionsFor
 import com.peakdevcol.project.hotelmanagement.domain.model.newId
 import com.peakdevcol.project.hotelmanagement.domain.model.sees
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.HousekeepingRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.RoomBlockRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.SettingsRepository
@@ -41,6 +47,7 @@ class ObserveTaskBoardUseCase(
     private val roomRepository: RoomRepository,
     private val roomTaskRepository: RoomTaskRepository,
     private val settingsRepository: SettingsRepository,
+    private val roomBlockRepository: RoomBlockRepository,
 ) {
     operator fun invoke(): Flow<TaskBoard> = flow {
         val userId = authRepository.currentUserId()
@@ -50,12 +57,17 @@ class ObserveTaskBoardUseCase(
                 roomRepository.observeRooms(),
                 userRepository.observeEmployees(),
                 settingsRepository.observeSettings(),
-            ) { tasks, rooms, employees, settings ->
+                roomBlockRepository.observeActiveBlocks(),
+            ) { tasks, rooms, employees, settings, blocks ->
                 val user = employees.firstOrNull { it.id == userId && it.active }
-                val numbers = rooms.associate { it.id to it.number }
+                val roomsById = rooms.associateBy { it.id }
+                val blocksById = blocks.associateBy { it.id }
                 val names = employees.associate { it.id to it.fullName }
                 val visible = if (user == null) emptyList() else tasks.filter { it.isOpen && user.sees(it) }
-                val listings = visible.map { TaskListing(it, numbers[it.roomId], it.assignedTo?.let(names::get), names[it.createdBy]) }
+                val listings = visible.map { task ->
+                    val room = roomsById[task.roomId]
+                    TaskListing(task, room?.number, task.assignedTo?.let(names::get), names[task.createdBy], room, task.blockId?.let(blocksById::get))
+                }
                 TaskBoard(user = user, tasks = listings, settings = settings)
             },
         )
@@ -126,10 +138,16 @@ class TaskStepRunner(
         return if (user.active) Result.success(user) else Result.failure(TaskError.NotAllowed)
     }
 
-    suspend fun run(task: RoomTask, action: TaskAction, note: String? = null, step: (TaskEvent) -> TaskStep): Result<Unit> {
+    suspend fun run(
+        task: RoomTask,
+        action: TaskAction,
+        note: String? = null,
+        eventType: TaskEventType = action.eventType(),
+        step: (TaskEvent) -> TaskStep,
+    ): Result<Unit> {
         val user = currentEmployee().getOrElse { return Result.failure(it) }
         if (action !in task.actionsFor(user)) return Result.failure(TaskError.Changed)
-        val event = TaskEvent(id = newId(), type = action.eventType(), by = user.id, note = note)
+        val event = TaskEvent(id = newId(), type = eventType, by = user.id, note = note)
         return taskProgressRepository.apply(task.id, step(event))
     }
 
@@ -140,6 +158,9 @@ class TaskStepRunner(
         TaskAction.RETURN -> TaskEventType.RETURNED
         TaskAction.CANCEL -> TaskEventType.CANCELLED
         TaskAction.ASSIGN -> TaskEventType.ASSIGNED
+        TaskAction.BLOCK -> TaskEventType.BLOCKED
+        TaskAction.EXTEND_BLOCK -> TaskEventType.BLOCK_EXTENDED
+        TaskAction.UNBLOCK -> TaskEventType.UNBLOCKED
     }
 }
 
@@ -164,20 +185,30 @@ class ReturnTaskUseCase(private val stepRunner: TaskStepRunner) {
     }
 }
 
-/** What the employee writes when finishing a maintenance task (RF-MAN-05). */
+/**
+ * What the employee writes when finishing a maintenance task (RF-MAN-05). With decision 5B of the
+ * third PR of M14, [roomNeedsCleaning] comes checked and can be unchecked.
+ */
 data class FinishDetails(
     val work: String,
     val materials: String,
     val cost: Long?,
     val minutes: Int?,
+    val roomNeedsCleaning: Boolean = false,
 )
 
 /**
  * RF-MAN-05: who has the task records what was done, the materials, the optional cost and the
- * time. Lifting the block and the state of the room come with the blocks (third PR of M14).
+ * time. Its [block] is lifted in the same change, which then needs connection (decision 6A of the
+ * third PR of M14). A free [room] that was clean is left to be cleaned when asked (5B); an
+ * occupied one is cleaned with its guest.
  */
-class FinishTaskUseCase(private val stepRunner: TaskStepRunner) {
-    suspend operator fun invoke(task: RoomTask, details: FinishDetails): Result<Unit> {
+class FinishTaskUseCase(
+    private val stepRunner: TaskStepRunner,
+    private val hotelToday: HotelToday,
+    private val housekeepingRepository: HousekeepingRepository,
+) {
+    suspend operator fun invoke(task: RoomTask, details: FinishDetails, block: RoomBlock? = null, room: Room? = null): Result<Unit> {
         val work = details.work.trim().take(MAX_TASK_WORK_LENGTH)
         if (work.isEmpty()) return Result.failure(TaskError.BlankWork)
         val minutes = details.minutes?.takeIf { it in 1..MAX_TASK_MINUTES } ?: return Result.failure(TaskError.InvalidMinutes)
@@ -187,15 +218,28 @@ class FinishTaskUseCase(private val stepRunner: TaskStepRunner) {
             cost = details.cost?.takeIf { it > 0 },
             minutes = minutes,
         )
-        return stepRunner.run(task, TaskAction.FINISH) { event -> TaskStep.Finish(event, resolution) }
+        val lift = block?.takeIf { it.id == task.blockId }?.liftedOn(hotelToday.date())
+        stepRunner.run(task, TaskAction.FINISH) { event -> TaskStep.Finish(event, resolution, lift) }.onFailure { return Result.failure(it) }
+        val toClean = room?.takeIf { details.roomNeedsCleaning && it.canBeLeftToClean }
+        // Apart from the task, so a room that changed meanwhile never undoes the finished work.
+        if (toClean != null) stepRunner.currentEmployee().onSuccess { housekeepingRepository.mark(toClean.id, Housekeeping.DIRTY, markedBy = it.id) }
+        return Result.success(Unit)
     }
 }
 
-/** RF-TAR-06: only an administrator cancels a task, always with a reason. */
-class CancelTaskUseCase(private val stepRunner: TaskStepRunner) {
-    suspend operator fun invoke(task: RoomTask, reason: String): Result<Unit> {
+/** Decision 5B of the third PR of M14: a free, active and clean room; an occupied one is cleaned with its guest. */
+val Room.canBeLeftToClean: Boolean
+    get() = active && occupancy == Occupancy.VACANT && housekeeping == Housekeeping.CLEAN
+
+/** RF-TAR-06: only an administrator cancels a task, always with a reason. Its [block] is lifted in the same change. */
+class CancelTaskUseCase(
+    private val stepRunner: TaskStepRunner,
+    private val hotelToday: HotelToday,
+) {
+    suspend operator fun invoke(task: RoomTask, reason: String, block: RoomBlock? = null): Result<Unit> {
         val trimmed = reason.trim().take(MAX_TASK_TEXT_LENGTH)
         if (trimmed.isEmpty()) return Result.failure(TaskError.BlankReason)
-        return stepRunner.run(task, TaskAction.CANCEL, note = trimmed) { event -> TaskStep.Cancel(event) }
+        val lift = block?.takeIf { it.id == task.blockId }?.liftedOn(hotelToday.date())
+        return stepRunner.run(task, TaskAction.CANCEL, note = trimmed) { event -> TaskStep.Cancel(event, lift) }
     }
 }

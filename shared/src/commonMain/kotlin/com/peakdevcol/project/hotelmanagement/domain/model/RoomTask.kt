@@ -81,6 +81,13 @@ data class RoomTask(
     val notes: String? = null,
     val resolution: TaskResolution? = null,
     val cancelReason: String? = null,
+    /** RF-MAN-03: the block of its room in effect, if any. */
+    val blockId: String? = null,
+    /**
+     * Decision 3A of the third PR of M14: the days someone wanted to block when other stays held
+     * them. Reception sees it, moves the guests and blocks.
+     */
+    val blockRequest: Stay? = null,
     /** RF-TAR-05: saved on the device and still waiting for the connection to reach the server. */
     val isPendingToSend: Boolean = false,
 ) {
@@ -126,6 +133,13 @@ enum class TaskAction {
     /** Decision 5A: back to pending with a note, still in the hands of who had it. */
     RETURN,
 
+    /** RF-MAN-03 with decision 2A of the third PR of M14. */
+    BLOCK,
+
+    /** Decision 4A of the third PR of M14: more nights, or free the room before finishing. */
+    EXTEND_BLOCK,
+    UNBLOCK,
+
     /** RF-TAR-02 and RF-MAN-04: to an employee of the area, to a provider or to nobody. */
     ASSIGN,
     CANCEL,
@@ -142,6 +156,13 @@ fun RoomTask.actionsFor(user: User): List<TaskAction> = buildList {
     if (state == TaskState.IN_PROGRESS && holder) {
         add(TaskAction.FINISH)
         add(TaskAction.RETURN)
+    }
+    // Decision 2A of the third PR of M14: who has the task in maintenance, reception and the administrators.
+    val blocks = isOpen && (assignedTo == user.id || user.seesEveryTask)
+    if (blocks && blockId == null) add(TaskAction.BLOCK)
+    if (blocks && blockId != null) {
+        add(TaskAction.EXTEND_BLOCK)
+        add(TaskAction.UNBLOCK)
     }
     if (isOpen && user.seesEveryTask) add(TaskAction.ASSIGN)
     if (isOpen && user.type == UserType.ADMIN) add(TaskAction.CANCEL)
@@ -190,9 +211,16 @@ sealed class TaskError(message: String) : Exception(message) {
     data object BlankProviderName : TaskError("The name of the provider is required")
     data object InvalidProviderPhone : TaskError("The phone of the provider has from 7 to 15 digits")
 
+    /** Decision 1A of the third PR of M14. */
+    data object InvalidBlockDates : TaskError("A block has from 1 to $MAX_BLOCK_NIGHTS nights and starts today or later")
+
+    /** Decision 3A of the third PR of M14: other stays hold these nights. [requested] when the block was left pending for reception. */
+    data class NightsTaken(val nights: List<TakenNight>, val requested: Boolean) : TaskError("Other stays hold some of those nights")
+
     /** The task is no longer as the employee saw it: someone else took it, or it was cancelled. */
     data object Changed : TaskError("The task changed in the meantime")
-    data object NoConnection : TaskError("Taking or assigning a task needs connection")
+    /** Taking, assigning and blocking need it (RF-TAR-05), and finishing or cancelling with a block too (decision 6A of the third PR). */
+    data object NoConnection : TaskError("This change needs connection")
     data object NotAllowed : TaskError("Not allowed")
     data object NoSession : TaskError("There is no session")
     data object Unknown : TaskError("Unknown error")

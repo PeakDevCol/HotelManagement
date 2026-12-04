@@ -36,6 +36,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.roomType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomBlockRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -62,7 +63,7 @@ class ReservationsViewModelTest : MainDispatcherTest() {
         loadReservationHistory = LoadReservationHistoryUseCase(reservations, users),
         cancelReservation = CancelReservationUseCase(auth, users, reservations),
         markNoShow = MarkNoShowUseCase(auth, users, reservations, settings, clock),
-        observeOccupancy = ObserveOccupancyUseCase(reservations, rooms, types),
+        observeOccupancy = ObserveOccupancyUseCase(reservations, rooms, types, FakeRoomBlockRepository()),
         getReservationContext = GetReservationContextUseCase(auth, users, settings, clock),
     )
 

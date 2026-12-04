@@ -8,8 +8,11 @@ data class BoardRoom(
     val housekeepingChangedByName: String? = null,
     /** RF-HAB-04: the guest in the room, only for reception and the administrators (RNF-14). */
     val stay: Reservation? = null,
+    /** RF-MAN-03: the block that holds tonight, if any. */
+    val block: RoomBlock? = null,
 ) {
-    val status: RoomStatus get() = room.status
+    /** Section 6.8: a block in effect today wins over every other state. */
+    val status: RoomStatus get() = if (block != null) RoomStatus.MAINTENANCE else room.status
 }
 
 /** The rooms of one floor, by number. */

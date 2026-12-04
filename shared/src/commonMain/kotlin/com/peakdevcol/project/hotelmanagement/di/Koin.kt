@@ -318,7 +318,17 @@ private val domainModule = module {
     factoryOf(::LoadAttendanceReportUseCase)
     factory { CorrectMarkUseCase(authRepository = get(), correctionRepository = get()) }
     factory { RegisterMissingMarksUseCase(authRepository = get(), correctionRepository = get()) }
-    factoryOf(::ObserveRoomBoardUseCase)
+    factory {
+        ObserveRoomBoardUseCase(
+            authRepository = get(),
+            userRepository = get(),
+            roomRepository = get(),
+            roomTypeRepository = get(),
+            reservationRepository = get(),
+            roomBlockRepository = get(),
+            settingsRepository = get(),
+        )
+    }
     factoryOf(::ObserveRoomTypesUseCase)
     factoryOf(::SaveRoomTypeUseCase)
     factoryOf(::SaveRoomUseCase)

@@ -28,6 +28,12 @@ service cloud.firestore {
       return isActiveEmployee() && get(profilePath()).data.type in ['reception', 'admin'];
     }
 
+    // RF-MAN-03 and section 8: maintenance, reception and the administrators block rooms.
+    function blocksRooms() {
+      let employee = get(profilePath()).data;
+      return isActiveEmployee() && (employee.type in ['reception', 'admin'] || (employee.type == 'basic' && employee.area == 'maintenance'));
+    }
+
     // A day of Colombia written as `2026-11-22`. Written that way, two days compare as text.
     function isDay(text) {
       return text is string && text.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
@@ -1127,13 +1133,36 @@ service cloud.firestore {
           || night.date >= reservation.checkOutDate;
       }
 
+      // RF-MAN-03: a night held by a block, created in the same transaction as the block or its extension.
+      function isNightOfItsBlock(night) {
+        let block = getAfter(/databases/$(database)/documents/RoomBlocks/$(night.blockId)).data;
+        return night.keys().hasOnly(['roomId', 'date', 'blockId'])
+          && night.keys().hasAll(['roomId', 'date', 'blockId'])
+          && isDay(night.date)
+          && nightId == night.roomId + '_' + night.date
+          && block.roomId == night.roomId
+          && block.active == true
+          && night.date >= block.from
+          && night.date < block.until;
+      }
+
+      // A night of a block is freed when the block no longer covers it: it was lifted from that day on.
+      function isReleasedByItsBlock(night) {
+        let block = getAfter(/databases/$(database)/documents/RoomBlocks/$(night.blockId)).data;
+        return night.date >= block.until || night.date < block.from;
+      }
+
       allow read: if isActiveEmployee();
-      allow create: if isReceptionOrAdmin() && isNightOfItsReservation(request.resource.data);
+      allow create: if 'blockId' in request.resource.data
+        ? blocksRooms() && isNightOfItsBlock(request.resource.data)
+        : isReceptionOrAdmin() && isNightOfItsReservation(request.resource.data);
       // RF-RES-05: when the arrival moves, only the mark of the first night changes.
       allow update: if isReceptionOrAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['arrival'])
         && isNightOfItsReservation(request.resource.data);
-      allow delete: if isReceptionOrAdmin() && isReleasedByItsReservation(resource.data);
+      allow delete: if 'blockId' in resource.data
+        ? blocksRooms() && isReleasedByItsBlock(resource.data)
+        : isReceptionOrAdmin() && isReleasedByItsReservation(resource.data);
     }
 
     // Tasks of the rooms (section 6.11, M14): the damages that maintenance repairs. Report, take,
@@ -1260,7 +1289,8 @@ service cloud.firestore {
           && after.state == 'done'
           && after.finishedAt == request.time
           && isValidResolution(after.resolution)
-          && isSignedWith('finished', ['state', 'finishedAt', 'resolution']);
+          && freesItsBlock()
+          && isSignedWith('finished', ['state', 'finishedAt', 'resolution', 'blockId']);
       }
 
       // RF-TAR-02 and RF-MAN-04 with decisions 1A to 3A of the second PR of M14: reception or an
@@ -1287,7 +1317,46 @@ service cloud.firestore {
           && after.state == 'cancelled'
           && isText(after.cancelReason, 500)
           && isAdmin()
-          && isSignedWith('cancelled', ['state', 'cancelReason']);
+          && freesItsBlock()
+          && isSignedWith('cancelled', ['state', 'cancelReason', 'blockId']);
+      }
+
+      function lastEventType() {
+        return getAfter(/databases/$(database)/documents/RoomTasks/$(taskId)/events/$(request.resource.data.lastEventId)).data.type;
+      }
+
+      // Decision 6A of the third PR of M14: a task that ends lifts its block in the same write.
+      function freesItsBlock() {
+        let blockId = resource.data.get('blockId', null);
+        return blockId == null
+          || (request.resource.data.get('blockId', null) == null
+            && getAfter(/databases/$(database)/documents/RoomBlocks/$(blockId)).data.active == false);
+      }
+
+      // RF-MAN-03 with decisions 1A to 4A of the third PR of M14: who has the open task in maintenance,
+      // reception or an administrator blocks its room, extends or lifts the block, or leaves the
+      // days asked for when other stays hold them. The state of the task does not change.
+      function isBlockStep(eventType) {
+        let before = resource.data;
+        let after = request.resource.data;
+        let blockId = before.get('blockId', null);
+        return before.state in ['pending', 'in_progress']
+          && after.state == before.state
+          && (before.get('assignedTo', null) == request.auth.uid || isReceptionOrAdmin())
+          && (eventType == 'blocked'
+            ? blockId == null
+              && after.blockId is string
+              && after.get('blockRequest', null) == null
+              && getAfter(/databases/$(database)/documents/RoomBlocks/$(after.blockId)).data.taskId == taskId
+              && isSignedWith('blocked', ['blockId', 'blockRequest'])
+            : eventType == 'block_requested'
+              ? isDay(after.blockRequest.from)
+                && isDay(after.blockRequest.until)
+                && after.blockRequest.keys().hasOnly(['from', 'until'])
+                && isSignedWith('block_requested', ['blockRequest'])
+              : eventType == 'block_extended'
+                ? blockId != null && isSignedWith('block_extended', [])
+                : blockId != null && freesItsBlock() && after.get('blockId', null) == null && isSignedWith('unblocked', ['blockId']));
       }
 
       allow read: if isActiveEmployee();
@@ -1297,8 +1366,9 @@ service cloud.firestore {
       allow update: if isActiveEmployee()
         && (request.resource.data.state == 'cancelled' ? isCancelling()
           : request.resource.data.state == 'done' ? isFinishing()
+          : lastEventType() in ['blocked', 'block_extended', 'unblocked', 'block_requested'] ? isBlockStep(lastEventType())
           : request.resource.data.state == 'in_progress' ? isStarting()
-          : getAfter(/databases/$(database)/documents/RoomTasks/$(taskId)/events/$(request.resource.data.lastEventId)).data.type == 'assigned' ? isAssigning()
+          : lastEventType() == 'assigned' ? isAssigning()
           : resource.data.state == 'in_progress' ? isReturning() : isTaking());
       // RNF-11: tasks are cancelled, never deleted.
       allow delete: if false;
@@ -1309,8 +1379,11 @@ service cloud.firestore {
         function isEventOfTheChange(event) {
           let task = getAfter(/databases/$(database)/documents/RoomTasks/$(taskId)).data;
           return event.keys().hasAll(['type', 'by', 'at'])
-            && event.keys().hasOnly(['type', 'by', 'at', 'note', 'assignedTo', 'providerName'])
-            && event.type in ['taken', 'started', 'returned', 'finished', 'cancelled', 'assigned']
+            && event.keys().hasOnly(['type', 'by', 'at', 'note', 'assignedTo', 'providerName', 'from', 'until'])
+            && event.type in ['taken', 'started', 'returned', 'finished', 'cancelled', 'assigned', 'blocked', 'block_extended', 'unblocked', 'block_requested']
+            && (event.type in ['blocked', 'block_extended', 'unblocked', 'block_requested']
+              ? isDay(event.get('from', null)) && isDay(event.get('until', null))
+              : event.get('from', null) == null && event.get('until', null) == null)
             && event.by == request.auth.uid
             && event.at == request.time
             && (event.type in ['returned', 'cancelled'] ? isText(event.get('note', null), 500) : event.get('note', null) == null)
@@ -1325,6 +1398,73 @@ service cloud.firestore {
         allow create: if isActiveEmployee() && isEventOfTheChange(request.resource.data);
         allow update, delete: if false;
       }
+    }
+
+    // RF-MAN-03 with decisions 1A to 4A of the third PR of M14: a room in maintenance, from its first
+    // night to the morning it is free again, like a reservation. It is written in the same
+    // transaction as its task and its nights, so it always says which task holds the room.
+    match /RoomBlocks/{blockId} {
+      // From 1 to 30 nights. The app asks for today at least, with the operational day.
+      function hasValidDays(block) {
+        return isDay(block.from)
+          && isDay(block.until)
+          && block.until > block.from
+          && startOfDay(block.until) <= startOfDay(block.from) + duration.value(30, 'd');
+      }
+
+      function isNewBlock(block) {
+        let task = getAfter(/databases/$(database)/documents/RoomTasks/$(block.taskId)).data;
+        return block.keys().hasOnly(['roomId', 'from', 'until', 'reason', 'taskId', 'createdBy', 'createdAt', 'active'])
+          && block.keys().hasAll(['roomId', 'from', 'until', 'reason', 'taskId', 'createdBy', 'createdAt', 'active'])
+          && block.active == true
+          && block.createdBy == request.auth.uid
+          && block.createdAt == request.time
+          && block.reason is string
+          && block.reason.size() <= 500
+          && hasValidDays(block)
+          && request.time < startOfDay(block.from) + duration.value(2, 'd')
+          && get(/databases/$(database)/documents/Rooms/$(block.roomId)).data.active == true
+          && task.roomId == block.roomId
+          && task.blockId == blockId;
+      }
+
+      function isSignedChange(fields) {
+        let after = request.resource.data;
+        return after.diff(resource.data).affectedKeys().hasOnly(fields.concat(['updatedBy', 'updatedAt']))
+          && after.updatedBy == request.auth.uid
+          && after.updatedAt == request.time;
+      }
+
+      // Decision 4A: more nights, up to 30 in all, while its task still holds it.
+      function isExtension() {
+        let before = resource.data;
+        let after = request.resource.data;
+        return before.active == true
+          && after.active == true
+          && after.until > before.until
+          && hasValidDays(after)
+          && isSignedChange(['until'])
+          && getAfter(/databases/$(database)/documents/RoomTasks/$(before.taskId)).data.blockId == blockId;
+      }
+
+      // Lifted from a day on, never extended in the same change, while its task lets it go.
+      function isLift() {
+        let before = resource.data;
+        let after = request.resource.data;
+        return before.active == true
+          && after.active == false
+          && isDay(after.until)
+          && after.until <= before.until
+          && after.until >= before.from
+          && isSignedChange(['active', 'until'])
+          && getAfter(/databases/$(database)/documents/RoomTasks/$(before.taskId)).data.get('blockId', null) == null;
+      }
+
+      allow read: if isActiveEmployee();
+      allow create: if blocksRooms() && isNewBlock(request.resource.data);
+      allow update: if blocksRooms() && (request.resource.data.active == true ? isExtension() : isLift());
+      // RNF-11: a block is lifted, never deleted, so the calendar keeps the nights it held.
+      allow delete: if false;
     }
 
     // RF-EMP-06: the parameters of the hotel. Every active employee reads them, because they
