@@ -20,4 +20,5 @@ internal object FirestorePaths {
     const val RESERVATIONS = "Reservations"
     const val ROOM_NIGHTS = "RoomNights"
     const val ROOM_TASKS = "RoomTasks"
+    const val ROOM_BLOCKS = "RoomBlocks"
 }

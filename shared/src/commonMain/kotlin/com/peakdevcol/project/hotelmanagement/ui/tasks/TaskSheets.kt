@@ -20,6 +20,33 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.formatBogotaDateTime
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import org.jetbrains.compose.resources.pluralStringResource
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticSwitchRow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.CountStepper
+import com.peakdevcol.project.hotelmanagement.domain.usecase.canBeLeftToClean
+import com.peakdevcol.project.hotelmanagement.domain.model.MAX_BLOCK_NIGHTS
+import com.peakdevcol.project.hotelmanagement.domain.model.TakenNight
+import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
+import com.peakdevcol.project.hotelmanagement.domain.model.Room
+import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
+import com.peakdevcol.project.hotelmanagement.resources.task_taken_nights
+import com.peakdevcol.project.hotelmanagement.resources.task_extend_nights
+import com.peakdevcol.project.hotelmanagement.resources.task_block_hint
+import com.peakdevcol.project.hotelmanagement.resources.task_block_pick
+import com.peakdevcol.project.hotelmanagement.resources.task_block_nights
+import com.peakdevcol.project.hotelmanagement.resources.task_block_days
+import com.peakdevcol.project.hotelmanagement.resources.task_finish_occupied
+import com.peakdevcol.project.hotelmanagement.resources.task_finish_needs_cleaning_help
+import com.peakdevcol.project.hotelmanagement.resources.task_finish_needs_cleaning
+import com.peakdevcol.project.hotelmanagement.resources.task_unblock_message
+import com.peakdevcol.project.hotelmanagement.resources.task_unblock_title
+import com.peakdevcol.project.hotelmanagement.resources.task_extend_title
+import com.peakdevcol.project.hotelmanagement.resources.task_block_title
+import com.peakdevcol.project.hotelmanagement.resources.task_unblock
+import com.peakdevcol.project.hotelmanagement.resources.task_extend_block
+import com.peakdevcol.project.hotelmanagement.resources.task_block
+import com.peakdevcol.project.hotelmanagement.resources.task_block_info
+import com.peakdevcol.project.hotelmanagement.resources.task_block_request
 import com.peakdevcol.project.hotelmanagement.resources.task_assigned_to
 import com.peakdevcol.project.hotelmanagement.resources.task_provider_hint
 import com.peakdevcol.project.hotelmanagement.resources.task_provider_holder
@@ -112,6 +139,20 @@ fun TaskDetailFields(listing: TaskListing, state: TasksState, onIntent: (TasksIn
     task.notes?.takeIf { task.state == TaskState.PENDING }?.let { note ->
         Banner(tone = BannerTone.Info, message = stringResource(Res.string.task_returned_note, note))
     }
+    task.blockRequest?.takeIf { task.blockId == null }?.let { stay ->
+        Banner(
+            tone = BannerTone.Warning,
+            icon = MajesticIcons.block,
+            message = stringResource(Res.string.task_block_request, formatWeekday(stay.checkIn), formatWeekday(stay.checkOut)),
+        )
+    }
+    listing.block?.let { block ->
+        Text(
+            text = stringResource(Res.string.task_block_info, formatWeekday(block.stay.checkIn), formatWeekday(block.stay.checkOut)),
+            style = typography.body,
+            color = colors.ink,
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
         val reportedAt = task.createdAt?.let(::formatBogotaDateTime).orEmpty()
         Text(
@@ -160,6 +201,29 @@ private fun TaskActions(listing: TaskListing, state: TasksState, onIntent: (Task
                 icon = MajesticIcons.arrowBack,
                 enabled = !working,
                 modifier = Modifier.fillMaxWidth(),
+            )
+            TaskAction.BLOCK -> MajesticButton(
+                text = stringResource(Res.string.task_block),
+                onClick = { onIntent(TasksIntent.OpenBlock(taskId)) },
+                style = ButtonStyle.Outline,
+                icon = MajesticIcons.block,
+                enabled = !working,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TaskAction.EXTEND_BLOCK -> MajesticButton(
+                text = stringResource(Res.string.task_extend_block),
+                onClick = { onIntent(TasksIntent.OpenExtendBlock(taskId)) },
+                style = ButtonStyle.Outline,
+                icon = MajesticIcons.calendar,
+                enabled = !working,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TaskAction.UNBLOCK -> MajesticButton(
+                text = stringResource(Res.string.task_unblock),
+                onClick = { onIntent(TasksIntent.OpenUnblock(taskId)) },
+                style = ButtonStyle.Text,
+                icon = MajesticIcons.checkCircle,
+                enabled = !working,
             )
             TaskAction.ASSIGN -> MajesticButton(
                 text = stringResource(if (listing.task.isFree) Res.string.task_assign else Res.string.task_reassign),
@@ -218,6 +282,9 @@ internal fun TaskFormSheet(form: TaskForm, state: TasksState, onIntent: (TasksIn
         is TaskForm.Finish -> Res.string.task_finish_title
         is TaskForm.Cancel -> Res.string.task_cancel_title
         is TaskForm.Assign -> Res.string.task_assign_title
+        is TaskForm.Block -> Res.string.task_block_title
+        is TaskForm.ExtendBlock -> Res.string.task_extend_title
+        is TaskForm.Unblock -> Res.string.task_unblock_title
     }
     TaskSheet(
         title = stringResource(title),
@@ -243,8 +310,11 @@ fun TaskFormFields(form: TaskForm, state: TasksState, onIntent: (TasksIntent) ->
             minLines = 2,
             modifier = Modifier.fillMaxWidth(),
         )
-        is TaskForm.Finish -> FinishFields(form, onIntent)
+        is TaskForm.Finish -> FinishFields(form, state.board.listingOf(form.taskId)?.room, onIntent)
         is TaskForm.Assign -> AssignFields(form, state, onIntent)
+        is TaskForm.Block -> BlockFields(form, onIntent)
+        is TaskForm.ExtendBlock -> ExtendBlockFields(form, state, onIntent)
+        is TaskForm.Unblock -> Text(text = stringResource(Res.string.task_unblock_message), style = MajesticTheme.typography.body, color = MajesticTheme.colors.ink)
         is TaskForm.Cancel -> MajesticTextField(
             value = form.reason,
             onValueChange = { onIntent(TasksIntent.ReasonChange(it)) },
@@ -261,6 +331,9 @@ fun TaskFormFields(form: TaskForm, state: TasksState, onIntent: (TasksIntent) ->
         is TaskForm.Finish -> Res.string.task_finish
         is TaskForm.Cancel -> Res.string.task_cancel
         is TaskForm.Assign -> Res.string.task_assign
+        is TaskForm.Block -> Res.string.task_block
+        is TaskForm.ExtendBlock -> Res.string.task_extend_block
+        is TaskForm.Unblock -> Res.string.task_unblock
     }
     val working = state.workingTaskId == form.taskId
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2, Alignment.End)) {
@@ -275,7 +348,7 @@ fun TaskFormFields(form: TaskForm, state: TasksState, onIntent: (TasksIntent) ->
 }
 
 @Composable
-private fun FinishFields(form: TaskForm.Finish, onIntent: (TasksIntent) -> Unit) {
+private fun FinishFields(form: TaskForm.Finish, room: Room?, onIntent: (TasksIntent) -> Unit) {
     MajesticTextField(
         value = form.work,
         onValueChange = { onIntent(TasksIntent.WorkChange(it)) },
@@ -307,6 +380,83 @@ private fun FinishFields(form: TaskForm.Finish, onIntent: (TasksIntent) -> Unit)
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         modifier = Modifier.fillMaxWidth(),
     )
+    // Decision 5B of the third PR of M14: an occupied room is cleaned with its guest.
+    when {
+        room?.canBeLeftToClean == true -> MajesticSwitchRow(
+            title = stringResource(Res.string.task_finish_needs_cleaning),
+            help = stringResource(Res.string.task_finish_needs_cleaning_help),
+            checked = form.roomNeedsCleaning,
+            onCheckedChange = { onIntent(TasksIntent.RoomCleaningChange(it)) },
+        )
+        room?.occupancy == Occupancy.OCCUPIED -> Text(
+            text = stringResource(Res.string.task_finish_occupied),
+            style = MajesticTheme.typography.caption,
+            color = MajesticTheme.colors.inkMuted,
+        )
+    }
+}
+
+/** RF-MAN-03 with decision 1A of the third PR of M14: the nights, like a reservation, and what holds them if taken. */
+@Composable
+private fun BlockFields(form: TaskForm.Block, onIntent: (TasksIntent) -> Unit) {
+    val colors = MajesticTheme.colors
+    val typography = MajesticTheme.typography
+    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
+        Text(
+            text = stringResource(Res.string.task_block_days, formatWeekday(form.stay.checkIn), formatWeekday(form.stay.checkOut)),
+            style = typography.bodyLarge,
+            color = colors.ink,
+        )
+        Text(text = pluralStringResource(Res.plurals.task_block_nights, form.stay.nightCount, form.stay.nightCount), style = typography.body, color = colors.inkMuted)
+    }
+    MajesticButton(
+        text = stringResource(Res.string.task_block_pick),
+        onClick = { onIntent(TasksIntent.PickBlockDates) },
+        style = ButtonStyle.Outline,
+        icon = MajesticIcons.calendar,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (form.error == TaskError.InvalidBlockDates) {
+        Text(text = stringResource(TaskError.InvalidBlockDates.message()), style = typography.caption, color = colors.danger)
+    }
+    TakenNights(form.taken)
+    Text(text = stringResource(Res.string.task_block_hint), style = typography.caption, color = colors.inkMuted)
+}
+
+/** Decision 4A of the third PR of M14: more nights, up to 30 in all. */
+@Composable
+private fun ExtendBlockFields(form: TaskForm.ExtendBlock, state: TasksState, onIntent: (TasksIntent) -> Unit) {
+    val block = state.board.listingOf(form.taskId)?.block ?: return
+    val until = block.stay.checkOut.plusDays(form.extraNights.toLong())
+    CountStepper(
+        label = stringResource(Res.string.task_extend_nights),
+        count = form.extraNights,
+        onCountChange = { onIntent(TasksIntent.ExtraNightsChange(it)) },
+        minimum = 1,
+        maximum = (MAX_BLOCK_NIGHTS - block.stay.nightCount).coerceAtLeast(1),
+    )
+    Text(
+        text = stringResource(Res.string.task_block_days, formatWeekday(block.stay.checkIn), formatWeekday(until)),
+        style = MajesticTheme.typography.body,
+        color = MajesticTheme.colors.ink,
+    )
+    if (form.error == TaskError.InvalidBlockDates) {
+        Text(text = stringResource(TaskError.InvalidBlockDates.message()), style = MajesticTheme.typography.caption, color = MajesticTheme.colors.danger)
+    }
+    TakenNights(form.taken)
+}
+
+/** Decision 3A of the third PR of M14: the nights other stays hold, and whose they are for reception. */
+@Composable
+private fun TakenNights(taken: List<TakenNight>) {
+    if (taken.isEmpty()) return
+    val colors = MajesticTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
+        SectionLabel(text = stringResource(Res.string.task_taken_nights), color = colors.danger)
+        taken.forEach { night ->
+            Text(text = night.label(), style = MajesticTheme.typography.body, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 /**

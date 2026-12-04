@@ -50,6 +50,8 @@ import com.peakdevcol.project.hotelmanagement.ui.reservations.peopleLabel
 import androidx.compose.ui.text.style.TextOverflow
 import com.peakdevcol.project.hotelmanagement.resources.save
 import com.peakdevcol.project.hotelmanagement.resources.tasks_report
+import com.peakdevcol.project.hotelmanagement.resources.rooms_block_reason
+import com.peakdevcol.project.hotelmanagement.resources.rooms_free_from
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonSize
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FieldLabel
@@ -101,6 +103,10 @@ fun RoomDetailFields(room: BoardRoom, state: RoomsState, onIntent: (RoomsIntent)
             icon = MajesticIcons.reservation,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+    room.block?.let { block ->
+        Text(text = stringResource(Res.string.rooms_block_reason, block.reason), style = typography.body, color = colors.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(text = stringResource(Res.string.rooms_free_from, formatWeekday(block.stay.checkOut)), style = typography.body, color = colors.inkMuted)
     }
     room.lastChangeLabel()?.let { Text(text = it, style = typography.caption, color = colors.inkMuted) }
     if (state.canWalkIn(room)) {

@@ -10,6 +10,22 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskHistoryEntry
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
+import com.peakdevcol.project.hotelmanagement.domain.model.formatDayRange
+import com.peakdevcol.project.hotelmanagement.domain.model.TakenNight
+import com.peakdevcol.project.hotelmanagement.domain.model.Stay
+import com.peakdevcol.project.hotelmanagement.resources.task_taken_night_reserved
+import com.peakdevcol.project.hotelmanagement.resources.task_taken_night_guest
+import com.peakdevcol.project.hotelmanagement.resources.task_taken_night_block
+import com.peakdevcol.project.hotelmanagement.resources.task_event_block_requested
+import com.peakdevcol.project.hotelmanagement.resources.task_event_unblocked
+import com.peakdevcol.project.hotelmanagement.resources.task_event_block_extended
+import com.peakdevcol.project.hotelmanagement.resources.task_event_blocked
+import com.peakdevcol.project.hotelmanagement.resources.task_done_unblock
+import com.peakdevcol.project.hotelmanagement.resources.task_done_extend_block
+import com.peakdevcol.project.hotelmanagement.resources.task_done_block
+import com.peakdevcol.project.hotelmanagement.resources.task_error_nights_taken
+import com.peakdevcol.project.hotelmanagement.resources.task_error_block_dates
 import com.peakdevcol.project.hotelmanagement.resources.damage_category_air_conditioning
 import com.peakdevcol.project.hotelmanagement.resources.damage_category_electricity
 import com.peakdevcol.project.hotelmanagement.resources.damage_category_furniture
@@ -97,6 +113,8 @@ fun TaskError.message(): StringResource = when (this) {
     TaskError.InvalidAssignee -> Res.string.task_error_invalid_assignee
     TaskError.BlankProviderName -> Res.string.task_error_blank_provider
     TaskError.InvalidProviderPhone -> Res.string.task_error_provider_phone
+    TaskError.InvalidBlockDates -> Res.string.task_error_block_dates
+    is TaskError.NightsTaken -> Res.string.task_error_nights_taken
     TaskError.Changed -> Res.string.task_error_changed
     TaskError.NoConnection -> Res.string.task_error_no_connection
     TaskError.NotAllowed -> Res.string.task_error_not_allowed
@@ -112,6 +130,9 @@ fun TaskAction.doneMessage(): StringResource = when (this) {
     TaskAction.RETURN -> Res.string.task_done_return
     TaskAction.CANCEL -> Res.string.task_done_cancel
     TaskAction.ASSIGN -> Res.string.task_done_assign
+    TaskAction.BLOCK -> Res.string.task_done_block
+    TaskAction.EXTEND_BLOCK -> Res.string.task_done_extend_block
+    TaskAction.UNBLOCK -> Res.string.task_done_unblock
 }
 
 /** "Habitación 305". */
@@ -155,5 +176,23 @@ fun TaskHistoryEntry.label(): String {
             event.assignedTo != null -> stringResource(Res.string.task_event_assigned, name, employeeNameOrUnknown(assignedName))
             else -> stringResource(Res.string.task_event_unassigned, name)
         }
+        TaskEventType.BLOCKED -> stringResource(Res.string.task_event_blocked, name, event.block.daysLabel())
+        TaskEventType.BLOCK_EXTENDED -> stringResource(Res.string.task_event_block_extended, name, event.block.daysLabel())
+        TaskEventType.UNBLOCKED -> stringResource(Res.string.task_event_unblocked, name)
+        TaskEventType.BLOCK_REQUESTED -> stringResource(Res.string.task_event_block_requested, name, event.block.daysLabel())
+    }
+}
+
+/** The nights of a block, from the first one to the morning it is free: "3 – 6 dic 2026". */
+private fun Stay?.daysLabel(): String = this?.let { formatDayRange(it.checkIn, it.checkOut) }.orEmpty()
+
+/** Decision 3A of the third PR of M14: "vie 5 dic · Ana Rojas", or "· reservada" for who does not see the guests. */
+@Composable
+fun TakenNight.label(): String {
+    val day = formatWeekday(date)
+    return when {
+        byBlock -> stringResource(Res.string.task_taken_night_block, day)
+        guestName != null -> stringResource(Res.string.task_taken_night_guest, day, guestName)
+        else -> stringResource(Res.string.task_taken_night_reserved, day)
     }
 }

@@ -244,6 +244,8 @@ import com.peakdevcol.project.hotelmanagement.ui.tasks.TaskForm
 import com.peakdevcol.project.hotelmanagement.ui.tasks.TaskFormFields
 import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksContent
 import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksState
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomBlock
+import com.peakdevcol.project.hotelmanagement.domain.model.TakenNight
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -980,6 +982,72 @@ class ScreensLayoutTest {
         }
     }
 
+    private val longBlock = RoomBlock("block", "r-doing", Stay(CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 31)), longDamage, "doing", "carlos")
+    private val takenNights = listOf(
+        TakenNight(CalendarDate(2026, 12, 24), byBlock = false, guestName = "Ana María Rojas Restrepo de la Cruz"),
+        TakenNight(CalendarDate(2026, 12, 25), byBlock = false),
+        TakenNight(CalendarDate(2026, 12, 26), byBlock = true),
+    )
+
+    @Test
+    fun taskWithABlock() = checkEveryFrame("tarea con la habitación bloqueada") {
+        val listing = taskListings[0].copy(task = taskListings[0].task.copy(blockId = "block"), block = longBlock)
+        val board = TaskBoard(user = technicianUser, tasks = listOf(listing))
+        EditorFrame { TaskDetailFields(listing = listing, state = tasksState.copy(board = board, openTaskId = "doing"), onIntent = {}) }
+    }
+
+    @Test
+    fun taskWithABlockRequest() = checkEveryFrame("tarea con bloqueo pendiente") {
+        val listing = taskListings[2].copy(task = taskListings[2].task.copy(blockRequest = Stay(CalendarDate(2026, 12, 24), CalendarDate(2026, 12, 31))))
+        val board = TaskBoard(user = receptionUser, tasks = listOf(listing))
+        EditorFrame { TaskDetailFields(listing = listing, state = tasksState.copy(board = board, openTaskId = "free"), onIntent = {}) }
+    }
+
+    @Test
+    fun taskBlockForm() = checkEveryFrame("bloquear la habitación") {
+        val form = TaskForm.Block("doing", Stay(CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 31)), taken = takenNights, error = TaskError.NightsTaken(takenNights, requested = true))
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(form = form), onIntent = {}) }
+    }
+
+    @Test
+    fun taskBlockFormWithWrongDays() = checkEveryFrame("bloquear con días inválidos") {
+        val form = TaskForm.Block("doing", Stay(CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 3)), error = TaskError.InvalidBlockDates)
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(form = form), onIntent = {}) }
+    }
+
+    @Test
+    fun taskExtendBlockForm() = checkEveryFrame("ampliar el bloqueo") {
+        val listing = taskListings[0].copy(task = taskListings[0].task.copy(blockId = "block"), block = longBlock.copy(stay = Stay(CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 20))))
+        val form = TaskForm.ExtendBlock("doing", extraNights = 12, taken = takenNights.take(1), error = TaskError.NightsTaken(takenNights.take(1), requested = false))
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(board = TaskBoard(user = technicianUser, tasks = listOf(listing)), form = form), onIntent = {}) }
+    }
+
+    @Test
+    fun taskUnblockForm() = checkEveryFrame("levantar el bloqueo") {
+        val form = TaskForm.Unblock("doing")
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(form = form), onIntent = {}) }
+    }
+
+    @Test
+    fun taskFinishFormInAFreeRoom() = checkEveryFrame("terminar en una habitación libre") {
+        val listing = taskListings[0].copy(room = Room("r-doing", 9_999, "double", floor = 99))
+        val form = TaskForm.Finish("doing", work = longDamage, minutesText = "45")
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(board = TaskBoard(user = technicianUser, tasks = listOf(listing)), form = form), onIntent = {}) }
+    }
+
+    @Test
+    fun taskFinishFormInAnOccupiedRoom() = checkEveryFrame("terminar en una habitación ocupada") {
+        val listing = taskListings[0].copy(room = Room("r-doing", 9_999, "double", floor = 99, occupancy = Occupancy.OCCUPIED))
+        val form = TaskForm.Finish("doing", work = longDamage, minutesText = "45")
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(board = TaskBoard(user = technicianUser, tasks = listOf(listing)), form = form), onIntent = {}) }
+    }
+
+    @Test
+    fun roomInMaintenance() = checkEveryFrame("habitación en mantenimiento") {
+        val room = boardRooms[0].copy(block = longBlock.copy(roomId = "r-101"))
+        EditorFrame { RoomDetailFields(room = room, state = roomsState, onIntent = {}) }
+    }
+
     @Test
     fun taskFinishForm() = checkEveryFrame("terminar la tarea") {
         val form = TaskForm.Finish("doing", work = longDamage, materials = longNote, costDigits = "1284000", minutesText = "10080", error = TaskError.InvalidMinutes)
@@ -1195,7 +1263,12 @@ class ScreensLayoutTest {
                     period = period,
                     rooms = listOf(
                         OccupancyRoom(suiteRoom, suite.name, listOf(reservationsList.first().copy(state = ReservationState.CHECKED_IN))),
-                        OccupancyRoom(freeRooms.last().room, null, listOf(reservationsList.last())),
+                        OccupancyRoom(
+                            freeRooms.last().room,
+                            null,
+                            listOf(reservationsList.last()),
+                            blocks = listOf(RoomBlock("calendar-block", freeRooms.last().room.id, Stay(CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 9)), longDamage, "doing", "carlos")),
+                        ),
                     ),
                 ),
             ),

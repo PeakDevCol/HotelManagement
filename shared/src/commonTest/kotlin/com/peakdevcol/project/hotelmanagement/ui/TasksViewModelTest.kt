@@ -37,6 +37,15 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import com.peakdevcol.project.hotelmanagement.domain.usecase.BlockRoomUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ExtendBlockUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.HotelToday
+import com.peakdevcol.project.hotelmanagement.domain.usecase.TakenNightsFinder
+import com.peakdevcol.project.hotelmanagement.domain.usecase.UnblockRoomUseCase
+import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
+import com.peakdevcol.project.hotelmanagement.domain.model.Stay
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
+import com.peakdevcol.project.hotelmanagement.fakes.day
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -55,14 +64,18 @@ class TasksViewModelTest : MainDispatcherTest() {
     )
     private val rooms = FakeRoomRepository(room("r-305", 305), room("r-204", 204))
     private val startedAt = Instant.parse("2026-12-02T14:00:00Z")
+    private val reservations = FakeReservationRepository()
     private val tasks = FakeRoomTaskRepository(
         damageTask("free", roomId = "r-204"),
         damageTask("doing", state = TaskState.IN_PROGRESS, assignedTo = "carlos", startedAt = startedAt),
+        nights = reservations.nights,
     )
 
     private val settings = FakeSettingsRepository()
     private val attendance = FakeAttendanceRepository(entry("e-mario", "mario", at = "2026-12-02T12:00:00Z"))
     private val team = FakeTeamAttendanceRepository(attendance)
+
+    private val today get() = HotelToday(settings, clock)
 
     private val clock = object : Clock {
         override fun now() = Instant.parse("2026-12-02T14:45:30Z")
@@ -71,15 +84,18 @@ class TasksViewModelTest : MainDispatcherTest() {
     private fun viewModel(userId: String = "carlos"): TasksViewModel {
         val runner = TaskStepRunner(FakeAuthRepository(userId = userId), users, tasks)
         return TasksViewModel(
-            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = userId), users, rooms, tasks, FakeSettingsRepository()),
+            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = userId), users, rooms, tasks, FakeSettingsRepository(), tasks),
             observeTaskHistory = ObserveTaskHistoryUseCase(tasks, users),
             takeTask = TakeTaskUseCase(runner),
             startTask = StartTaskUseCase(runner),
             returnTask = ReturnTaskUseCase(runner),
-            finishTask = FinishTaskUseCase(runner),
-            cancelTask = CancelTaskUseCase(runner),
+            finishTask = FinishTaskUseCase(runner, today, rooms),
+            cancelTask = CancelTaskUseCase(runner, today),
             assignTask = AssignTaskUseCase(runner, users),
             observeAssignees = ObserveAssigneesUseCase(users, team, settings, clock),
+            blockRoom = BlockRoomUseCase(runner, TakenNightsFinder(reservations, reservations), today),
+            extendBlock = ExtendBlockUseCase(runner, TakenNightsFinder(reservations, reservations)),
+            unblockRoom = UnblockRoomUseCase(runner, today),
             minuteTicks = emptyFlow(),
             clock = clock,
         )
@@ -102,7 +118,7 @@ class TasksViewModelTest : MainDispatcherTest() {
 
         assertEquals(TasksEffect.Done(TaskAction.TAKE, 204), viewModel.effects.first())
         assertEquals("carlos", viewModel.state.value.openTask?.task?.assignedTo)
-        assertEquals(listOf(TaskAction.START), viewModel.state.value.openTask?.let(viewModel.state.value::actionsOf))
+        assertEquals(listOf(TaskAction.START, TaskAction.BLOCK), viewModel.state.value.openTask?.let(viewModel.state.value::actionsOf))
         assertEquals("Carlos Pérez", viewModel.state.value.history?.entries?.single()?.byName)
     }
 
@@ -227,15 +243,18 @@ class TasksViewModelTest : MainDispatcherTest() {
         val ticks = Instant.parse("2026-12-02T15:00:00Z")
         val runner = TaskStepRunner(FakeAuthRepository(userId = "carlos"), users, tasks)
         val viewModel = TasksViewModel(
-            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "carlos"), users, rooms, tasks, FakeSettingsRepository()),
+            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "carlos"), users, rooms, tasks, FakeSettingsRepository(), tasks),
             observeTaskHistory = ObserveTaskHistoryUseCase(tasks, users),
             takeTask = TakeTaskUseCase(runner),
             startTask = StartTaskUseCase(runner),
             returnTask = ReturnTaskUseCase(runner),
-            finishTask = FinishTaskUseCase(runner),
-            cancelTask = CancelTaskUseCase(runner),
+            finishTask = FinishTaskUseCase(runner, today, rooms),
+            cancelTask = CancelTaskUseCase(runner, today),
             assignTask = AssignTaskUseCase(runner, users),
             observeAssignees = ObserveAssigneesUseCase(users, team, settings, clock),
+            blockRoom = BlockRoomUseCase(runner, TakenNightsFinder(reservations, reservations), today),
+            extendBlock = ExtendBlockUseCase(runner, TakenNightsFinder(reservations, reservations)),
+            unblockRoom = UnblockRoomUseCase(runner, today),
             minuteTicks = flowOf(ticks),
         )
 
@@ -323,5 +342,77 @@ class TasksViewModelTest : MainDispatcherTest() {
         assertFalse(viewModel.state.value.isLate(free))
         val late = viewModel.state.value.copy(now = Instant.parse("2026-12-06T13:00:00Z"))
         assertTrue(late.isLate(free))
+    }
+
+    @Test
+    fun theBlockFormStartsOnTonightAndTakesTheChosenDays() {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(TasksIntent.OpenBlock("doing"))
+        assertEquals(TaskForm.Block("doing", stay = Stay(day("2026-12-02"), day("2026-12-03"))), viewModel.state.value.form)
+        assertEquals(day("2026-12-02"), viewModel.state.value.today)
+
+        viewModel.onIntent(TasksIntent.PickBlockDates)
+        assertTrue(viewModel.state.value.isPickingBlockDates)
+        viewModel.onIntent(TasksIntent.BlockDatesChosen(day("2026-12-04").epochDay, day("2026-12-06").epochDay))
+
+        assertEquals(Stay(day("2026-12-04"), day("2026-12-06")), (viewModel.state.value.form as TaskForm.Block).stay)
+        assertFalse(viewModel.state.value.isPickingBlockDates)
+    }
+
+    @Test
+    fun blockingSaysSoAndTheTaskShowsItsBlock() = runTest {
+        val viewModel = viewModel()
+        viewModel.onIntent(TasksIntent.OpenBlock("doing"))
+
+        viewModel.onIntent(TasksIntent.SubmitForm)
+
+        assertEquals(TasksEffect.Done(TaskAction.BLOCK, 305), viewModel.effects.first())
+        assertEquals(Stay(day("2026-12-02"), day("2026-12-03")), viewModel.state.value.board.listingOf("doing")?.block?.stay)
+        assertNull(viewModel.state.value.form)
+    }
+
+    @Test
+    fun takenNightsStayInTheFormAndTheBlockWaitsForReception() = runTest {
+        reservations.nights.value = listOf(RoomNight(roomId = "r-305", date = day("2026-12-02"), reservationId = "r-ana", arrival = true))
+        val viewModel = viewModel()
+        viewModel.onIntent(TasksIntent.OpenBlock("doing"))
+
+        viewModel.onIntent(TasksIntent.SubmitForm)
+
+        assertEquals(TasksEffect.BlockRequested, viewModel.effects.first())
+        val form = viewModel.state.value.form as TaskForm.Block
+        assertEquals(listOf(day("2026-12-02")), form.taken.map { it.date })
+        assertEquals(Stay(day("2026-12-02"), day("2026-12-03")), tasks.tasks.value.first { it.id == "doing" }.blockRequest)
+    }
+
+    @Test
+    fun theFinishFormAsksToCleanTheRoomAndCanBeUnchecked() {
+        val viewModel = viewModel()
+        viewModel.onIntent(TasksIntent.OpenFinish("doing"))
+        assertTrue((viewModel.state.value.form as TaskForm.Finish).roomNeedsCleaning)
+
+        viewModel.onIntent(TasksIntent.RoomCleaningChange(false))
+
+        assertFalse((viewModel.state.value.form as TaskForm.Finish).roomNeedsCleaning)
+    }
+
+    @Test
+    fun anExtendedBlockAndALiftedOneSaySo() = runTest {
+        val viewModel = viewModel()
+        viewModel.onIntent(TasksIntent.OpenBlock("doing"))
+        viewModel.onIntent(TasksIntent.SubmitForm)
+        viewModel.effects.first()
+
+        viewModel.onIntent(TasksIntent.OpenExtendBlock("doing"))
+        viewModel.onIntent(TasksIntent.ExtraNightsChange(2))
+        viewModel.onIntent(TasksIntent.SubmitForm)
+        assertEquals(TasksEffect.Done(TaskAction.EXTEND_BLOCK, 305), viewModel.effects.first())
+        assertEquals(day("2026-12-05"), viewModel.state.value.board.listingOf("doing")?.block?.stay?.checkOut)
+
+        viewModel.onIntent(TasksIntent.OpenUnblock("doing"))
+        viewModel.onIntent(TasksIntent.SubmitForm)
+        assertEquals(TasksEffect.Done(TaskAction.UNBLOCK, 305), viewModel.effects.first())
+        assertNull(viewModel.state.value.board.listingOf("doing")?.block)
     }
 }

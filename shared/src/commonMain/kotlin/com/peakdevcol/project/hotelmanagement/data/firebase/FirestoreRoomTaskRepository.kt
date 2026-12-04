@@ -1,13 +1,17 @@
 package com.peakdevcol.project.hotelmanagement.data.firebase
 
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.RoomTaskDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toBlockDaysMap
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toBlockNightDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.TaskEventDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.code
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toEvent
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toFirestoreMap
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toRoomTask
+import com.peakdevcol.project.hotelmanagement.domain.model.BlockLift
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
+import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAssignee
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEvent
@@ -40,6 +44,8 @@ internal class FirestoreRoomTaskRepository(
 ) : RoomTaskRepository, TaskProgressRepository {
 
     private val tasks get() = firestore.value.collection(FirestorePaths.ROOM_TASKS)
+    private val blocks get() = firestore.value.collection(FirestorePaths.ROOM_BLOCKS)
+    private val nights get() = firestore.value.collection(FirestorePaths.ROOM_NIGHTS)
 
     // RNF-12: finished and cancelled tasks leave the query by themselves.
     override fun observeOpenTasks(): Flow<List<RoomTask>> =
@@ -58,8 +64,8 @@ internal class FirestoreRoomTaskRepository(
     override suspend fun report(task: RoomTask): Result<Unit> =
         offlineWrite { tasks.document(task.id).set(task.toNewDto()) }
 
-    override suspend fun apply(taskId: String, step: TaskStep): Result<Unit> = when (step) {
-        is TaskStep.Take, is TaskStep.Assign -> onlineChange(taskId, step)
+    override suspend fun apply(taskId: String, step: TaskStep): Result<Unit> = when {
+        step.needsConnection -> onlineChange(taskId, step)
         else -> offlineWrite {
             val batch = firestore.value.batch()
             batch.update(tasks.document(taskId), *step.fields())
@@ -68,9 +74,18 @@ internal class FirestoreRoomTaskRepository(
         }
     }
 
-    // RF-TAR-03 and RF-TAR-05: taking and assigning read the task from the server in a transaction,
-    // so two people never take the same one and nobody assigns a task that was just closed. They
-    // cannot run without connection.
+    // RF-TAR-05 and decision 6A of the third PR of M14: taking, assigning and everything that holds
+    // or frees nights of a room. Others may be reserving those nights, so it never waits on a device.
+    private val TaskStep.needsConnection: Boolean
+        get() = when (this) {
+            is TaskStep.Take, is TaskStep.Assign, is TaskStep.Block, is TaskStep.ExtendBlock, is TaskStep.Unblock, is TaskStep.RequestBlock -> true
+            is TaskStep.Finish -> lift != null
+            is TaskStep.Cancel -> lift != null
+            is TaskStep.Start, is TaskStep.Return -> false
+        }
+
+    // These read the task from the server in a transaction, so two people never take the same one
+    // and nobody assigns or blocks for a task that was just closed. They cannot run without connection.
     private suspend fun onlineChange(taskId: String, step: TaskStep): Result<Unit> = try {
         withTimeoutOrNull(transactionWait) {
             firestore.value.runTransaction { changeIn(this, taskId, step) }
@@ -87,12 +102,47 @@ internal class FirestoreRoomTaskRepository(
         val task = if (snapshot.exists) snapshot.data<RoomTaskDto>(ServerTimestampBehavior.ESTIMATE).toRoomTask(taskId) else null
         val stillPossible = when (step) {
             is TaskStep.Take -> task?.state == TaskState.PENDING && task.isFree
+            is TaskStep.Block -> task?.isOpen == true && task.blockId == null
+            is TaskStep.ExtendBlock -> task?.isOpen == true && task.blockId == step.block.id
+            is TaskStep.Unblock -> task?.isOpen == true && task.blockId == step.lift.block.id
+            is TaskStep.Finish -> task?.isOpen == true && task.blockId == step.lift?.block?.id
+            is TaskStep.Cancel -> task?.isOpen == true && task.blockId == step.lift?.block?.id
             else -> task?.isOpen == true
         }
         if (!stillPossible) return Result.failure(TaskError.Changed)
         transaction.update(reference, *step.fields())
         transaction.set(reference.collection(TASK_EVENTS).document(step.event.id), step.event.toNewDto())
+        writeNights(transaction, step)
         return Result.success(Unit)
+    }
+
+    // RF-MAN-03: the block and its nights change in the same transaction as the task, so a night is
+    // never held by a block that does not exist, nor freed while the block still holds it.
+    private fun writeNights(transaction: Transaction, step: TaskStep) {
+        val signature: Array<Pair<String, Any?>> = arrayOf("updatedBy" to step.event.by, "updatedAt" to FieldValue.serverTimestamp)
+        when (step) {
+            is TaskStep.Block -> {
+                transaction.set(blocks.document(step.block.id), step.block.toNewDto())
+                step.block.roomNights.forEach { night -> transaction.set(nights.document(night.id), night.toBlockNightDto()) }
+            }
+            is TaskStep.ExtendBlock -> {
+                val extension: Array<Pair<String, Any?>> = arrayOf(BLOCK_UNTIL_FIELD to step.until.isoText)
+                transaction.update(blocks.document(step.block.id), *(extension + signature))
+                step.block.copy(stay = Stay(step.block.stay.checkOut, step.until)).roomNights
+                    .forEach { night -> transaction.set(nights.document(night.id), night.toBlockNightDto()) }
+            }
+            is TaskStep.Unblock -> lift(transaction, step.lift, signature)
+            is TaskStep.Finish -> step.lift?.let { lift(transaction, it, signature) }
+            is TaskStep.Cancel -> step.lift?.let { lift(transaction, it, signature) }
+            else -> Unit
+        }
+    }
+
+    // The nights already gone stay held, so the calendar keeps showing when the room was out of service.
+    private fun lift(transaction: Transaction, lift: BlockLift, signature: Array<Pair<String, Any?>>) {
+        val ended: Array<Pair<String, Any?>> = arrayOf(BLOCK_ACTIVE_FIELD to false, BLOCK_UNTIL_FIELD to lift.from.isoText)
+        transaction.update(blocks.document(lift.block.id), *(ended + signature))
+        lift.freedNights.forEach { night -> transaction.delete(nights.document(night.id)) }
     }
 
     // RF-TAR-05: Firestore applies the change on the device at once and sends it when there is
@@ -120,16 +170,22 @@ internal class FirestoreRoomTaskRepository(
                 ("startedAt" to FieldValue.serverTimestamp).takeIf { firstStart },
             ).toTypedArray()
             is TaskStep.Return -> arrayOf(STATE_FIELD to TaskState.PENDING.code(), "notes" to event.note)
-            is TaskStep.Finish -> arrayOf(
+            is TaskStep.Finish -> arrayOf<Pair<String, Any?>>(
                 STATE_FIELD to TaskState.DONE.code(),
                 "finishedAt" to FieldValue.serverTimestamp,
                 "resolution" to resolution.toFirestoreMap(),
-            )
-            is TaskStep.Cancel -> arrayOf(STATE_FIELD to TaskState.CANCELLED.code(), "cancelReason" to event.note)
+            ) + liftField(lift)
+            is TaskStep.Cancel -> arrayOf<Pair<String, Any?>>(STATE_FIELD to TaskState.CANCELLED.code(), "cancelReason" to event.note) + liftField(lift)
             is TaskStep.Assign -> assignmentFields(assignee)
+            is TaskStep.Block -> arrayOf(BLOCK_ID_FIELD to block.id, BLOCK_REQUEST_FIELD to null)
+            is TaskStep.ExtendBlock -> emptyArray()
+            is TaskStep.Unblock -> arrayOf(BLOCK_ID_FIELD to null)
+            is TaskStep.RequestBlock -> arrayOf(BLOCK_REQUEST_FIELD to stay.toBlockDaysMap())
         }
         return change + signature
     }
+
+    private fun liftField(lift: BlockLift?): Array<Pair<String, Any?>> = if (lift != null) arrayOf(BLOCK_ID_FIELD to null) else emptyArray()
 
     // Decision 2A of the second PR of M14: the task is pending in its new hands, since whoever had
     // it may have left it half done. Left free, it has nobody and no time it was taken.
@@ -159,6 +215,8 @@ internal class FirestoreRoomTaskRepository(
 
     private companion object {
         const val STATE_FIELD = "state"
+        const val BLOCK_ID_FIELD = "blockId"
+        const val BLOCK_REQUEST_FIELD = "blockRequest"
         val OPEN_STATES = listOf(TaskState.PENDING.code(), TaskState.IN_PROGRESS.code())
     }
 }

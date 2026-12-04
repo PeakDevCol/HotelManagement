@@ -22,7 +22,10 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.formatDayRange
 import com.peakdevcol.project.hotelmanagement.domain.model.formatShortWeekday
 import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomBlock
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.calendar_block_description
+import com.peakdevcol.project.hotelmanagement.resources.calendar_block_label
 import com.peakdevcol.project.hotelmanagement.resources.calendar_bar_description
 import com.peakdevcol.project.hotelmanagement.resources.calendar_error
 import com.peakdevcol.project.hotelmanagement.resources.calendar_free_night
@@ -131,19 +134,39 @@ private fun OccupancyGridOf(occupancy: OccupancyCalendar, today: CalendarDate, o
             id = room.room.id,
             title = room.room.number.toString(),
             subtitle = room.typeName,
-            bars = room.reservations.map { barOf(it, period) },
+            bars = room.reservations.map { barOf(it, period) } + room.blocks.map { blockBarOf(it, period) },
         )
     }
     val numbers = occupancy.rooms.associate { it.room.id to it.room.number }
     OccupancyGrid(
         days = days.map { day -> OccupancyDay(weekday = formatShortWeekday(day), day = day.day.toString(), isToday = day == today, isPast = day < today) },
         rows = rows,
-        onBarClick = { reservationId -> onIntent(ReservationsIntent.OpenReservation(reservationId)) },
+        // A block opens nothing here: its task lives in "Tareas".
+        onBarClick = { barId -> if (!barId.startsWith(BLOCK_BAR_PREFIX)) onIntent(ReservationsIntent.OpenReservation(barId)) },
         onFreeNightClick = { roomId, column -> onIntent(ReservationsIntent.ReserveNight(roomId, days[column])) },
         freeNightDescription = { row, column -> stringResource(Res.string.calendar_free_night, numbers.getValue(row.id), formatWeekday(days[column])) },
         modifier = modifier,
         // Today in sight, with the night before it, when it is in the period.
         firstShownColumn = (days.indexOf(today) - 1).coerceAtLeast(0),
+    )
+}
+
+private const val BLOCK_BAR_PREFIX = "block-"
+
+/** RF-RES-04 and RF-MAN-03: the nights a block holds inside the period, like a reservation. */
+@Composable
+private fun blockBarOf(block: RoomBlock, period: OccupancyPeriod): OccupancyBar {
+    val stay = block.stay
+    val lastNight = stay.checkOut.plusDays(-1)
+    return OccupancyBar(
+        id = BLOCK_BAR_PREFIX + block.id,
+        label = stringResource(Res.string.calendar_block_label),
+        description = stringResource(Res.string.calendar_block_description, formatDayRange(stay.checkIn, stay.checkOut)),
+        firstColumn = (maxOf(stay.checkIn, period.firstDay).epochDay - period.firstDay.epochDay).toInt(),
+        lastColumn = (minOf(lastNight, period.lastDay).epochDay - period.firstDay.epochDay).toInt(),
+        tone = OccupancyTone.Maintenance,
+        continuesBefore = stay.checkIn < period.firstDay,
+        continuesAfter = lastNight > period.lastDay,
     )
 }
 

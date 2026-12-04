@@ -7,6 +7,9 @@ import com.peakdevcol.project.hotelmanagement.domain.model.RoomError
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
 import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.rooms_free_from
+import com.peakdevcol.project.hotelmanagement.resources.rooms_filter_maintenance
+import com.peakdevcol.project.hotelmanagement.resources.room_status_maintenance
 import com.peakdevcol.project.hotelmanagement.resources.room_status_available
 import com.peakdevcol.project.hotelmanagement.resources.room_status_cleaning
 import com.peakdevcol.project.hotelmanagement.resources.room_status_dirty
@@ -58,6 +61,7 @@ fun RoomStatus.label(): StringResource = when (this) {
     RoomStatus.OCCUPIED -> Res.string.room_status_occupied
     RoomStatus.DIRTY -> Res.string.room_status_dirty
     RoomStatus.CLEANING -> Res.string.room_status_cleaning
+    RoomStatus.MAINTENANCE -> Res.string.room_status_maintenance
 }
 
 fun RoomStatus.filterLabel(): StringResource = when (this) {
@@ -65,6 +69,7 @@ fun RoomStatus.filterLabel(): StringResource = when (this) {
     RoomStatus.OCCUPIED -> Res.string.rooms_filter_occupied
     RoomStatus.DIRTY -> Res.string.rooms_filter_dirty
     RoomStatus.CLEANING -> Res.string.rooms_filter_cleaning
+    RoomStatus.MAINTENANCE -> Res.string.rooms_filter_maintenance
 }
 
 /** How many people sleep in a type: "2 personas". */
@@ -74,9 +79,14 @@ fun capacityLabel(capacity: Int): String = pluralStringResource(Res.plurals.room
 @Composable
 fun BoardRoom.typeName(): String = type?.name ?: stringResource(Res.string.rooms_type_missing)
 
-/** RF-HAB-04: when an occupied room is expected to be left, as the board shows it: "Sale el dom 22 nov". */
+/**
+ * RF-HAB-04: when an occupied room is expected to be left, as the board shows it: "Sale el dom 22 nov".
+ * A room in maintenance says instead when it is free again (RF-MAN-03): "Libre desde el vie 6 dic".
+ */
 @Composable
-fun BoardRoom.checkOutLabel(): String? =
-    room.expectedCheckOutDate
+fun BoardRoom.checkOutLabel(): String? {
+    block?.let { return stringResource(Res.string.rooms_free_from, formatWeekday(it.stay.checkOut)) }
+    return room.expectedCheckOutDate
         ?.takeIf { room.occupancy == Occupancy.OCCUPIED }
         ?.let { stringResource(Res.string.rooms_check_out, formatWeekday(it)) }
+}

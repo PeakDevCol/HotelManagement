@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.task_block_pending
+import com.peakdevcol.project.hotelmanagement.resources.task_blocked
 import com.peakdevcol.project.hotelmanagement.resources.task_late
 import com.peakdevcol.project.hotelmanagement.resources.task_priority_high
 import com.peakdevcol.project.hotelmanagement.resources.task_priority_low
@@ -62,6 +64,20 @@ fun TaskLateBadge(modifier: Modifier = Modifier) {
     Badge(stringResource(Res.string.task_late), MajesticIcons.schedule, Color.Transparent, colors.danger, modifier, outlined = true)
 }
 
+/** RF-MAN-03: the room of the task is blocked, so nobody reserves it. */
+@Composable
+fun TaskBlockedBadge(modifier: Modifier = Modifier) {
+    val colors = MajesticTheme.colors
+    Badge(stringResource(Res.string.task_blocked), MajesticIcons.block, colors.surfaceSunken, colors.inkMuted, modifier)
+}
+
+/** Decision 3A of the third PR of M14: the block waits for reception to move the guests. */
+@Composable
+fun TaskBlockPendingBadge(modifier: Modifier = Modifier) {
+    val colors = MajesticTheme.colors
+    Badge(stringResource(Res.string.task_block_pending), MajesticIcons.block, Color.Transparent, colors.warning, modifier, outlined = true)
+}
+
 /**
  * A task of the list (RF-TAR-01), to find it and open it with one touch: the room first, with the
  * priority beside it; then what it is about, its description in up to two lines, who has it and
@@ -82,6 +98,8 @@ fun TaskCard(
     isPendingToSend: Boolean = false,
     late: Boolean = false,
     highlighted: Boolean = false,
+    blocked: Boolean = false,
+    blockPending: Boolean = false,
     selected: Boolean = false,
 ) {
     val colors = MajesticTheme.colors
@@ -114,9 +132,11 @@ fun TaskCard(
             Text(text = title, style = typography.label, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(text = description, style = typography.body, color = colors.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             // On their own line, so on a narrow phone with large text they never squeeze the room.
-            if (isPendingToSend || late) {
+            if (isPendingToSend || late || blocked || blockPending) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
                     if (late) TaskLateBadge()
+                    if (blocked) TaskBlockedBadge()
+                    if (blockPending) TaskBlockPendingBadge()
                     if (isPendingToSend) PendingToSendBadge()
                 }
             }

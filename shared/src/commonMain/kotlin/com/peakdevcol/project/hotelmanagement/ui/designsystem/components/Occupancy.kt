@@ -50,6 +50,9 @@ data class OccupancyDay(
 enum class OccupancyTone {
     Confirmed,
     InHouse,
+
+    /** RF-MAN-03: the room is blocked for maintenance. */
+    Maintenance,
 }
 
 /** Something that holds the nights of a row from [firstColumn] to [lastColumn], both included. */
@@ -200,6 +203,7 @@ private fun Bar(bar: OccupancyBar, onClick: () -> Unit) {
     val (ground, ink) = when (bar.tone) {
         OccupancyTone.Confirmed -> colors.primarySoft to colors.onPrimarySoft
         OccupancyTone.InHouse -> colors.primary to colors.onPrimary
+        OccupancyTone.Maintenance -> colors.dangerSoft to colors.danger
     }
     val radius = MajesticRadius.small
     val shape = RoundedCornerShape(

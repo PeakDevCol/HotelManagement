@@ -5,7 +5,11 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomBoard
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
+import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.RoomBlockRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.SettingsRepository
+import kotlin.time.Clock
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTypeRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.UserRepository
@@ -28,14 +32,22 @@ class ObserveRoomBoardUseCase(
     private val roomRepository: RoomRepository,
     private val roomTypeRepository: RoomTypeRepository,
     private val reservationRepository: ReservationRepository,
+    private val roomBlockRepository: RoomBlockRepository,
+    private val settingsRepository: SettingsRepository,
+    private val clock: Clock = Clock.System,
 ) {
     operator fun invoke(): Flow<RoomBoard> = flow {
         val userId = authRepository.currentUserId()
         val userType = userId?.let { userRepository.observeUser(it).first()?.type }
         val canReceiveGuests = userType == UserType.RECEPTION || userType == UserType.ADMIN
         val stays = if (canReceiveGuests) reservationRepository.observeCheckedIn() else flowOf(emptyList())
+        // RF-MAN-03: the blocks that hold tonight, by room; the night counts by the operational day.
+        val blocksTonight = combine(roomBlockRepository.observeActiveBlocks(), settingsRepository.observeSettings()) { blocks, settings ->
+            val today = operationalDateOf(clock.now(), settings.operationalDayStartMinutes)
+            blocks.filter { it.holdsNight(today) }.associateBy { it.roomId }
+        }
         emitAll(
-            combine(roomRepository.observeRooms(), roomTypeRepository.observeRoomTypes(), userRepository.observeEmployees(), stays) { rooms, types, employees, checkedIn ->
+            combine(roomRepository.observeRooms(), roomTypeRepository.observeRoomTypes(), userRepository.observeEmployees(), stays, blocksTonight) { rooms, types, employees, checkedIn, blocks ->
                 val canManage = employees.any { it.id == userId && it.type == UserType.ADMIN }
                 val typesById = types.associateBy { it.id }
                 val names = employees.associate { it.id to it.fullName }
@@ -48,6 +60,7 @@ class ObserveRoomBoardUseCase(
                             type = typesById[room.roomTypeId],
                             housekeepingChangedByName = room.housekeepingChangedBy?.let(names::get),
                             stay = staysByRoom[room.id],
+                            block = blocks[room.id],
                         )
                     }
                 RoomBoard(

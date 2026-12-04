@@ -1,6 +1,13 @@
 package com.peakdevcol.project.hotelmanagement.di
 
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreRoomBlockRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreRoomTaskRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.RoomBlockRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.BlockRoomUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ExtendBlockUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.HotelToday
+import com.peakdevcol.project.hotelmanagement.domain.usecase.TakenNightsFinder
+import com.peakdevcol.project.hotelmanagement.domain.usecase.UnblockRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaskProgressRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignTaskUseCase
@@ -29,6 +36,12 @@ import org.koin.dsl.module
 /** Phase 4 (M14 and M15): the tasks of the rooms, in their own module so the main one does not keep growing. */
 internal val roomTasksModule = module {
     single { FirestoreRoomTaskRepository(firestore = lazy { Firebase.firestore }) } binds arrayOf(RoomTaskRepository::class, TaskProgressRepository::class)
+    single<RoomBlockRepository> { FirestoreRoomBlockRepository(firestore = lazy { Firebase.firestore }) }
+    factory { HotelToday(settingsRepository = get()) }
+    factoryOf(::TakenNightsFinder)
+    factoryOf(::BlockRoomUseCase)
+    factoryOf(::ExtendBlockUseCase)
+    factoryOf(::UnblockRoomUseCase)
 
     factoryOf(::TaskStepRunner)
     factoryOf(::ObserveTaskBoardUseCase)
@@ -55,6 +68,9 @@ internal val roomTasksModule = module {
             cancelTask = get(),
             assignTask = get(),
             observeAssignees = get(),
+            blockRoom = get(),
+            extendBlock = get(),
+            unblockRoom = get(),
         )
     }
     viewModelOf(::ReportDamageViewModel)

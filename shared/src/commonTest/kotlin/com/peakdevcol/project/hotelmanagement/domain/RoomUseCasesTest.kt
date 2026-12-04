@@ -21,6 +21,8 @@ import com.peakdevcol.project.hotelmanagement.fakes.room
 import com.peakdevcol.project.hotelmanagement.fakes.roomType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomBlockRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeSettingsRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -159,7 +161,7 @@ class RoomUseCasesTest {
 
     // ---- RF-HAB-04: the board
 
-    private fun board(userId: String) = ObserveRoomBoardUseCase(FakeAuthRepository(userId = userId), users, rooms, types, FakeReservationRepository())
+    private fun board(userId: String) = ObserveRoomBoardUseCase(FakeAuthRepository(userId = userId), users, rooms, types, FakeReservationRepository(), FakeRoomBlockRepository(), FakeSettingsRepository())
 
     @Test
     fun everyEmployeeSeesTheActiveRoomsByFloorAndNumberWithTheirType() = runTest {

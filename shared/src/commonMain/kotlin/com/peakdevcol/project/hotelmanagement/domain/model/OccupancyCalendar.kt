@@ -43,13 +43,15 @@ data class OccupancyPeriod(val span: OccupancySpan, val firstDay: CalendarDate) 
     }
 }
 
-/** A row of the calendar: a room and the reservations that hold its nights in the period. */
+/** A row of the calendar: a room and the reservations and blocks that hold its nights in the period. */
 data class OccupancyRoom(
     val room: Room,
     /** Null when the type no longer exists. */
     val typeName: String?,
     /** By arrival. */
     val reservations: List<Reservation>,
+    /** RF-RES-04 and RF-MAN-03: the blocks, by their first night. */
+    val blocks: List<RoomBlock> = emptyList(),
 )
 
 /** RF-RES-04: the rooms by day, with each reservation that holds them. */
@@ -62,7 +64,11 @@ data class OccupancyCalendar(
 }
 
 /** Whether the reservation holds at least one night of the period. */
-fun Reservation.holdsANightIn(period: OccupancyPeriod): Boolean = stay.checkIn <= period.lastDay && stay.checkOut > period.firstDay
+fun Reservation.holdsANightIn(period: OccupancyPeriod): Boolean = stay.holdsANightIn(period)
+
+fun RoomBlock.holdsANightIn(period: OccupancyPeriod): Boolean = stay.holdsANightIn(period)
+
+private fun Stay.holdsANightIn(period: OccupancyPeriod): Boolean = nightCount > 0 && checkIn <= period.lastDay && checkOut > period.firstDay
 
 /**
  * Decision 1A of the third PR of M11: a free night touched on the calendar starts a new

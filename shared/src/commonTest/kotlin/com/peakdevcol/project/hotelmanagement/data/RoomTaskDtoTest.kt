@@ -94,7 +94,7 @@ class RoomTaskDtoTest {
 
         assertEquals(TaskEventDto(type = "returned", by = "carlos", at = Timestamp.ServerTimestamp, note = "Falta un repuesto"), dto)
         assertEquals(TaskEventType.RETURNED, dto.copy(at = null).toEvent("e")?.type)
-        assertNull(dto.copy(type = "blocked").toEvent("e"))
+        assertNull(dto.copy(type = "inspected").toEvent("e"))
     }
 
     @Test
@@ -105,7 +105,10 @@ class RoomTaskDtoTest {
             listOf("electricity", "plumbing", "air_conditioning", "tv_internet", "locksmith", "furniture", "other"),
             DamageCategory.entries.map { it.code() },
         )
-        assertEquals(listOf("taken", "started", "returned", "finished", "cancelled", "assigned"), TaskEventType.entries.map { it.code() })
+        assertEquals(
+            listOf("taken", "started", "returned", "finished", "cancelled", "assigned", "blocked", "block_extended", "unblocked", "block_requested"),
+            TaskEventType.entries.map { it.code() },
+        )
     }
 
     @Test

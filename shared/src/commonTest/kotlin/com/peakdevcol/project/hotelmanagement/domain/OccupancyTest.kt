@@ -13,6 +13,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.room
 import com.peakdevcol.project.hotelmanagement.fakes.roomType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomBlockRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -63,7 +64,7 @@ class OccupancyTest {
             reservation("in-house", roomId = "r-305", checkIn = "2026-11-21", checkOut = "2026-11-23", roomNumber = 305).copy(state = ReservationState.CHECKED_IN),
         )
 
-        val calendar = ObserveOccupancyUseCase(reservations, rooms, FakeRoomTypeRepository(roomType("double", "Doble")))(twoWeeks).first()
+        val calendar = ObserveOccupancyUseCase(reservations, rooms, FakeRoomTypeRepository(roomType("double", "Doble")), FakeRoomBlockRepository())(twoWeeks).first()
 
         assertEquals(listOf(101, 204, 305), calendar.rooms.map { it.room.number }, "an inactive room shows only while a stay holds it")
         assertEquals(listOf("long", "later"), calendar.rooms.first { it.room.number == 204 }.reservations.map { it.id })
