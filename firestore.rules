@@ -1136,9 +1136,10 @@ service cloud.firestore {
       allow delete: if isReceptionOrAdmin() && isReleasedByItsReservation(resource.data);
     }
 
-    // Tasks of the rooms (section 6.11, M14). The first PR brings the damages that maintenance
-    // repairs: report, take, start, give back, finish and cancel. They hold no personal data, so
-    // every active employee reads them; the app shows each one the tasks of its area (RF-TAR-01).
+    // Tasks of the rooms (section 6.11, M14): the damages that maintenance repairs. Report, take,
+    // start, give back, finish and cancel (first PR), and assign to an employee or a provider
+    // (second PR). They hold no personal data, so every active employee reads them; the app shows
+    // each one the tasks of its area (RF-TAR-01).
     match /RoomTasks/{taskId} {
       // Section 3: an administrator, or a basic employee of maintenance. Reception does not do tasks.
       function doesMaintenance() {
@@ -1148,6 +1149,27 @@ service cloud.firestore {
 
       function isText(value, maxSize) {
         return value is string && value.size() > 0 && value.size() <= maxSize;
+      }
+
+      // Who moves the task: whoever has it, or reception and the administrators when a provider has it (P36).
+      function holdsTask() {
+        return resource.data.get('assignedTo', null) == request.auth.uid
+          || (resource.data.get('provider', null) != null && isReceptionOrAdmin());
+      }
+
+      // RF-MAN-04 with decision 3A of the second PR of M14: a name and a phone of 7 to 15 digits.
+      function isValidProvider(provider) {
+        return provider.keys().hasAll(['name', 'phone'])
+          && provider.keys().hasOnly(['name', 'phone'])
+          && isText(provider.name, 100)
+          && provider.phone is string
+          && provider.phone.matches('[0-9]{7,15}');
+      }
+
+      // RF-TAR-02 with decision 1A of the second PR of M14: an active basic employee of maintenance.
+      function isMaintenanceEmployee(employeeId) {
+        let employee = get(/databases/$(database)/documents/Users/$(employeeId)).data;
+        return employee.active == true && employee.type == 'basic' && employee.area == 'maintenance';
       }
 
       // RF-MAN-01 with decision 3A of M14: any employee reports a damage of an active room. It
@@ -1187,6 +1209,7 @@ service cloud.firestore {
         let after = request.resource.data;
         return resource.data.state == 'pending'
           && resource.data.get('assignedTo', null) == null
+          && resource.data.get('provider', null) == null
           && after.state == 'pending'
           && after.assignedTo == request.auth.uid
           && after.takenAt == request.time
@@ -1200,7 +1223,7 @@ service cloud.firestore {
         let before = resource.data;
         let after = request.resource.data;
         return before.state == 'pending'
-          && before.get('assignedTo', null) == request.auth.uid
+          && holdsTask()
           && after.state == 'in_progress'
           && (before.get('startedAt', null) == null
             ? after.startedAt == request.time && isSignedWith('started', ['state', 'startedAt'])
@@ -1211,7 +1234,7 @@ service cloud.firestore {
       function isReturning() {
         let after = request.resource.data;
         return resource.data.state == 'in_progress'
-          && resource.data.assignedTo == request.auth.uid
+          && holdsTask()
           && after.state == 'pending'
           && isText(after.notes, 500)
           && isSignedWith('returned', ['state', 'notes']);
@@ -1233,11 +1256,28 @@ service cloud.firestore {
       function isFinishing() {
         let after = request.resource.data;
         return resource.data.state == 'in_progress'
-          && resource.data.assignedTo == request.auth.uid
+          && holdsTask()
           && after.state == 'done'
           && after.finishedAt == request.time
           && isValidResolution(after.resolution)
           && isSignedWith('finished', ['state', 'finishedAt', 'resolution']);
+      }
+
+      // RF-TAR-02 and RF-MAN-04 with decisions 1A to 3A of the second PR of M14: reception or an
+      // administrator gives an open task to an employee of maintenance, to a provider or to nobody.
+      // It stays pending in its new hands, keeping its first start, with the time it was assigned.
+      function isAssigning() {
+        let after = request.resource.data;
+        let assignedTo = after.get('assignedTo', null);
+        let provider = after.get('provider', null);
+        return resource.data.state in ['pending', 'in_progress']
+          && after.state == 'pending'
+          && isReceptionOrAdmin()
+          && (assignedTo == null || provider == null)
+          && (assignedTo == null || isMaintenanceEmployee(assignedTo))
+          && (provider == null || isValidProvider(provider))
+          && (assignedTo == null && provider == null ? after.get('takenAt', null) == null : after.takenAt == request.time)
+          && isSignedWith('assigned', ['state', 'assignedTo', 'provider', 'takenAt']);
       }
 
       // RF-TAR-06: only an administrator cancels a task, always with a reason.
@@ -1258,21 +1298,27 @@ service cloud.firestore {
         && (request.resource.data.state == 'cancelled' ? isCancelling()
           : request.resource.data.state == 'done' ? isFinishing()
           : request.resource.data.state == 'in_progress' ? isStarting()
+          : getAfter(/databases/$(database)/documents/RoomTasks/$(taskId)/events/$(request.resource.data.lastEventId)).data.type == 'assigned' ? isAssigning()
           : resource.data.state == 'in_progress' ? isReturning() : isTaking());
       // RNF-11: tasks are cancelled, never deleted.
       allow delete: if false;
 
       // RNF-11: the history. An event is written together with the change it explains, and is never
-      // changed. Giving back and cancelling say why in its note.
+      // changed. Giving back and cancelling say why in its note; assigning, who got the task.
       match /events/{eventId} {
         function isEventOfTheChange(event) {
+          let task = getAfter(/databases/$(database)/documents/RoomTasks/$(taskId)).data;
           return event.keys().hasAll(['type', 'by', 'at'])
-            && event.keys().hasOnly(['type', 'by', 'at', 'note'])
-            && event.type in ['taken', 'started', 'returned', 'finished', 'cancelled']
+            && event.keys().hasOnly(['type', 'by', 'at', 'note', 'assignedTo', 'providerName'])
+            && event.type in ['taken', 'started', 'returned', 'finished', 'cancelled', 'assigned']
             && event.by == request.auth.uid
             && event.at == request.time
             && (event.type in ['returned', 'cancelled'] ? isText(event.get('note', null), 500) : event.get('note', null) == null)
-            && getAfter(/databases/$(database)/documents/RoomTasks/$(taskId)).data.lastEventId == eventId;
+            && (event.type == 'assigned'
+              ? event.get('assignedTo', null) == task.get('assignedTo', null)
+                && event.get('providerName', null) == (task.get('provider', null) == null ? null : task.provider.name)
+              : event.get('assignedTo', null) == null && event.get('providerName', null) == null)
+            && task.lastEventId == eventId;
         }
 
         allow read: if isActiveEmployee();
@@ -1288,7 +1334,8 @@ service cloud.firestore {
       // The parameters of each phase are optional, so a document saved before them is still valid.
       function isValidHotelSettings(settings) {
         return settings.keys().hasOnly(['operationalDayStartMinutes', 'lateToleranceMinutes', 'maxOpenEntryHours',
-            'hotelLatitude', 'hotelLongitude', 'zoneRadiusMeters', 'minAccuracyMeters', 'updatedBy', 'updatedAt'])
+            'hotelLatitude', 'hotelLongitude', 'zoneRadiusMeters', 'minAccuracyMeters', 'maintenanceUrgentHours',
+            'maintenanceNormalDays', 'updatedBy', 'updatedAt'])
           && settings.operationalDayStartMinutes is int
           && settings.operationalDayStartMinutes >= 0
           && settings.operationalDayStartMinutes < 1440
@@ -1299,6 +1346,9 @@ service cloud.firestore {
           && (settings.get('hotelLongitude', null) == null || (settings.hotelLongitude is number && settings.hotelLongitude >= -180 && settings.hotelLongitude <= 180))
           && (!('zoneRadiusMeters' in settings) || (settings.zoneRadiusMeters is int && settings.zoneRadiusMeters >= 20 && settings.zoneRadiusMeters <= 2000))
           && (!('minAccuracyMeters' in settings) || (settings.minAccuracyMeters is int && settings.minAccuracyMeters >= 10 && settings.minAccuracyMeters <= 500))
+          // Decision 6A of the second PR of M14: the hours of an urgent maintenance and the days of a normal one.
+          && (!('maintenanceUrgentHours' in settings) || (settings.maintenanceUrgentHours is int && settings.maintenanceUrgentHours >= 1 && settings.maintenanceUrgentHours <= 24))
+          && (!('maintenanceNormalDays' in settings) || (settings.maintenanceNormalDays is int && settings.maintenanceNormalDays >= 1 && settings.maintenanceNormalDays <= 30))
           && settings.updatedBy == request.auth.uid
           && settings.updatedAt == request.time;
       }
