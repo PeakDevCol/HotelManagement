@@ -20,6 +20,13 @@ data class HotelSettings(
     val hotelLongitude: Double? = null,
     val zoneRadiusMeters: Int = DEFAULT_ZONE_RADIUS_METERS,
     val minAccuracyMeters: Int = DEFAULT_MIN_ACCURACY_METERS,
+    /**
+     * Section 6.13 with decision 6A of the second PR of M14: how long a maintenance task has to
+     * start. Urgent ones in hours and normal ones in days; high ones the same operational day and
+     * low ones without a deadline.
+     */
+    val maintenanceUrgentHours: Int = DEFAULT_MAINTENANCE_URGENT_HOURS,
+    val maintenanceNormalDays: Int = DEFAULT_MAINTENANCE_NORMAL_DAYS,
     /** Who made the last change and when. Both are null while nobody has changed the defaults. */
     val updatedBy: String? = null,
     val updatedAt: Instant? = null,
@@ -42,6 +49,10 @@ data class HotelSettings(
         const val DEFAULT_MIN_ACCURACY_METERS = 100
         val ZONE_RADIUS_RANGE = 20..2_000
         val MIN_ACCURACY_RANGE = 10..500
+        const val DEFAULT_MAINTENANCE_URGENT_HOURS = 1
+        const val DEFAULT_MAINTENANCE_NORMAL_DAYS = 3
+        val MAINTENANCE_URGENT_HOURS_RANGE = 1..24
+        val MAINTENANCE_NORMAL_DAYS_RANGE = 1..30
     }
 }
 
@@ -55,6 +66,7 @@ sealed class SettingsError(message: String) : Exception(message) {
     data object InvalidTime : SettingsError("The time is not a valid time of the day")
     data object InvalidAttendanceRules : SettingsError("The tolerance or the hours are out of range")
     data object InvalidZone : SettingsError("The location, radius or accuracy are out of range")
+    data object InvalidMaintenanceTimes : SettingsError("The hours or the days to start a maintenance are out of range")
     data object NoSession : SettingsError("There is no logged-in employee")
     data object NotAllowed : SettingsError("Only an administrator changes the settings")
     data object Network : SettingsError("The server could not be reached")

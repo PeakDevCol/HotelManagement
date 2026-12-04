@@ -3,7 +3,11 @@ package com.peakdevcol.project.hotelmanagement.di
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreRoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaskProgressRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveAssigneesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskAlertsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveMaintenanceTimesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskBoardUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskHistoryUseCase
@@ -35,6 +39,10 @@ internal val roomTasksModule = module {
     factoryOf(::ReturnTaskUseCase)
     factoryOf(::FinishTaskUseCase)
     factoryOf(::CancelTaskUseCase)
+    factoryOf(::AssignTaskUseCase)
+    factory { ObserveAssigneesUseCase(userRepository = get(), teamAttendanceRepository = get(), settingsRepository = get()) }
+    factoryOf(::ObserveTaskAlertsUseCase)
+    factoryOf(::SaveMaintenanceTimesUseCase)
 
     viewModel {
         TasksViewModel(
@@ -45,6 +53,8 @@ internal val roomTasksModule = module {
             returnTask = get(),
             finishTask = get(),
             cancelTask = get(),
+            assignTask = get(),
+            observeAssignees = get(),
         )
     }
     viewModelOf(::ReportDamageViewModel)

@@ -8,6 +8,7 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toFirestoreMap
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toRoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskAssignee
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
@@ -58,7 +59,7 @@ internal class FirestoreRoomTaskRepository(
         offlineWrite { tasks.document(task.id).set(task.toNewDto()) }
 
     override suspend fun apply(taskId: String, step: TaskStep): Result<Unit> = when (step) {
-        is TaskStep.Take -> take(taskId, step)
+        is TaskStep.Take, is TaskStep.Assign -> onlineChange(taskId, step)
         else -> offlineWrite {
             val batch = firestore.value.batch()
             batch.update(tasks.document(taskId), *step.fields())
@@ -67,11 +68,12 @@ internal class FirestoreRoomTaskRepository(
         }
     }
 
-    // RF-TAR-03: the transaction reads the task from the server, so two people never take the same
-    // one. It cannot run without connection.
-    private suspend fun take(taskId: String, step: TaskStep.Take): Result<Unit> = try {
+    // RF-TAR-03 and RF-TAR-05: taking and assigning read the task from the server in a transaction,
+    // so two people never take the same one and nobody assigns a task that was just closed. They
+    // cannot run without connection.
+    private suspend fun onlineChange(taskId: String, step: TaskStep): Result<Unit> = try {
         withTimeoutOrNull(transactionWait) {
-            firestore.value.runTransaction { takeIn(this, taskId, step) }
+            firestore.value.runTransaction { changeIn(this, taskId, step) }
         } ?: Result.failure(TaskError.NoConnection)
     } catch (e: CancellationException) {
         throw e
@@ -79,11 +81,15 @@ internal class FirestoreRoomTaskRepository(
         Result.failure(e.toTaskError())
     }
 
-    private suspend fun takeIn(transaction: Transaction, taskId: String, step: TaskStep.Take): Result<Unit> {
+    private suspend fun changeIn(transaction: Transaction, taskId: String, step: TaskStep): Result<Unit> {
         val reference = tasks.document(taskId)
         val snapshot = transaction.get(reference)
         val task = if (snapshot.exists) snapshot.data<RoomTaskDto>(ServerTimestampBehavior.ESTIMATE).toRoomTask(taskId) else null
-        if (task == null || task.state != TaskState.PENDING || task.assignedTo != null) return Result.failure(TaskError.Changed)
+        val stillPossible = when (step) {
+            is TaskStep.Take -> task?.state == TaskState.PENDING && task.isFree
+            else -> task?.isOpen == true
+        }
+        if (!stillPossible) return Result.failure(TaskError.Changed)
         transaction.update(reference, *step.fields())
         transaction.set(reference.collection(TASK_EVENTS).document(step.event.id), step.event.toNewDto())
         return Result.success(Unit)
@@ -120,8 +126,25 @@ internal class FirestoreRoomTaskRepository(
                 "resolution" to resolution.toFirestoreMap(),
             )
             is TaskStep.Cancel -> arrayOf(STATE_FIELD to TaskState.CANCELLED.code(), "cancelReason" to event.note)
+            is TaskStep.Assign -> assignmentFields(assignee)
         }
         return change + signature
+    }
+
+    // Decision 2A of the second PR of M14: the task is pending in its new hands, since whoever had
+    // it may have left it half done. Left free, it has nobody and no time it was taken.
+    private fun assignmentFields(assignee: TaskAssignee): Array<Pair<String, Any?>> {
+        val (assignedTo, provider) = when (assignee) {
+            is TaskAssignee.Employee -> assignee.employeeId to null
+            is TaskAssignee.Provider -> null to assignee.provider.toFirestoreMap()
+            TaskAssignee.Nobody -> null to null
+        }
+        return arrayOf(
+            STATE_FIELD to TaskState.PENDING.code(),
+            "assignedTo" to assignedTo,
+            "provider" to provider,
+            "takenAt" to if (assignee == TaskAssignee.Nobody) null else FieldValue.serverTimestamp,
+        )
     }
 
     private fun Exception.toTaskError(): TaskError = when ((this as? FirebaseFirestoreException)?.code) {

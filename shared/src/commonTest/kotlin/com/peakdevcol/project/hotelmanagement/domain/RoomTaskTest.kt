@@ -9,6 +9,13 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskAlerts
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskProvider
+import com.peakdevcol.project.hotelmanagement.domain.model.canBeAssigned
+import com.peakdevcol.project.hotelmanagement.domain.model.isLate
+import com.peakdevcol.project.hotelmanagement.domain.model.startDeadline
 import com.peakdevcol.project.hotelmanagement.domain.model.actionsFor
 import com.peakdevcol.project.hotelmanagement.domain.model.sees
 import com.peakdevcol.project.hotelmanagement.fakes.damageTask
@@ -17,6 +24,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.technician
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
@@ -56,15 +64,15 @@ class RoomTaskTest {
     fun receptionAndTheOtherAreasDoNotDoMaintenanceTasks() {
         val free = damageTask("free")
 
-        assertTrue(free.actionsFor(reception).isEmpty())
+        assertEquals(listOf(TaskAction.ASSIGN), free.actionsFor(reception))
         assertTrue(free.actionsFor(waiter).isEmpty())
         assertTrue(free.actionsFor(technician("ana", "Ana").copy(area = UserArea.HOUSEKEEPING)).isEmpty())
     }
 
     @Test
     fun anAdministratorTakesFreeTasksAndCancelsAnyOpenOne() {
-        assertEquals(listOf(TaskAction.TAKE, TaskAction.CANCEL), damageTask("free").actionsFor(admin))
-        assertEquals(listOf(TaskAction.CANCEL), damageTask("doing", state = TaskState.IN_PROGRESS, assignedTo = "carlos").actionsFor(admin))
+        assertEquals(listOf(TaskAction.TAKE, TaskAction.ASSIGN, TaskAction.CANCEL), damageTask("free").actionsFor(admin))
+        assertEquals(listOf(TaskAction.ASSIGN, TaskAction.CANCEL), damageTask("doing", state = TaskState.IN_PROGRESS, assignedTo = "carlos").actionsFor(admin))
         assertTrue(damageTask("done", state = TaskState.DONE, assignedTo = "carlos").actionsFor(admin).isEmpty())
     }
 
@@ -114,5 +122,80 @@ class RoomTaskTest {
         )
 
         assertEquals(listOf(TaskGroup.UNASSIGNED, TaskGroup.OTHERS), board.groups.map { it.first })
+    }
+
+    @Test
+    fun receptionAndTheAdministratorsAssignAnyOpenTask() {
+        val free = damageTask("free")
+
+        assertEquals(listOf(TaskAction.ASSIGN), free.actionsFor(reception))
+        assertEquals(listOf(TaskAction.TAKE, TaskAction.ASSIGN, TaskAction.CANCEL), free.actionsFor(admin))
+        assertTrue(TaskAction.ASSIGN !in free.actionsFor(carlos))
+        assertTrue(damageTask("done", state = TaskState.DONE).actionsFor(reception).isEmpty())
+    }
+
+    @Test
+    fun aTaskWithAProviderIsMovedByReceptionAndNotTakenByMaintenance() {
+        val provider = TaskProvider("Refrigeración Andina", "3001234567")
+        val pending = damageTask("pending").copy(provider = provider)
+        val inProgress = damageTask("doing", state = TaskState.IN_PROGRESS).copy(provider = provider)
+
+        assertEquals(listOf(TaskAction.START, TaskAction.ASSIGN), pending.actionsFor(reception))
+        assertEquals(listOf(TaskAction.FINISH, TaskAction.RETURN, TaskAction.ASSIGN), inProgress.actionsFor(reception))
+        assertTrue(pending.actionsFor(carlos).isEmpty())
+        assertFalse(carlos.sees(pending))
+        assertFalse(pending.isFree)
+    }
+
+    @Test
+    fun onlyActiveBasicEmployeesOfMaintenanceAreAssigned() {
+        assertTrue(carlos.canBeAssigned(TaskKind.MAINTENANCE))
+        assertFalse(carlos.copy(active = false).canBeAssigned(TaskKind.MAINTENANCE))
+        assertFalse(admin.copy(area = UserArea.MAINTENANCE).canBeAssigned(TaskKind.MAINTENANCE))
+        assertFalse(waiter.canBeAssigned(TaskKind.MAINTENANCE))
+    }
+
+    @Test
+    fun eachPriorityHasItsOwnTimeToStart() {
+        // Reported at 10:00 p. m. of Monday, December 1, in Colombia: the operational day starts at 6:00 a. m.
+        val reportedAt = Instant.parse("2026-12-02T03:00:00Z")
+        val settings = HotelSettings(maintenanceUrgentHours = 2, maintenanceNormalDays = 3)
+        fun deadline(priority: TaskPriority) = damageTask("t", priority = priority, createdAt = reportedAt).startDeadline(settings)
+
+        assertEquals(Instant.parse("2026-12-02T05:00:00Z"), deadline(TaskPriority.URGENT))
+        assertEquals(Instant.parse("2026-12-02T11:00:00Z"), deadline(TaskPriority.HIGH))
+        assertEquals(Instant.parse("2026-12-05T03:00:00Z"), deadline(TaskPriority.NORMAL))
+        assertNull(deadline(TaskPriority.LOW))
+    }
+
+    @Test
+    fun aTaskIsLateOnlyWhileNobodyHasStartedIt() {
+        val reportedAt = Instant.parse("2026-12-02T13:00:00Z")
+        val urgent = damageTask("t", priority = TaskPriority.URGENT, createdAt = reportedAt)
+        val settings = HotelSettings()
+        val later = Instant.parse("2026-12-02T14:30:00Z")
+
+        assertFalse(urgent.isLate(Instant.parse("2026-12-02T13:30:00Z"), settings))
+        assertTrue(urgent.isLate(later, settings))
+        assertFalse(urgent.copy(state = TaskState.IN_PROGRESS).isLate(later, settings))
+        assertFalse(urgent.copy(startedAt = reportedAt).isLate(later, settings))
+        assertFalse(urgent.copy(priority = TaskPriority.LOW).isLate(later, settings))
+    }
+
+    @Test
+    fun theAlertsCountTheUrgentOnesAndWhatWaitsForEachOne() {
+        val tasks = listOf(
+            damageTask("urgent-free", priority = TaskPriority.URGENT),
+            damageTask("mine", assignedTo = "carlos"),
+            damageTask("mine-doing", state = TaskState.IN_PROGRESS, assignedTo = "carlos"),
+            damageTask("urgent-mario", priority = TaskPriority.URGENT, assignedTo = "mario"),
+        ).map { TaskListing(it, 305, null) }
+
+        val maintenance = TaskBoard(user = carlos, tasks = tasks.filter { carlos.sees(it.task) }).alerts
+        val front = TaskBoard(user = reception, tasks = tasks).alerts
+
+        assertEquals(TaskAlerts(urgentNotStarted = 1, needingAttention = 2), maintenance)
+        assertEquals(TaskAlerts(urgentNotStarted = 2, needingAttention = 1), front)
+        assertEquals(TaskAlerts(), TaskBoard().alerts)
     }
 }

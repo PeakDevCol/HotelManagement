@@ -1135,8 +1135,42 @@
     <string name="task_error_minutes">Escribe de 1 minuto a una semana (10.080 minutos)</string>
     <string name="task_error_blank_reason">Escribe el motivo</string>
     <string name="task_error_changed">La tarea cambió mientras tanto. Revisa la lista.</string>
-    <string name="task_error_no_connection">Tomar una tarea necesita conexión. Inténtalo cuando vuelva.</string>
+    <string name="task_error_no_connection">Tomar o asignar una tarea necesita conexión. Inténtalo cuando vuelva.</string>
     <string name="task_error_not_allowed">No tienes permiso para hacer esto.</string>
     <string name="task_error_no_session">Tu sesión terminó. Vuelve a iniciar sesión.</string>
     <string name="task_error_unknown">No se pudo guardar. Inténtalo de nuevo.</string>
+    <!-- M14, segundo PR: asignar, proveedor externo, urgencias y tiempos objetivo -->
+    <string name="task_assign">Asignar</string>
+    <string name="task_reassign">Reasignar</string>
+    <string name="task_assign_title">Asignar la tarea</string>
+    <string name="task_assign_employees">Mantenimiento</string>
+    <string name="task_assign_on_shift">En turno</string>
+    <string name="task_assign_no_employees">No hay empleados activos de mantenimiento.</string>
+    <string name="task_assign_provider">Proveedor externo</string>
+    <string name="task_assign_nobody">Dejarla sin asignar</string>
+    <string name="task_assign_in_progress_hint">Está en curso: vuelve a pendiente en las manos nuevas.</string>
+    <string name="task_assign_loading">Buscando quién está en turno…</string>
+    <string name="task_provider_name">Nombre del proveedor</string>
+    <string name="task_provider_phone">Teléfono</string>
+    <string name="task_provider_holder">La tiene el proveedor %1$s · %2$s</string>
+    <string name="task_provider_meta">Proveedor: %1$s</string>
+    <string name="task_provider_hint">Recepción y administración registran cuando empieza, se devuelve o se termina.</string>
+    <string name="task_event_assigned">Asignada a %2$s por %1$s</string>
+    <string name="task_event_assigned_provider">Pasada al proveedor %2$s por %1$s</string>
+    <string name="task_event_unassigned">Dejada sin asignar por %1$s</string>
+    <string name="task_done_assign">Asignaste la tarea de la habitación %1$d</string>
+    <string name="task_error_invalid_assignee">Elige un empleado activo de mantenimiento</string>
+    <string name="task_error_blank_provider">Escribe el nombre del proveedor</string>
+    <string name="task_error_provider_phone">Escribe un teléfono de 7 a 15 dígitos</string>
+    <string name="task_late">Atrasada</string>
+    <plurals name="tasks_urgent_banner">
+        <item quantity="one">%1$d tarea urgente sin iniciar</item>
+        <item quantity="other">%1$d tareas urgentes sin iniciar</item>
+    </plurals>
+    <string name="tasks_urgent_open">Ver</string>
+    <string name="settings_maintenance_title">Tiempos de mantenimiento</string>
+    <string name="settings_maintenance_hint">Cuánto tiene una tarea para empezar. Alta: el mismo día operativo. Baja: sin plazo. La que no empieza a tiempo se marca como atrasada.</string>
+    <string name="settings_maintenance_urgent_hours">Urgente: horas</string>
+    <string name="settings_maintenance_normal_days">Normal: días</string>
+    <string name="settings_maintenance_error">Urgente va de 1 a 24 horas y normal, de 1 a 30 días.</string>
 </resources>

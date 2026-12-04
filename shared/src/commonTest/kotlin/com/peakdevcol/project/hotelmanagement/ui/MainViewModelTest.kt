@@ -21,6 +21,16 @@ import com.peakdevcol.project.hotelmanagement.fakes.order
 import com.peakdevcol.project.hotelmanagement.ui.main.LogOutDialog
 import com.peakdevcol.project.hotelmanagement.ui.main.MainIntent
 import com.peakdevcol.project.hotelmanagement.ui.main.MainViewModel
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskAlertsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskBoardUseCase
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeSettingsRepository
+import com.peakdevcol.project.hotelmanagement.fakes.room
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskAlerts
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
+import com.peakdevcol.project.hotelmanagement.fakes.damageTask
+import com.peakdevcol.project.hotelmanagement.fakes.technician
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -31,6 +41,8 @@ class MainViewModelTest : MainDispatcherTest() {
     private val orders = FakeOrderRepository()
     private val users = FakeUserRepository(employee("uid-1", "Ana Gómez"), employee("admin", "Juan Felipe", type = UserType.ADMIN))
     private val pendingAdditions = FakePendingAdditionRepository()
+    private val rooms = FakeRoomRepository(room("r-305", 305))
+    private val tasks = FakeRoomTaskRepository()
 
     private fun viewModel() =
         MainViewModel(
@@ -40,6 +52,7 @@ class MainViewModelTest : MainDispatcherTest() {
             reconcilePendingAdditions = ReconcilePendingAdditionsUseCase(orders, pendingAdditions),
             dismissRejectedAdditions = DismissRejectedAdditionsUseCase(pendingAdditions),
             logOut = LogOutUseCase(auth, orders, pendingAdditions),
+            observeTaskAlerts = ObserveTaskAlertsUseCase(auth, users, ObserveTaskBoardUseCase(auth, users, rooms, tasks, FakeSettingsRepository())),
         )
 
     @Test
@@ -172,5 +185,25 @@ class MainViewModelTest : MainDispatcherTest() {
         val sections = viewModel().state.value.navigation?.sections.orEmpty()
         assertTrue(AppSection.EMPLOYEES in sections)
         assertTrue(AppSection.INVENTORY in sections)
+    }
+
+    @Test
+    fun maintenanceIsWarnedOfUrgentTasksAndCountsWhatWaitsForIt() {
+        users.save(technician("uid-1", "Ana Gómez"))
+        val viewModel = viewModel()
+        assertEquals(TaskAlerts(), viewModel.state.value.taskAlerts)
+
+        tasks.tasks.value = listOf(damageTask("urgent", priority = TaskPriority.URGENT), damageTask("normal", roomId = "r-305"))
+
+        assertEquals(TaskAlerts(urgentNotStarted = 1, needingAttention = 2), viewModel.state.value.taskAlerts)
+        assertEquals(2, viewModel.state.value.badgeOf(AppSection.TASKS))
+        assertEquals(0, viewModel.state.value.badgeOf(AppSection.ROOMS))
+    }
+
+    @Test
+    fun aWaiterIsNotWarnedOfTasks() {
+        tasks.tasks.value = listOf(damageTask("urgent", priority = TaskPriority.URGENT))
+
+        assertEquals(TaskAlerts(), viewModel().state.value.taskAlerts)
     }
 }

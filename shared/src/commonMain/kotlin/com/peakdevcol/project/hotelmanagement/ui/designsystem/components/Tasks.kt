@@ -3,6 +3,8 @@ package com.peakdevcol.project.hotelmanagement.ui.designsystem.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.task_late
 import com.peakdevcol.project.hotelmanagement.resources.task_priority_high
 import com.peakdevcol.project.hotelmanagement.resources.task_priority_low
 import com.peakdevcol.project.hotelmanagement.resources.task_priority_normal
@@ -52,11 +55,20 @@ fun TaskStateBadge(state: TaskState, modifier: Modifier = Modifier) {
     Badge(stringResource(look.label), look.icon, look.container, look.content, modifier)
 }
 
+/** Decision 5A of the second PR of M14: the task did not start within its target time. */
+@Composable
+fun TaskLateBadge(modifier: Modifier = Modifier) {
+    val colors = MajesticTheme.colors
+    Badge(stringResource(Res.string.task_late), MajesticIcons.schedule, Color.Transparent, colors.danger, modifier, outlined = true)
+}
+
 /**
  * A task of the list (RF-TAR-01), to find it and open it with one touch: the room first, with the
  * priority beside it; then what it is about, its description in up to two lines, who has it and
- * how long ago it was reported, and its state. [selected] marks the one open beside the list.
+ * how long ago it was reported, and its state. [highlighted] marks an urgent one with the color of
+ * danger (RF-MAN-02), [late] one that did not start in time, and [selected] the one open beside the list.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TaskCard(
     room: String,
@@ -68,17 +80,24 @@ fun TaskCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isPendingToSend: Boolean = false,
+    late: Boolean = false,
+    highlighted: Boolean = false,
     selected: Boolean = false,
 ) {
     val colors = MajesticTheme.colors
     val typography = MajesticTheme.typography
+    val border = when {
+        selected -> BorderStroke(2.dp, colors.primary)
+        highlighted -> BorderStroke(2.dp, colors.danger)
+        else -> BorderStroke(1.dp, colors.line)
+    }
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MajesticRadius.large),
         color = colors.surfaceRaised,
         contentColor = colors.ink,
-        border = if (selected) BorderStroke(2.dp, colors.primary) else BorderStroke(1.dp, colors.line),
+        border = border,
     ) {
         Column(modifier = Modifier.padding(MajesticSpacing.space4), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3)) {
@@ -94,8 +113,13 @@ fun TaskCard(
             }
             Text(text = title, style = typography.label, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(text = description, style = typography.body, color = colors.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            // On its own line, so on a narrow phone with large text it never squeezes the room.
-            if (isPendingToSend) PendingToSendBadge()
+            // On their own line, so on a narrow phone with large text they never squeeze the room.
+            if (isPendingToSend || late) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
+                    if (late) TaskLateBadge()
+                    if (isPendingToSend) PendingToSendBadge()
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = MajesticSpacing.space2),
                 verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.domain.model
 
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
 /** Section 6.11: who does a task. Maintenance comes with M14; cleaning joins with M15. */
@@ -42,6 +44,9 @@ enum class TaskState {
     CANCELLED,
 }
 
+/** RF-MAN-04 with decision 3A of the second PR of M14: a company or person from outside, with a phone to call them. */
+data class TaskProvider(val name: String, val phone: String)
+
 /** RF-MAN-05: what was done to finish a maintenance task. The cost is optional. */
 data class TaskResolution(
     val work: String,
@@ -52,8 +57,8 @@ data class TaskResolution(
 
 /**
  * A task on a room (section 6.11), stored at `RoomTasks/{id}`. A pending task without [assignedTo]
- * is free for anyone of its area to take (RF-TAR-03). [notes] is the note of the last time it was
- * given back (decision 5A of M14); every change stays in its history.
+ * nor [provider] is free for anyone of its area to take (RF-TAR-03). [notes] is the note of the
+ * last time it was given back (decision 5A of M14); every change stays in its history.
  */
 data class RoomTask(
     val id: String,
@@ -66,6 +71,9 @@ data class RoomTask(
     val createdBy: String,
     val createdAt: Instant? = null,
     val assignedTo: String? = null,
+    /** RF-MAN-04: an outside provider has it instead of an employee. */
+    val provider: TaskProvider? = null,
+    /** When it was taken or assigned. */
     val takenAt: Instant? = null,
     /** The first time it was started, so a task given back keeps when the work began. */
     val startedAt: Instant? = null,
@@ -79,6 +87,9 @@ data class RoomTask(
     val kind: TaskKind get() = type.kind
 
     val isOpen: Boolean get() = state == TaskState.PENDING || state == TaskState.IN_PROGRESS
+
+    /** Nobody has it: neither an employee nor a provider. */
+    val isFree: Boolean get() = assignedTo == null && provider == null
 }
 
 const val MAX_TASK_TEXT_LENGTH = 500
@@ -86,6 +97,11 @@ const val MAX_TASK_WORK_LENGTH = 1_000
 
 /** A week of work: a longer time is a typing mistake. */
 const val MAX_TASK_MINUTES = 7 * 24 * 60
+
+const val MAX_PROVIDER_NAME_LENGTH = 100
+
+/** Colombian phones have 7 (landlines) or 10 digits; a foreign one with its country code, up to 15. */
+val PROVIDER_PHONE_DIGITS = 7..15
 
 /** Section 3: an administrator, or a basic employee of the area of the task. Reception assigns tasks but does not do them. */
 fun User.doesTasksOf(kind: TaskKind): Boolean =
@@ -96,7 +112,10 @@ val User.seesEveryTask: Boolean get() = type == UserType.RECEPTION || type == Us
 
 /** RF-TAR-01: the tasks of the area of the employee that are free or theirs, or all of them for reception and the administrators. */
 fun User.sees(task: RoomTask): Boolean =
-    seesEveryTask || (doesTasksOf(task.kind) && (task.assignedTo == null || task.assignedTo == id))
+    seesEveryTask || (doesTasksOf(task.kind) && (task.isFree || task.assignedTo == id))
+
+/** RF-TAR-02 with decision 1A of the second PR of M14: who a task of [kind] is assigned to, an active basic employee of its area. */
+fun User.canBeAssigned(kind: TaskKind): Boolean = active && type == UserType.BASIC && area == kind.area
 
 /** What can be done with a task, in the order the detail offers it. */
 enum class TaskAction {
@@ -106,19 +125,51 @@ enum class TaskAction {
 
     /** Decision 5A: back to pending with a note, still in the hands of who had it. */
     RETURN,
+
+    /** RF-TAR-02 and RF-MAN-04: to an employee of the area, to a provider or to nobody. */
+    ASSIGN,
     CANCEL,
 }
 
-/** The transitions of section 6.11 that [user] may make now. The Firestore rules apply the same ones. */
+/**
+ * The transitions of section 6.11 that [user] may make now. The Firestore rules apply the same
+ * ones. A task with a provider is moved by reception and the administrators (P36).
+ */
 fun RoomTask.actionsFor(user: User): List<TaskAction> = buildList {
-    val holder = assignedTo == user.id
-    if (state == TaskState.PENDING && assignedTo == null && user.doesTasksOf(kind)) add(TaskAction.TAKE)
+    val holder = assignedTo == user.id || (provider != null && user.seesEveryTask)
+    if (state == TaskState.PENDING && isFree && user.doesTasksOf(kind)) add(TaskAction.TAKE)
     if (state == TaskState.PENDING && holder) add(TaskAction.START)
     if (state == TaskState.IN_PROGRESS && holder) {
         add(TaskAction.FINISH)
         add(TaskAction.RETURN)
     }
+    if (isOpen && user.seesEveryTask) add(TaskAction.ASSIGN)
     if (isOpen && user.type == UserType.ADMIN) add(TaskAction.CANCEL)
+}
+
+/**
+ * Section 6.13 with decision 6A of the second PR of M14: when the task should have started at the
+ * latest. Urgent and normal ones count from the report; a high one has until the end of the
+ * operational day it was reported in; a low one has no deadline.
+ */
+fun RoomTask.startDeadline(settings: HotelSettings): Instant? {
+    val reportedAt = createdAt ?: return null
+    return when (priority) {
+        TaskPriority.URGENT -> reportedAt + settings.maintenanceUrgentHours.hours
+        TaskPriority.HIGH -> {
+            val dayStart = settings.operationalDayStartMinutes
+            startOfOperationalDay(operationalDateOf(reportedAt, dayStart).plusDays(1), dayStart)
+        }
+        TaskPriority.NORMAL -> reportedAt + settings.maintenanceNormalDays.days
+        TaskPriority.LOW -> null
+    }
+}
+
+/** Decision 5A of the second PR of M14: a pending task that never started and is past its deadline. */
+fun RoomTask.isLate(now: Instant, settings: HotelSettings): Boolean {
+    if (state != TaskState.PENDING || startedAt != null) return false
+    val deadline = startDeadline(settings) ?: return false
+    return now > deadline
 }
 
 /** RF-TAR-01: the most urgent first and, within a priority, the oldest. */
@@ -134,9 +185,14 @@ sealed class TaskError(message: String) : Exception(message) {
     data object InvalidMinutes : TaskError("The time must be from 1 minute to a week")
     data object BlankReason : TaskError("The reason is required")
 
+    /** RF-TAR-02 with decision 1A of the second PR: only an active basic employee of the area of the task. */
+    data object InvalidAssignee : TaskError("The task goes to an active employee of its area")
+    data object BlankProviderName : TaskError("The name of the provider is required")
+    data object InvalidProviderPhone : TaskError("The phone of the provider has from 7 to 15 digits")
+
     /** The task is no longer as the employee saw it: someone else took it, or it was cancelled. */
     data object Changed : TaskError("The task changed in the meantime")
-    data object NoConnection : TaskError("Taking a task needs connection")
+    data object NoConnection : TaskError("Taking or assigning a task needs connection")
     data object NotAllowed : TaskError("Not allowed")
     data object NoSession : TaskError("There is no session")
     data object Unknown : TaskError("Unknown error")

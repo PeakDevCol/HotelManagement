@@ -9,6 +9,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.SettingsError
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ExportBackupUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelSettingsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveAttendanceRulesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveMaintenanceTimesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveOperationalDayStartUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -32,8 +33,13 @@ data class SettingsState(
     val toleranceText: String = "",
     val maxOpenHoursText: String = "",
     val showAttendanceError: Boolean = false,
+    /** Decision 6A of the second PR of M14, as they are being typed. */
+    val urgentHoursText: String = "",
+    val normalDaysText: String = "",
+    val showMaintenanceError: Boolean = false,
     val isSaving: Boolean = false,
     val isSavingRules: Boolean = false,
+    val isSavingMaintenance: Boolean = false,
     /** RF-EMP-07: only the desktop app writes backups. */
     val backupAvailable: Boolean = false,
     /** A date like "2026-11-01", or blank for a whole backup. */
@@ -42,7 +48,7 @@ data class SettingsState(
     val isExporting: Boolean = false,
     val lastBackup: BackupSummary? = null,
 ) {
-    val isWorking: Boolean get() = isSaving || isSavingRules || isExporting
+    val isWorking: Boolean get() = isSaving || isSavingRules || isSavingMaintenance || isExporting
 }
 
 sealed interface SettingsIntent {
@@ -52,6 +58,9 @@ sealed interface SettingsIntent {
     data class ToleranceChange(val text: String) : SettingsIntent
     data class MaxOpenHoursChange(val text: String) : SettingsIntent
     data object SaveAttendanceRules : SettingsIntent
+    data class UrgentHoursChange(val text: String) : SettingsIntent
+    data class NormalDaysChange(val text: String) : SettingsIntent
+    data object SaveMaintenanceTimes : SettingsIntent
     data class BackupSinceChange(val text: String) : SettingsIntent
     data object ExportBackup : SettingsIntent
     data object OpenHotelZone : SettingsIntent
@@ -70,6 +79,7 @@ class SettingsViewModel(
     observeHotelSettings: ObserveHotelSettingsUseCase,
     private val saveOperationalDayStart: SaveOperationalDayStartUseCase,
     private val saveAttendanceRules: SaveAttendanceRulesUseCase,
+    private val saveMaintenanceTimes: SaveMaintenanceTimesUseCase,
     private val exportBackup: ExportBackupUseCase,
 ) : ViewModel() {
 
@@ -97,6 +107,9 @@ class SettingsViewModel(
             is SettingsIntent.MaxOpenHoursChange ->
                 _state.update { it.copy(maxOpenHoursText = intent.text.filter(Char::isDigit).take(2), showAttendanceError = false) }
             SettingsIntent.SaveAttendanceRules -> saveRules()
+            is SettingsIntent.UrgentHoursChange -> _state.update { it.copy(urgentHoursText = intent.text.digits(), showMaintenanceError = false) }
+            is SettingsIntent.NormalDaysChange -> _state.update { it.copy(normalDaysText = intent.text.digits(), showMaintenanceError = false) }
+            SettingsIntent.SaveMaintenanceTimes -> saveTimes()
             is SettingsIntent.BackupSinceChange ->
                 _state.update { it.copy(backupSinceText = intent.text.take(MAX_DATE_LENGTH), showBackupDateError = false) }
             SettingsIntent.ExportBackup -> export()
@@ -116,6 +129,8 @@ class SettingsViewModel(
                 minuteText = (start % 60).toString().padStart(2, '0'),
                 toleranceText = detail.settings.lateToleranceMinutes.toString(),
                 maxOpenHoursText = detail.settings.maxOpenEntryHours.toString(),
+                urgentHoursText = detail.settings.maintenanceUrgentHours.toString(),
+                normalDaysText = detail.settings.maintenanceNormalDays.toString(),
             )
         } else {
             copy(detail = detail)
@@ -151,6 +166,22 @@ class SettingsViewModel(
             when (error) {
                 null -> _effects.send(SettingsEffect.Saved)
                 SettingsError.InvalidAttendanceRules -> Unit
+                else -> _effects.send(SettingsEffect.SaveFailed(error))
+            }
+        }
+    }
+
+    private fun saveTimes() {
+        val state = _state.value
+        if (state.isWorking || state.detail == null) return
+        _state.update { it.copy(isSavingMaintenance = true) }
+        viewModelScope.launch {
+            val error = saveMaintenanceTimes(state.urgentHoursText.toIntOrNull(), state.normalDaysText.toIntOrNull())
+                .exceptionOrNull()?.let { it as? SettingsError ?: SettingsError.Unknown }
+            _state.update { it.copy(isSavingMaintenance = false, showMaintenanceError = error == SettingsError.InvalidMaintenanceTimes) }
+            when (error) {
+                null -> _effects.send(SettingsEffect.Saved)
+                SettingsError.InvalidMaintenanceTimes -> Unit
                 else -> _effects.send(SettingsEffect.SaveFailed(error))
             }
         }

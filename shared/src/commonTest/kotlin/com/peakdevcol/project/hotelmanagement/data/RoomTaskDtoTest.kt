@@ -16,6 +16,12 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskResolution
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.fakes.damageTask
 import dev.gitlive.firebase.firestore.Timestamp
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.SettingsDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.TaskProviderDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toSettings
+import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -88,7 +94,7 @@ class RoomTaskDtoTest {
 
         assertEquals(TaskEventDto(type = "returned", by = "carlos", at = Timestamp.ServerTimestamp, note = "Falta un repuesto"), dto)
         assertEquals(TaskEventType.RETURNED, dto.copy(at = null).toEvent("e")?.type)
-        assertNull(dto.copy(type = "assigned").toEvent("e"))
+        assertNull(dto.copy(type = "blocked").toEvent("e"))
     }
 
     @Test
@@ -99,6 +105,42 @@ class RoomTaskDtoTest {
             listOf("electricity", "plumbing", "air_conditioning", "tv_internet", "locksmith", "furniture", "other"),
             DamageCategory.entries.map { it.code() },
         )
-        assertEquals(listOf("taken", "started", "returned", "finished", "cancelled"), TaskEventType.entries.map { it.code() })
+        assertEquals(listOf("taken", "started", "returned", "finished", "cancelled", "assigned"), TaskEventType.entries.map { it.code() })
+    }
+
+    @Test
+    fun aTaskWithAProviderIsReadWithItsNameAndPhone() {
+        val dto = RoomTaskDto(
+            roomId = "r",
+            kind = "maintenance",
+            type = "corrective",
+            priority = "urgent",
+            state = "pending",
+            provider = TaskProviderDto(name = "Refrigeración Andina", phone = "3001234567"),
+        )
+
+        assertEquals(TaskProvider("Refrigeración Andina", "3001234567"), dto.toRoomTask("t")?.provider)
+        assertEquals(mapOf("name" to "Refrigeración Andina", "phone" to "3001234567"), TaskProvider("Refrigeración Andina", "3001234567").toFirestoreMap())
+    }
+
+    @Test
+    fun anAssignmentSaysWhoGotTheTask() {
+        val dto = TaskEvent(id = "e", type = TaskEventType.ASSIGNED, by = "rita", assignedTo = "mario").toNewDto()
+
+        assertEquals("assigned", dto.type)
+        assertEquals("mario", dto.assignedTo)
+        assertNull(dto.providerName)
+        assertEquals("mario", dto.toEvent("e")?.assignedTo)
+    }
+
+    @Test
+    fun theTimesToStartAMaintenanceGoWithTheSettings() {
+        val settings = HotelSettings(maintenanceUrgentHours = 2, maintenanceNormalDays = 5)
+
+        val dto = settings.toDto(updatedBy = "admin")
+
+        assertEquals(2 to 5, dto.maintenanceUrgentHours to dto.maintenanceNormalDays)
+        assertEquals(HotelSettings.DEFAULT_MAINTENANCE_URGENT_HOURS, SettingsDto().toSettings().maintenanceUrgentHours)
+        assertEquals(HotelSettings.DEFAULT_MAINTENANCE_NORMAL_DAYS, SettingsDto().toSettings().maintenanceNormalDays)
     }
 }
