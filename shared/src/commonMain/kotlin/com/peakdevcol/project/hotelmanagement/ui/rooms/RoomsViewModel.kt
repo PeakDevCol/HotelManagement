@@ -95,6 +95,9 @@ sealed interface RoomsIntent {
     /** Decision 2A of M12: the stay of an occupied room, for reception and the administrators. */
     data class OpenStay(val reservationId: String) : RoomsIntent
 
+    /** RF-TAR-08: only the administrators (P37). */
+    data class OpenHistory(val roomId: String) : RoomsIntent
+
     /** Decision 3A of M12: the check-in without a reservation, from a Disponible room. */
     data class WalkIn(val roomId: String) : RoomsIntent
 
@@ -107,6 +110,7 @@ sealed interface RoomsEffect {
     data object NavigateToRoomTypes : RoomsEffect
     data class NavigateToStay(val reservationId: String) : RoomsEffect
     data class NavigateToWalkIn(val roomId: String) : RoomsEffect
+    data class NavigateToHistory(val roomId: String) : RoomsEffect
     data class Marked(val number: Int, val housekeeping: Housekeeping) : RoomsEffect
     data class Failed(val error: RoomError) : RoomsEffect
 }
@@ -147,6 +151,7 @@ class RoomsViewModel(
             RoomsIntent.DismissForm -> _state.update { it.copy(form = null) }
             RoomsIntent.Retry -> listenToBoard()
             is RoomsIntent.OpenStay -> openStay(intent.reservationId)
+            is RoomsIntent.OpenHistory -> openHistory(intent.roomId)
             is RoomsIntent.WalkIn -> walkIn(intent.roomId)
             is RoomsIntent.ReportDamage -> reportDamage(intent.roomId)
             RoomsIntent.CloseReport -> _state.update { it.copy(reportRoomNumber = null) }
@@ -164,6 +169,12 @@ class RoomsViewModel(
         if (!state.board.canReceiveGuests || state.board.rooms.none { it.stay?.id == reservationId }) return
         _state.update { it.copy(openRoomId = null) }
         _effects.trySend(RoomsEffect.NavigateToStay(reservationId))
+    }
+
+    private fun openHistory(roomId: String) {
+        if (!_state.value.board.canManage) return
+        _state.update { it.copy(openRoomId = null) }
+        _effects.trySend(RoomsEffect.NavigateToHistory(roomId))
     }
 
     private fun walkIn(roomId: String) {

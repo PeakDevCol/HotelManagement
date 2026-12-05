@@ -32,6 +32,21 @@ internal data class NewRoomTaskDto(
     val photoId: String? = null,
 )
 
+/** RF-MAN-06: a preventive task as its plan creates it, with the fixed id of the room, the day and the plan. */
+@Serializable
+internal data class NewPreventiveTaskDto(
+    val roomId: String,
+    val kind: String,
+    val type: String,
+    val priority: String,
+    val description: String,
+    val state: String,
+    val createdBy: String,
+    val createdAt: BaseTimestamp,
+    val planId: String,
+    val dueDate: String,
+)
+
 /** RF-MAN-04: the provider that has the task. */
 @Serializable
 internal data class TaskProviderDto(
@@ -69,6 +84,8 @@ internal data class RoomTaskDto(
     val blockId: String? = null,
     val blockRequest: BlockDaysDto? = null,
     val photoId: String? = null,
+    val planId: String? = null,
+    val dueDate: String? = null,
     val createdBy: String = "",
     val createdAt: BaseTimestamp? = null,
 )
@@ -107,6 +124,19 @@ internal fun RoomTask.toNewDto() = NewRoomTaskDto(
     photoId = photoId,
 )
 
+internal fun RoomTask.toNewPreventiveDto() = NewPreventiveTaskDto(
+    roomId = roomId,
+    kind = kind.code(),
+    type = type.code(),
+    priority = priority.code(),
+    description = description,
+    state = state.code(),
+    createdBy = createdBy,
+    createdAt = Timestamp.ServerTimestamp,
+    planId = planId.orEmpty(),
+    dueDate = dueDate?.isoText.orEmpty(),
+)
+
 /** Null when a code is unknown, so the list never shows a task the app cannot handle. */
 internal fun RoomTaskDto.toRoomTask(id: String, isPendingToSend: Boolean = false): RoomTask? {
     val taskType = TaskType.entries.firstOrNull { it.code() == type } ?: return null
@@ -131,6 +161,8 @@ internal fun RoomTaskDto.toRoomTask(id: String, isPendingToSend: Boolean = false
         blockId = blockId,
         blockRequest = blockRequest?.toStay(),
         photoId = photoId,
+        planId = planId,
+        dueDate = dueDate?.let(CalendarDate::parse),
         isPendingToSend = isPendingToSend,
     )
 }
@@ -193,6 +225,7 @@ internal fun TaskKind.code(): String = when (this) {
 
 internal fun TaskType.code(): String = when (this) {
     TaskType.CORRECTIVE -> "corrective"
+    TaskType.PREVENTIVE -> "preventive"
 }
 
 internal fun TaskPriority.code(): String = when (this) {

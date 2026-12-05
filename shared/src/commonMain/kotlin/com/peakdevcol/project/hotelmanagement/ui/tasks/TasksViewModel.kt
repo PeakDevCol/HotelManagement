@@ -15,6 +15,9 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PROVIDER_PHONE_DIGITS
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAssignee
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDuePreventiveTasksUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadFreeDaysUseCase
 import com.peakdevcol.project.hotelmanagement.domain.model.assignee
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAction
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskBoard
@@ -116,6 +119,15 @@ sealed interface PhotoLoad {
     data class Failed(override val photoId: String) : PhotoLoad
 }
 
+/** Decision 3A of the fifth PR of M14: the free days of the room of the open preventive task, read when its detail opens. */
+sealed interface FreeDaysLoad {
+    val taskId: String
+
+    data class Loading(override val taskId: String) : FreeDaysLoad
+    data class Loaded(override val taskId: String, val days: List<CalendarDate>) : FreeDaysLoad
+    data class Failed(override val taskId: String) : FreeDaysLoad
+}
+
 /** Who the assignment form gives the task to. */
 sealed interface AssignTarget {
     data class Employee(val employeeId: String) : AssignTarget
@@ -144,6 +156,7 @@ data class TasksState(
     val photo: PhotoLoad? = null,
     val isPreparingPhoto: Boolean = false,
     val isViewingPhoto: Boolean = false,
+    val freeDays: FreeDaysLoad? = null,
 ) {
     val loadedPhoto: ByteArray? get() = (photo as? PhotoLoad.Loaded)?.jpeg
 
@@ -188,6 +201,7 @@ sealed interface TasksIntent {
     data object ViewPhoto : TasksIntent
     data object ClosePhoto : TasksIntent
     data object RetryPhoto : TasksIntent
+    data object RetryFreeDays : TasksIntent
     data object SubmitForm : TasksIntent
     data object DismissForm : TasksIntent
     data object ReportDamage : TasksIntent
@@ -222,6 +236,8 @@ class TasksViewModel(
     private val preparePhoto: PreparePhotoUseCase,
     private val attachPhoto: AttachPhotoUseCase,
     deleteExpiredPhotos: DeleteExpiredPhotosUseCase,
+    createDuePreventiveTasks: CreateDuePreventiveTasksUseCase,
+    private val loadFreeDays: LoadFreeDaysUseCase,
     minuteTicks: Flow<Instant> = everyMinute(),
     private val clock: Clock = Clock.System,
 ) : ViewModel() {
@@ -236,10 +252,13 @@ class TasksViewModel(
     private var historyJob: Job? = null
     private var assigneesJob: Job? = null
     private var photoJob: Job? = null
+    private var freeDaysJob: Job? = null
 
     init {
-        // Decision 10A of M14: whoever opens the tasks cleans the expired photos; failing is fine, the next one will.
+        // Decision 10A of M14 and decision 3A of its fifth PR: whoever opens the tasks cleans the
+        // expired photos and creates the preventive tasks that are due; failing is fine, the next one will.
         viewModelScope.launch { deleteExpiredPhotos() }
+        viewModelScope.launch { createDuePreventiveTasks() }
         listenToBoard()
         viewModelScope.launch {
             minuteTicks.collect { now -> _state.update { it.copy(now = now) } }
@@ -277,6 +296,7 @@ class TasksViewModel(
             TasksIntent.ViewPhoto -> _state.update { it.copy(isViewingPhoto = it.loadedPhoto != null) }
             TasksIntent.ClosePhoto -> _state.update { it.copy(isViewingPhoto = false) }
             TasksIntent.RetryPhoto -> _state.value.openTask?.task?.photoId?.let(::showPhoto)
+            TasksIntent.RetryFreeDays -> _state.value.openTask?.task?.let(::showFreeDays)
             TasksIntent.SubmitForm -> submitForm()
             TasksIntent.DismissForm -> closeForm()
             TasksIntent.ReportDamage -> if (_state.value.canReport) _state.update { it.copy(isReporting = true, openTaskId = null, form = null) }
@@ -311,8 +331,9 @@ class TasksViewModel(
 
     private fun openTask(taskId: String) {
         if (_state.value.board.listingOf(taskId) == null) return
-        _state.update { it.copy(openTaskId = taskId, history = null, photo = null, isViewingPhoto = false) }
+        _state.update { it.copy(openTaskId = taskId, history = null, photo = null, isViewingPhoto = false, freeDays = null) }
         followPhotoOfOpenTask()
+        _state.value.openTask?.task?.takeIf { it.type == TaskType.PREVENTIVE }?.let(::showFreeDays)
         historyJob?.cancel()
         // The detail works without its history, which shows up once it can be read.
         historyJob = viewModelScope.launch {
@@ -326,7 +347,8 @@ class TasksViewModel(
         historyJob?.cancel()
         assigneesJob?.cancel()
         photoJob?.cancel()
-        _state.update { it.copy(openTaskId = null, history = null, form = null, assignees = null, photo = null, isViewingPhoto = false) }
+        freeDaysJob?.cancel()
+        _state.update { it.copy(openTaskId = null, history = null, form = null, assignees = null, photo = null, isViewingPhoto = false, freeDays = null) }
     }
 
     // V7: the photo is read only when the detail is open, and again when the task gets another one.
@@ -351,6 +373,18 @@ class TasksViewModel(
                 onFailure = { PhotoLoad.Failed(photoId) },
             )
             _state.update { state -> if (state.photo?.photoId == photoId) state.copy(photo = load) else state }
+        }
+    }
+
+    private fun showFreeDays(task: RoomTask) {
+        freeDaysJob?.cancel()
+        _state.update { it.copy(freeDays = FreeDaysLoad.Loading(task.id)) }
+        freeDaysJob = viewModelScope.launch {
+            val load = loadFreeDays(task.roomId).fold(
+                onSuccess = { days -> FreeDaysLoad.Loaded(task.id, days) },
+                onFailure = { FreeDaysLoad.Failed(task.id) },
+            )
+            _state.update { state -> if (state.openTaskId == task.id) state.copy(freeDays = load) else state }
         }
     }
 

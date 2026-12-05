@@ -26,6 +26,14 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.dto.PhotoDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toPhoto
 import com.peakdevcol.project.hotelmanagement.domain.model.Photo
 import kotlin.test.assertContentEquals
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.MaintenancePlanDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewPreventiveDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toPlan
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toSavedDto
+import com.peakdevcol.project.hotelmanagement.domain.model.PlanScope
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
+import com.peakdevcol.project.hotelmanagement.fakes.plan
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -169,5 +177,41 @@ class RoomTaskDtoTest {
     fun aReportWithAPhotoPointsToIt() {
         assertEquals("p", damageTask("t").copy(photoId = "p").toNewDto().photoId)
         assertNull(damageTask("t").toNewDto().photoId)
+    }
+
+    @Test
+    fun aPreventiveTaskKeepsItsPlanAndItsDay() {
+        val task = damageTask("r-305_2026-12-02_filters").copy(type = TaskType.PREVENTIVE, category = null, planId = "filters", dueDate = CalendarDate(2026, 12, 2))
+
+        val dto = task.toNewPreventiveDto()
+
+        assertEquals("preventive" to "normal", dto.type to dto.priority)
+        assertEquals("filters" to "2026-12-02", dto.planId to dto.dueDate)
+        val read = RoomTaskDto(roomId = dto.roomId, kind = dto.kind, type = dto.type, priority = dto.priority, description = dto.description, state = dto.state, planId = dto.planId, dueDate = dto.dueDate)
+            .toRoomTask(task.id)
+        assertEquals(TaskType.PREVENTIVE, read?.type)
+        assertEquals(CalendarDate(2026, 12, 2), read?.dueDate)
+        assertNull(read?.category)
+    }
+
+    @Test
+    fun aPlanIsStoredWithItsScopeAndReadBack() {
+        val plans = listOf(
+            plan("all"),
+            plan("type", scope = PlanScope.OfType("suite")),
+            plan("rooms", scope = PlanScope.SomeRooms(setOf("r-401", "r-305"))),
+        )
+
+        plans.forEach { plan ->
+            val saved = plan.toSavedDto(updatedBy = "admin")
+            val read = MaintenancePlanDto(
+                title = saved.title, scope = saved.scope, roomTypeId = saved.roomTypeId, roomIds = saved.roomIds, everyDays = saved.everyDays,
+                startDate = saved.startDate, active = saved.active, createdThrough = "2026-12-02",
+            ).toPlan(plan.id)
+            assertEquals(plan.copy(createdThrough = CalendarDate(2026, 12, 2)), read)
+        }
+        assertEquals(listOf("r-305", "r-401"), plans.last().toSavedDto("admin").roomIds)
+        assertNull(MaintenancePlanDto(scope = "galaxy", everyDays = 30, startDate = "2026-12-02").toPlan("x"))
+        assertNull(MaintenancePlanDto(scope = "all", everyDays = 0, startDate = "2026-12-02").toPlan("x"))
     }
 }

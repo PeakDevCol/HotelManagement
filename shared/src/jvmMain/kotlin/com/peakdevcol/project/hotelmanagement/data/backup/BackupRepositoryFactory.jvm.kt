@@ -164,6 +164,7 @@ internal val WHOLE_COLLECTIONS = listOf(
     FirestorePaths.DEVICES,
     FirestorePaths.ROOM_TYPES,
     FirestorePaths.ROOMS,
+    FirestorePaths.MAINTENANCE_PLANS,
     // Decision 6A of M11: personal data, which is why Settings warns to keep the file safe (Ley 1581).
     FirestorePaths.GUESTS,
 )

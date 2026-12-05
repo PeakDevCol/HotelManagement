@@ -56,6 +56,13 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
 import com.peakdevcol.project.hotelmanagement.ui.tasks.PhotoLoad
 import kotlin.test.assertContentEquals
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDuePreventiveTasksUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadFreeDaysUseCase
+import com.peakdevcol.project.hotelmanagement.fakes.FakeMaintenancePlanRepository
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
+import com.peakdevcol.project.hotelmanagement.ui.tasks.FreeDaysLoad
+import com.peakdevcol.project.hotelmanagement.fakes.plan
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -83,6 +90,7 @@ class TasksViewModelTest : MainDispatcherTest() {
     )
 
     private val settings = FakeSettingsRepository()
+    private val plans = FakeMaintenancePlanRepository(tasks = tasks)
     private val attendance = FakeAttendanceRepository(entry("e-mario", "mario", at = "2026-12-02T12:00:00Z"))
     private val team = FakeTeamAttendanceRepository(attendance)
 
@@ -111,6 +119,8 @@ class TasksViewModelTest : MainDispatcherTest() {
             preparePhoto = PreparePhotoUseCase(compressor, settings),
             attachPhoto = AttachPhotoUseCase(runner),
             deleteExpiredPhotos = DeleteExpiredPhotosUseCase(tasks, settings, clock),
+            createDuePreventiveTasks = CreateDuePreventiveTasksUseCase(FakeAuthRepository(userId = userId), plans, plans, rooms, tasks, today),
+            loadFreeDays = LoadFreeDaysUseCase(reservations, today),
             minuteTicks = emptyFlow(),
             clock = clock,
         )
@@ -274,6 +284,8 @@ class TasksViewModelTest : MainDispatcherTest() {
             preparePhoto = PreparePhotoUseCase(compressor, settings),
             attachPhoto = AttachPhotoUseCase(runner),
             deleteExpiredPhotos = DeleteExpiredPhotosUseCase(tasks, settings, clock),
+            createDuePreventiveTasks = CreateDuePreventiveTasksUseCase(FakeAuthRepository(userId = "carlos"), plans, plans, rooms, tasks, today),
+            loadFreeDays = LoadFreeDaysUseCase(reservations, today),
             minuteTicks = flowOf(ticks),
         )
 
@@ -496,5 +508,53 @@ class TasksViewModelTest : MainDispatcherTest() {
         viewModel()
 
         assertTrue(tasks.photos.value.isEmpty())
+    }
+
+    @Test
+    fun openingTheTasksCreatesThePreventiveOnesThatAreDue() {
+        plans.plans.value = listOf(plan("filters", startDate = CalendarDate(2026, 11, 2), everyDays = 30))
+
+        val viewModel = viewModel()
+
+        assertEquals(setOf("r-305_2026-12-02_filters", "r-204_2026-12-02_filters"), plans.created.map { it.id }.toSet())
+        assertEquals(TaskGroup.UNASSIGNED to 3, viewModel.state.value.board.groups.last().let { it.first to it.second.size })
+    }
+
+    @Test
+    fun theDetailOfAPreventiveTaskShowsTheFreeDaysOfItsRoom() {
+        reservations.nights.value = listOf(RoomNight("r-305", CalendarDate(2026, 12, 3), "res-1"), RoomNight("r-204", CalendarDate(2026, 12, 4), "res-2"))
+        tasks.tasks.value += damageTask("prev").copy(type = TaskType.PREVENTIVE, category = null, planId = "filters", dueDate = CalendarDate(2026, 12, 2))
+        val viewModel = viewModel()
+
+        viewModel.onIntent(TasksIntent.OpenTask("prev"))
+
+        val load = viewModel.state.value.freeDays as FreeDaysLoad.Loaded
+        assertEquals(13, load.days.size)
+        assertTrue(CalendarDate(2026, 12, 3) !in load.days)
+        viewModel.onIntent(TasksIntent.CloseTask)
+        assertNull(viewModel.state.value.freeDays)
+    }
+
+    @Test
+    fun aDamageDoesNotLookForFreeDays() {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(TasksIntent.OpenTask("doing"))
+
+        assertNull(viewModel.state.value.freeDays)
+    }
+
+    @Test
+    fun freeDaysThatCannotBeReadOfferToTryAgain() {
+        reservations.readFailure = IllegalStateException("offline")
+        tasks.tasks.value += damageTask("prev").copy(type = TaskType.PREVENTIVE, category = null, planId = "filters")
+        val viewModel = viewModel()
+
+        viewModel.onIntent(TasksIntent.OpenTask("prev"))
+        assertEquals(FreeDaysLoad.Failed("prev"), viewModel.state.value.freeDays)
+
+        reservations.readFailure = null
+        viewModel.onIntent(TasksIntent.RetryFreeDays)
+        assertEquals(14, (viewModel.state.value.freeDays as FreeDaysLoad.Loaded).days.size)
     }
 }

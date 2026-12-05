@@ -241,4 +241,19 @@ class RoomsViewModelTest : MainDispatcherTest() {
 
         assertNull(viewModel.state.value.reportRoomNumber)
     }
+
+    @Test
+    fun onlyAnAdministratorOpensTheHistoryOfARoom() = runTest {
+        val employee = viewModel()
+        employee.onIntent(RoomsIntent.OpenRoom("r-101"))
+        employee.onIntent(RoomsIntent.OpenHistory("r-101"))
+        assertEquals("r-101", employee.state.value.openRoomId)
+
+        val admin = viewModel("admin")
+        admin.onIntent(RoomsIntent.OpenRoom("r-101"))
+        admin.onIntent(RoomsIntent.OpenHistory("r-101"))
+
+        assertEquals(RoomsEffect.NavigateToHistory("r-101"), admin.effects.first())
+        assertNull(admin.state.value.openRoomId)
+    }
 }

@@ -20,6 +20,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.formatBogotaDateTime
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.task_preventive_due
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.resources.retry
 import com.peakdevcol.project.hotelmanagement.resources.task_photo_failed
 import com.peakdevcol.project.hotelmanagement.resources.task_photo_gone
@@ -161,8 +163,10 @@ fun TaskDetailFields(listing: TaskListing, state: TasksState, onIntent: (TasksIn
     }
     Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
         val reportedAt = task.createdAt?.let(::formatBogotaDateTime).orEmpty()
+        // RF-MAN-06: a plan creates the preventive tasks, so they say for which day, not who reported them.
         Text(
-            text = stringResource(Res.string.task_reported_by, employeeNameOrUnknown(listing.reportedByName), reportedAt),
+            text = task.dueDate?.let { stringResource(Res.string.task_preventive_due, formatWeekday(it)) }
+                ?: stringResource(Res.string.task_reported_by, employeeNameOrUnknown(listing.reportedByName), reportedAt),
             style = typography.body,
             color = colors.inkMuted,
             maxLines = 2,
@@ -177,6 +181,7 @@ fun TaskDetailFields(listing: TaskListing, state: TasksState, onIntent: (TasksIn
             Text(text = stringResource(Res.string.task_provider_hint), style = typography.caption, color = colors.inkMuted)
         }
     }
+    if (task.type == TaskType.PREVENTIVE) PreventiveFreeDays(load = state.freeDays?.takeIf { it.taskId == task.id }, onIntent = onIntent)
     TaskPhoto(listing = listing, state = state, onIntent = onIntent)
     TaskActions(listing = listing, state = state, onIntent = onIntent)
     TaskHistoryList(state)
