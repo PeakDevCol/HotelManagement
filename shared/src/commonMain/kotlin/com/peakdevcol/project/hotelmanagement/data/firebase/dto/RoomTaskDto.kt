@@ -28,6 +28,8 @@ internal data class NewRoomTaskDto(
     val state: String,
     val createdBy: String,
     val createdAt: BaseTimestamp,
+    /** RF-TAR-07: the photo created in the same write, if any. */
+    val photoId: String? = null,
 )
 
 /** RF-MAN-04: the provider that has the task. */
@@ -66,6 +68,7 @@ internal data class RoomTaskDto(
     val cancelReason: String? = null,
     val blockId: String? = null,
     val blockRequest: BlockDaysDto? = null,
+    val photoId: String? = null,
     val createdBy: String = "",
     val createdAt: BaseTimestamp? = null,
 )
@@ -101,6 +104,7 @@ internal fun RoomTask.toNewDto() = NewRoomTaskDto(
     state = state.code(),
     createdBy = createdBy,
     createdAt = Timestamp.ServerTimestamp,
+    photoId = photoId,
 )
 
 /** Null when a code is unknown, so the list never shows a task the app cannot handle. */
@@ -126,6 +130,7 @@ internal fun RoomTaskDto.toRoomTask(id: String, isPendingToSend: Boolean = false
         cancelReason = cancelReason,
         blockId = blockId,
         blockRequest = blockRequest?.toStay(),
+        photoId = photoId,
         isPendingToSend = isPendingToSend,
     )
 }
@@ -225,4 +230,5 @@ internal fun TaskEventType.code(): String = when (this) {
     TaskEventType.BLOCK_EXTENDED -> "block_extended"
     TaskEventType.UNBLOCKED -> "unblocked"
     TaskEventType.BLOCK_REQUESTED -> "block_requested"
+    TaskEventType.PHOTO_ADDED -> "photo_added"
 }

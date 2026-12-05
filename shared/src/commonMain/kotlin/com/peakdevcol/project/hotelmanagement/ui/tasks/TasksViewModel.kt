@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_PROVIDER_NAME_LENGTH
+import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.TakenNight
 import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
@@ -23,7 +24,11 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignChoice
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssigneeOption
+import com.peakdevcol.project.hotelmanagement.domain.usecase.AttachPhotoUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.BlockRoomUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteExpiredPhotosUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadPhotoUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.PreparePhotoUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ExtendBlockUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.UnblockRoomUseCase
@@ -101,6 +106,16 @@ sealed interface TaskForm {
     ) : TaskForm
 }
 
+/** RF-TAR-07 with decision 4A of the fourth PR of M14: the photo of the open task, read when its detail opens. */
+sealed interface PhotoLoad {
+    val photoId: String
+
+    data class Loading(override val photoId: String) : PhotoLoad
+    data class Loaded(override val photoId: String, val jpeg: ByteArray) : PhotoLoad
+    data class Missing(override val photoId: String) : PhotoLoad
+    data class Failed(override val photoId: String) : PhotoLoad
+}
+
 /** Who the assignment form gives the task to. */
 sealed interface AssignTarget {
     data class Employee(val employeeId: String) : AssignTarget
@@ -126,7 +141,12 @@ data class TasksState(
     /** RF-MAN-03: the operational day when the block form opened, the first night it can block. */
     val today: CalendarDate? = null,
     val isPickingBlockDates: Boolean = false,
+    val photo: PhotoLoad? = null,
+    val isPreparingPhoto: Boolean = false,
+    val isViewingPhoto: Boolean = false,
 ) {
+    val loadedPhoto: ByteArray? get() = (photo as? PhotoLoad.Loaded)?.jpeg
+
     fun isLate(listing: TaskListing): Boolean = board.isLate(listing.task, now)
 
     val openTask: TaskListing? get() = openTaskId?.let(board::listingOf)
@@ -162,6 +182,12 @@ sealed interface TasksIntent {
     data object DismissBlockDates : TasksIntent
     data class ExtraNightsChange(val nights: Int) : TasksIntent
     data class RoomCleaningChange(val needsCleaning: Boolean) : TasksIntent
+
+    /** RF-TAR-07: a photo for the open task, as the camera, the gallery or the file left it. */
+    data class PhotoPicked(val taskId: String, val image: ByteArray) : TasksIntent
+    data object ViewPhoto : TasksIntent
+    data object ClosePhoto : TasksIntent
+    data object RetryPhoto : TasksIntent
     data object SubmitForm : TasksIntent
     data object DismissForm : TasksIntent
     data object ReportDamage : TasksIntent
@@ -175,6 +201,7 @@ sealed interface TasksEffect {
 
     /** Decision 3A of the third PR of M14: the nights were taken, so the block waits for reception. */
     data object BlockRequested : TasksEffect
+    data class PhotoFailed(val error: PhotoError) : TasksEffect
 }
 
 /** RF-TAR-01, RF-TAR-03, RF-TAR-05, RF-TAR-06 and RF-MAN-05: the tasks of the rooms and what each employee does with them. */
@@ -191,6 +218,10 @@ class TasksViewModel(
     private val blockRoom: BlockRoomUseCase,
     private val extendBlock: ExtendBlockUseCase,
     private val unblockRoom: UnblockRoomUseCase,
+    private val loadPhoto: LoadPhotoUseCase,
+    private val preparePhoto: PreparePhotoUseCase,
+    private val attachPhoto: AttachPhotoUseCase,
+    deleteExpiredPhotos: DeleteExpiredPhotosUseCase,
     minuteTicks: Flow<Instant> = everyMinute(),
     private val clock: Clock = Clock.System,
 ) : ViewModel() {
@@ -204,8 +235,11 @@ class TasksViewModel(
     private var boardJob: Job? = null
     private var historyJob: Job? = null
     private var assigneesJob: Job? = null
+    private var photoJob: Job? = null
 
     init {
+        // Decision 10A of M14: whoever opens the tasks cleans the expired photos; failing is fine, the next one will.
+        viewModelScope.launch { deleteExpiredPhotos() }
         listenToBoard()
         viewModelScope.launch {
             minuteTicks.collect { now -> _state.update { it.copy(now = now) } }
@@ -239,6 +273,10 @@ class TasksViewModel(
             TasksIntent.DismissBlockDates -> _state.update { it.copy(isPickingBlockDates = false) }
             is TasksIntent.ExtraNightsChange -> editForm { (it as? TaskForm.ExtendBlock)?.copy(extraNights = intent.nights, taken = emptyList(), error = null) }
             is TasksIntent.RoomCleaningChange -> editFinish { it.copy(roomNeedsCleaning = intent.needsCleaning) }
+            is TasksIntent.PhotoPicked -> addPhoto(intent.taskId, intent.image)
+            TasksIntent.ViewPhoto -> _state.update { it.copy(isViewingPhoto = it.loadedPhoto != null) }
+            TasksIntent.ClosePhoto -> _state.update { it.copy(isViewingPhoto = false) }
+            TasksIntent.RetryPhoto -> _state.value.openTask?.task?.photoId?.let(::showPhoto)
             TasksIntent.SubmitForm -> submitForm()
             TasksIntent.DismissForm -> closeForm()
             TasksIntent.ReportDamage -> if (_state.value.canReport) _state.update { it.copy(isReporting = true, openTaskId = null, form = null) }
@@ -266,13 +304,15 @@ class TasksViewModel(
                         )
                     }
                     if (_state.value.openTaskId == null) historyJob?.cancel()
+                    followPhotoOfOpenTask()
                 }
         }
     }
 
     private fun openTask(taskId: String) {
         if (_state.value.board.listingOf(taskId) == null) return
-        _state.update { it.copy(openTaskId = taskId, history = null) }
+        _state.update { it.copy(openTaskId = taskId, history = null, photo = null, isViewingPhoto = false) }
+        followPhotoOfOpenTask()
         historyJob?.cancel()
         // The detail works without its history, which shows up once it can be read.
         historyJob = viewModelScope.launch {
@@ -285,7 +325,52 @@ class TasksViewModel(
     private fun closeTask() {
         historyJob?.cancel()
         assigneesJob?.cancel()
-        _state.update { it.copy(openTaskId = null, history = null, form = null, assignees = null) }
+        photoJob?.cancel()
+        _state.update { it.copy(openTaskId = null, history = null, form = null, assignees = null, photo = null, isViewingPhoto = false) }
+    }
+
+    // V7: the photo is read only when the detail is open, and again when the task gets another one.
+    private fun followPhotoOfOpenTask() {
+        val photoId = _state.value.openTask?.task?.photoId
+        if (photoId == _state.value.photo?.photoId) return
+        if (photoId == null) {
+            photoJob?.cancel()
+            _state.update { it.copy(photo = null, isViewingPhoto = false) }
+        } else {
+            showPhoto(photoId)
+        }
+    }
+
+    private fun showPhoto(photoId: String) {
+        photoJob?.cancel()
+        _state.update { it.copy(photo = PhotoLoad.Loading(photoId)) }
+        photoJob = viewModelScope.launch {
+            val result = loadPhoto(photoId)
+            val load = result.fold(
+                onSuccess = { photo -> photo?.let { PhotoLoad.Loaded(photoId, it.jpeg) } ?: PhotoLoad.Missing(photoId) },
+                onFailure = { PhotoLoad.Failed(photoId) },
+            )
+            _state.update { state -> if (state.photo?.photoId == photoId) state.copy(photo = load) else state }
+        }
+    }
+
+    // RF-TAR-07: compressed first, so what is saved never passes the size of the parameter.
+    private fun addPhoto(taskId: String, image: ByteArray) {
+        val state = _state.value
+        if (state.isPreparingPhoto || state.workingTaskId != null) return
+        val listing = state.board.listingOf(taskId) ?: return
+        if (TaskAction.ATTACH_PHOTO !in state.actionsOf(listing)) return
+        _state.update { it.copy(isPreparingPhoto = true) }
+        viewModelScope.launch {
+            val jpeg = preparePhoto(image).getOrElse { error ->
+                _state.update { it.copy(isPreparingPhoto = false) }
+                _effects.send(TasksEffect.PhotoFailed(error as? PhotoError ?: PhotoError.Unknown))
+                return@launch
+            }
+            val error = attachPhoto(listing.task, jpeg).exceptionOrNull()?.let { it as? TaskError ?: TaskError.Unknown }
+            _state.update { it.copy(isPreparingPhoto = false) }
+            _effects.send(if (error == null) TasksEffect.Done(TaskAction.ATTACH_PHOTO, listing.roomNumber) else TasksEffect.Failed(error))
+        }
     }
 
     private fun closeForm() {

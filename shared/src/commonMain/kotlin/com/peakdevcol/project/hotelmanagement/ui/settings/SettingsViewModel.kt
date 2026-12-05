@@ -10,6 +10,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ExportBackupUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelSettingsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveAttendanceRulesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveMaintenanceTimesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SavePhotoSettingsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveOperationalDayStartUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +38,11 @@ data class SettingsState(
     val urgentHoursText: String = "",
     val normalDaysText: String = "",
     val showMaintenanceError: Boolean = false,
+    /** Decision 3A of the fourth PR of M14, as they are being typed. */
+    val photoKilobytesText: String = "",
+    val photoDaysText: String = "",
+    val showPhotoError: Boolean = false,
+    val isSavingPhotos: Boolean = false,
     val isSaving: Boolean = false,
     val isSavingRules: Boolean = false,
     val isSavingMaintenance: Boolean = false,
@@ -48,7 +54,7 @@ data class SettingsState(
     val isExporting: Boolean = false,
     val lastBackup: BackupSummary? = null,
 ) {
-    val isWorking: Boolean get() = isSaving || isSavingRules || isSavingMaintenance || isExporting
+    val isWorking: Boolean get() = isSaving || isSavingRules || isSavingMaintenance || isSavingPhotos || isExporting
 }
 
 sealed interface SettingsIntent {
@@ -61,6 +67,9 @@ sealed interface SettingsIntent {
     data class UrgentHoursChange(val text: String) : SettingsIntent
     data class NormalDaysChange(val text: String) : SettingsIntent
     data object SaveMaintenanceTimes : SettingsIntent
+    data class PhotoKilobytesChange(val text: String) : SettingsIntent
+    data class PhotoDaysChange(val text: String) : SettingsIntent
+    data object SavePhotoSettings : SettingsIntent
     data class BackupSinceChange(val text: String) : SettingsIntent
     data object ExportBackup : SettingsIntent
     data object OpenHotelZone : SettingsIntent
@@ -80,6 +89,7 @@ class SettingsViewModel(
     private val saveOperationalDayStart: SaveOperationalDayStartUseCase,
     private val saveAttendanceRules: SaveAttendanceRulesUseCase,
     private val saveMaintenanceTimes: SaveMaintenanceTimesUseCase,
+    private val savePhotoSettings: SavePhotoSettingsUseCase,
     private val exportBackup: ExportBackupUseCase,
 ) : ViewModel() {
 
@@ -110,6 +120,9 @@ class SettingsViewModel(
             is SettingsIntent.UrgentHoursChange -> _state.update { it.copy(urgentHoursText = intent.text.digits(), showMaintenanceError = false) }
             is SettingsIntent.NormalDaysChange -> _state.update { it.copy(normalDaysText = intent.text.digits(), showMaintenanceError = false) }
             SettingsIntent.SaveMaintenanceTimes -> saveTimes()
+            is SettingsIntent.PhotoKilobytesChange -> _state.update { it.copy(photoKilobytesText = intent.text.filter(Char::isDigit).take(3), showPhotoError = false) }
+            is SettingsIntent.PhotoDaysChange -> _state.update { it.copy(photoDaysText = intent.text.filter(Char::isDigit).take(3), showPhotoError = false) }
+            SettingsIntent.SavePhotoSettings -> savePhotos()
             is SettingsIntent.BackupSinceChange ->
                 _state.update { it.copy(backupSinceText = intent.text.take(MAX_DATE_LENGTH), showBackupDateError = false) }
             SettingsIntent.ExportBackup -> export()
@@ -131,6 +144,8 @@ class SettingsViewModel(
                 maxOpenHoursText = detail.settings.maxOpenEntryHours.toString(),
                 urgentHoursText = detail.settings.maintenanceUrgentHours.toString(),
                 normalDaysText = detail.settings.maintenanceNormalDays.toString(),
+                photoKilobytesText = detail.settings.maxPhotoKilobytes.toString(),
+                photoDaysText = detail.settings.photoRetentionDays.toString(),
             )
         } else {
             copy(detail = detail)
@@ -182,6 +197,22 @@ class SettingsViewModel(
             when (error) {
                 null -> _effects.send(SettingsEffect.Saved)
                 SettingsError.InvalidMaintenanceTimes -> Unit
+                else -> _effects.send(SettingsEffect.SaveFailed(error))
+            }
+        }
+    }
+
+    private fun savePhotos() {
+        val state = _state.value
+        if (state.isWorking || state.detail == null) return
+        _state.update { it.copy(isSavingPhotos = true) }
+        viewModelScope.launch {
+            val error = savePhotoSettings(state.photoKilobytesText.toIntOrNull(), state.photoDaysText.toIntOrNull())
+                .exceptionOrNull()?.let { it as? SettingsError ?: SettingsError.Unknown }
+            _state.update { it.copy(isSavingPhotos = false, showPhotoError = error == SettingsError.InvalidPhotoSettings) }
+            when (error) {
+                null -> _effects.send(SettingsEffect.Saved)
+                SettingsError.InvalidPhotoSettings -> Unit
                 else -> _effects.send(SettingsEffect.SaveFailed(error))
             }
         }

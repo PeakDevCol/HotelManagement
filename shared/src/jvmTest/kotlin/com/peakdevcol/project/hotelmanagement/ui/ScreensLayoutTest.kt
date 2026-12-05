@@ -246,6 +246,7 @@ import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksContent
 import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksState
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomBlock
 import com.peakdevcol.project.hotelmanagement.domain.model.TakenNight
+import com.peakdevcol.project.hotelmanagement.ui.tasks.PhotoLoad
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -1046,6 +1047,28 @@ class ScreensLayoutTest {
     fun roomInMaintenance() = checkEveryFrame("habitación en mantenimiento") {
         val room = boardRooms[0].copy(block = longBlock.copy(roomId = "r-101"))
         EditorFrame { RoomDetailFields(room = room, state = roomsState, onIntent = {}) }
+    }
+
+    private val photoJpeg by lazy { com.peakdevcol.project.hotelmanagement.ui.designsystem.sampleJpeg() }
+
+    @Test
+    fun reportDamageWithAPhoto() = checkEveryFrame("reportar un daño con foto") {
+        val state = ReportDamageState(roomNumberText = "1204", roomFixed = true, category = DamageCategory.PLUMBING, priority = TaskPriority.URGENT, description = longDamage, photo = photoJpeg, isPreparingPhoto = true)
+        EditorFrame { ReportDamageFields(state = state, onIntent = {}, onCancel = {}) }
+    }
+
+    @Test
+    fun taskWithItsPhoto() = checkEveryFrame("tarea con foto") {
+        val listing = taskListings[0].copy(task = taskListings[0].task.copy(photoId = "p1"))
+        val board = TaskBoard(user = technicianUser, tasks = listOf(listing))
+        EditorFrame { TaskDetailFields(listing = listing, state = tasksState.copy(board = board, openTaskId = "doing", photo = PhotoLoad.Loaded("p1", photoJpeg)), onIntent = {}) }
+    }
+
+    @Test
+    fun taskWithAPhotoThatDidNotLoad() = checkEveryFrame("tarea con foto que no cargó") {
+        val listing = taskListings[1].copy(task = taskListings[1].task.copy(photoId = "p1"))
+        val board = TaskBoard(user = receptionUser, tasks = listOf(listing))
+        EditorFrame { TaskDetailFields(listing = listing, state = tasksState.copy(board = board, openTaskId = "returned", photo = PhotoLoad.Failed("p1")), onIntent = {}) }
     }
 
     @Test

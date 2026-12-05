@@ -177,6 +177,8 @@ internal val DATED_COLLECTIONS = mapOf(
     FirestorePaths.CASH_CLOSINGS to "createdAt",
     FirestorePaths.SHIFTS to "startAt",
     FirestorePaths.ATTENDANCE to CLOCK_IN_AT_FIELD,
+    // RF-TAR-07: the photos that remain, in Base64; a backup from a date brings the newer ones.
+    FirestorePaths.PHOTOS to "createdAt",
 )
 
 /**

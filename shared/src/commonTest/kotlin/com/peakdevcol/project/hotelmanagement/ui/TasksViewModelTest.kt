@@ -46,6 +46,16 @@ import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
 import com.peakdevcol.project.hotelmanagement.fakes.day
+import com.peakdevcol.project.hotelmanagement.domain.usecase.AttachPhotoUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteExpiredPhotosUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadPhotoUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.PreparePhotoUseCase
+import com.peakdevcol.project.hotelmanagement.fakes.FakePhotoCompressor
+import com.peakdevcol.project.hotelmanagement.domain.model.Photo
+import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
+import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
+import com.peakdevcol.project.hotelmanagement.ui.tasks.PhotoLoad
+import kotlin.test.assertContentEquals
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -65,6 +75,7 @@ class TasksViewModelTest : MainDispatcherTest() {
     private val rooms = FakeRoomRepository(room("r-305", 305), room("r-204", 204))
     private val startedAt = Instant.parse("2026-12-02T14:00:00Z")
     private val reservations = FakeReservationRepository()
+    private val compressor = FakePhotoCompressor()
     private val tasks = FakeRoomTaskRepository(
         damageTask("free", roomId = "r-204"),
         damageTask("doing", state = TaskState.IN_PROGRESS, assignedTo = "carlos", startedAt = startedAt),
@@ -96,6 +107,10 @@ class TasksViewModelTest : MainDispatcherTest() {
             blockRoom = BlockRoomUseCase(runner, TakenNightsFinder(reservations, reservations), today),
             extendBlock = ExtendBlockUseCase(runner, TakenNightsFinder(reservations, reservations)),
             unblockRoom = UnblockRoomUseCase(runner, today),
+            loadPhoto = LoadPhotoUseCase(tasks),
+            preparePhoto = PreparePhotoUseCase(compressor, settings),
+            attachPhoto = AttachPhotoUseCase(runner),
+            deleteExpiredPhotos = DeleteExpiredPhotosUseCase(tasks, settings, clock),
             minuteTicks = emptyFlow(),
             clock = clock,
         )
@@ -118,7 +133,7 @@ class TasksViewModelTest : MainDispatcherTest() {
 
         assertEquals(TasksEffect.Done(TaskAction.TAKE, 204), viewModel.effects.first())
         assertEquals("carlos", viewModel.state.value.openTask?.task?.assignedTo)
-        assertEquals(listOf(TaskAction.START, TaskAction.BLOCK), viewModel.state.value.openTask?.let(viewModel.state.value::actionsOf))
+        assertEquals(listOf(TaskAction.START, TaskAction.BLOCK, TaskAction.ATTACH_PHOTO), viewModel.state.value.openTask?.let(viewModel.state.value::actionsOf))
         assertEquals("Carlos Pérez", viewModel.state.value.history?.entries?.single()?.byName)
     }
 
@@ -255,6 +270,10 @@ class TasksViewModelTest : MainDispatcherTest() {
             blockRoom = BlockRoomUseCase(runner, TakenNightsFinder(reservations, reservations), today),
             extendBlock = ExtendBlockUseCase(runner, TakenNightsFinder(reservations, reservations)),
             unblockRoom = UnblockRoomUseCase(runner, today),
+            loadPhoto = LoadPhotoUseCase(tasks),
+            preparePhoto = PreparePhotoUseCase(compressor, settings),
+            attachPhoto = AttachPhotoUseCase(runner),
+            deleteExpiredPhotos = DeleteExpiredPhotosUseCase(tasks, settings, clock),
             minuteTicks = flowOf(ticks),
         )
 
@@ -414,5 +433,68 @@ class TasksViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(TasksIntent.SubmitForm)
         assertEquals(TasksEffect.Done(TaskAction.UNBLOCK, 305), viewModel.effects.first())
         assertNull(viewModel.state.value.board.listingOf("doing")?.block)
+    }
+
+    @Test
+    fun thePhotoOfTheOpenTaskIsReadWhenItsDetailOpens() {
+        tasks.photos.value = mapOf("p1" to Photo("p1", "doing", byteArrayOf(1, 2), "ana"))
+        tasks.tasks.value = tasks.tasks.value.map { if (it.id == "doing") it.copy(photoId = "p1") else it }
+        val viewModel = viewModel()
+
+        viewModel.onIntent(TasksIntent.OpenTask("doing"))
+
+        assertContentEquals(byteArrayOf(1, 2), viewModel.state.value.loadedPhoto)
+        viewModel.onIntent(TasksIntent.ViewPhoto)
+        assertTrue(viewModel.state.value.isViewingPhoto)
+        viewModel.onIntent(TasksIntent.ClosePhoto)
+        assertFalse(viewModel.state.value.isViewingPhoto)
+    }
+
+    @Test
+    fun aPhotoThatCannotBeReadOffersToTryAgain() {
+        tasks.photoFailure = IllegalStateException("offline")
+        tasks.tasks.value = tasks.tasks.value.map { if (it.id == "doing") it.copy(photoId = "p1") else it }
+        val viewModel = viewModel()
+
+        viewModel.onIntent(TasksIntent.OpenTask("doing"))
+        assertEquals(PhotoLoad.Failed("p1"), viewModel.state.value.photo)
+
+        tasks.photoFailure = null
+        tasks.photos.value = mapOf("p1" to Photo("p1", "doing", byteArrayOf(3), "ana"))
+        viewModel.onIntent(TasksIntent.RetryPhoto)
+        assertContentEquals(byteArrayOf(3), viewModel.state.value.loadedPhoto)
+    }
+
+    @Test
+    fun aPhotoAddedIsCompressedSavedAndShown() = runTest {
+        val viewModel = viewModel()
+        viewModel.onIntent(TasksIntent.OpenTask("doing"))
+
+        viewModel.onIntent(TasksIntent.PhotoPicked("doing", ByteArray(500_000) { 7 }))
+
+        assertEquals(TasksEffect.Done(TaskAction.ATTACH_PHOTO, 305), viewModel.effects.first())
+        assertEquals(listOf(HotelSettings.DEFAULT_MAX_PHOTO_KILOBYTES * 1_024), compressor.sizes)
+        assertEquals(HotelSettings.DEFAULT_MAX_PHOTO_KILOBYTES * 1_024, viewModel.state.value.loadedPhoto?.size)
+        assertFalse(viewModel.state.value.isPreparingPhoto)
+    }
+
+    @Test
+    fun aPhotoThatCannotBePreparedIsTold() = runTest {
+        val viewModel = viewModel()
+        viewModel.onIntent(TasksIntent.OpenTask("doing"))
+
+        viewModel.onIntent(TasksIntent.PhotoPicked("doing", ByteArray(0)))
+
+        assertEquals(TasksEffect.PhotoFailed(PhotoError.Unreadable), viewModel.effects.first())
+        assertNull(tasks.tasks.value.first { it.id == "doing" }.photoId)
+    }
+
+    @Test
+    fun openingTheTasksCleansTheExpiredPhotos() {
+        tasks.photos.value = mapOf("old" to Photo("old", "gone", byteArrayOf(1), "ana", ownerClosedAt = Instant.parse("2026-01-01T00:00:00Z")))
+
+        viewModel()
+
+        assertTrue(tasks.photos.value.isEmpty())
     }
 }

@@ -37,6 +37,7 @@ import com.peakdevcol.project.hotelmanagement.resources.ic_expand_more
 import com.peakdevcol.project.hotelmanagement.resources.ic_filter_list
 import com.peakdevcol.project.hotelmanagement.resources.ic_group
 import com.peakdevcol.project.hotelmanagement.resources.ic_group_filled
+import com.peakdevcol.project.hotelmanagement.resources.ic_image
 import com.peakdevcol.project.hotelmanagement.resources.ic_info
 import com.peakdevcol.project.hotelmanagement.resources.ic_inventory_2
 import com.peakdevcol.project.hotelmanagement.resources.ic_inventory_2_filled
@@ -52,6 +53,7 @@ import com.peakdevcol.project.hotelmanagement.resources.ic_payments
 import com.peakdevcol.project.hotelmanagement.resources.ic_payments_filled
 import com.peakdevcol.project.hotelmanagement.resources.ic_percent
 import com.peakdevcol.project.hotelmanagement.resources.ic_person
+import com.peakdevcol.project.hotelmanagement.resources.ic_photo_camera
 import com.peakdevcol.project.hotelmanagement.resources.ic_point_of_sale
 import com.peakdevcol.project.hotelmanagement.resources.ic_pool
 import com.peakdevcol.project.hotelmanagement.resources.ic_pool_filled
@@ -101,6 +103,7 @@ object MajesticIcons {
     val error = Res.drawable.ic_error
     val expandMore = Res.drawable.ic_expand_more
     val filter = Res.drawable.ic_filter_list
+    val image = Res.drawable.ic_image
     val info = Res.drawable.ic_info
     val logIn = Res.drawable.ic_login
     val logOut = Res.drawable.ic_logout
@@ -110,6 +113,7 @@ object MajesticIcons {
     val myLocation = Res.drawable.ic_my_location
     val percent = Res.drawable.ic_percent
     val person = Res.drawable.ic_person
+    val photo = Res.drawable.ic_photo_camera
     val pointOfSale = Res.drawable.ic_point_of_sale
     val receipt = Res.drawable.ic_receipt_long
     val receiptFilled = Res.drawable.ic_receipt_long_filled

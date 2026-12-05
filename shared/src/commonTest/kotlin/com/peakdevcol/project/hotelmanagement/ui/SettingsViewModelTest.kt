@@ -19,6 +19,7 @@ import com.peakdevcol.project.hotelmanagement.ui.settings.SettingsIntent
 import com.peakdevcol.project.hotelmanagement.ui.settings.SettingsViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SavePhotoSettingsUseCase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -36,6 +37,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
         SaveOperationalDayStartUseCase(auth, settings),
         SaveAttendanceRulesUseCase(auth, settings),
         SaveMaintenanceTimesUseCase(auth, settings),
+        SavePhotoSettingsUseCase(auth, settings),
         ExportBackupUseCase(backups),
     )
 
@@ -213,5 +215,29 @@ class SettingsViewModelTest : MainDispatcherTest() {
         assertEquals(1, settings.settings.value.maintenanceUrgentHours)
         viewModel.onIntent(SettingsIntent.UrgentHoursChange("3"))
         assertFalse(viewModel.state.value.showMaintenanceError)
+    }
+
+    @Test
+    fun showsAndSavesTheSizeAndTheDaysOfThePhotos() = runTest {
+        val viewModel = viewModel()
+        assertEquals("200" to "180", viewModel.state.value.photoKilobytesText to viewModel.state.value.photoDaysText)
+
+        viewModel.onIntent(SettingsIntent.PhotoKilobytesChange("300 KB"))
+        viewModel.onIntent(SettingsIntent.PhotoDaysChange("90"))
+        viewModel.onIntent(SettingsIntent.SavePhotoSettings)
+
+        assertEquals(300 to 90, settings.settings.value.maxPhotoKilobytes to settings.settings.value.photoRetentionDays)
+        assertEquals(SettingsEffect.Saved, viewModel.effects.first())
+    }
+
+    @Test
+    fun photoSettingsOutOfRangeShowTheirError() {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(SettingsIntent.PhotoKilobytesChange("900"))
+        viewModel.onIntent(SettingsIntent.SavePhotoSettings)
+
+        assertTrue(viewModel.state.value.showPhotoError)
+        assertEquals(200, settings.settings.value.maxPhotoKilobytes)
     }
 }

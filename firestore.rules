@@ -1205,7 +1205,7 @@ service cloud.firestore {
       // starts pending and free for maintenance to take, in the name of who reports and with the
       // server date.
       function isDamageReport(task) {
-        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'category', 'description', 'state', 'createdBy', 'createdAt'])
+        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'category', 'description', 'state', 'createdBy', 'createdAt', 'photoId'])
           && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'category', 'description', 'state', 'createdBy', 'createdAt'])
           && task.kind == 'maintenance'
           && task.type == 'corrective'
@@ -1216,7 +1216,23 @@ service cloud.firestore {
           && task.createdBy == request.auth.uid
           && task.createdAt == request.time
           && task.roomId is string
-          && get(/databases/$(database)/documents/Rooms/$(task.roomId)).data.active == true;
+          && get(/databases/$(database)/documents/Rooms/$(task.roomId)).data.active == true
+          // RF-TAR-07: its photo is created in the same write.
+          && (task.get('photoId', null) == null || getAfter(/databases/$(database)/documents/Photos/$(task.photoId)).data.ownerId == taskId);
+      }
+
+      // RF-TAR-07 with decision 1A of the fourth PR of M14: who reported the open task, who has it,
+      // reception or an administrator adds its photo or changes it, with the new photo in the same write.
+      function isAddingPhoto() {
+        let before = resource.data;
+        let after = request.resource.data;
+        return before.state in ['pending', 'in_progress']
+          && after.state == before.state
+          && (before.createdBy == request.auth.uid || before.get('assignedTo', null) == request.auth.uid || isReceptionOrAdmin())
+          && after.photoId is string
+          && after.photoId != before.get('photoId', null)
+          && getAfter(/databases/$(database)/documents/Photos/$(after.photoId)).data.ownerId == taskId
+          && isSignedWith('photo_added', ['photoId']);
       }
 
       // RNF-11: every change touches only its own fields, is signed and writes its event to the
@@ -1367,6 +1383,7 @@ service cloud.firestore {
         && (request.resource.data.state == 'cancelled' ? isCancelling()
           : request.resource.data.state == 'done' ? isFinishing()
           : lastEventType() in ['blocked', 'block_extended', 'unblocked', 'block_requested'] ? isBlockStep(lastEventType())
+          : lastEventType() == 'photo_added' ? isAddingPhoto()
           : request.resource.data.state == 'in_progress' ? isStarting()
           : lastEventType() == 'assigned' ? isAssigning()
           : resource.data.state == 'in_progress' ? isReturning() : isTaking());
@@ -1380,7 +1397,7 @@ service cloud.firestore {
           let task = getAfter(/databases/$(database)/documents/RoomTasks/$(taskId)).data;
           return event.keys().hasAll(['type', 'by', 'at'])
             && event.keys().hasOnly(['type', 'by', 'at', 'note', 'assignedTo', 'providerName', 'from', 'until'])
-            && event.type in ['taken', 'started', 'returned', 'finished', 'cancelled', 'assigned', 'blocked', 'block_extended', 'unblocked', 'block_requested']
+            && event.type in ['taken', 'started', 'returned', 'finished', 'cancelled', 'assigned', 'blocked', 'block_extended', 'unblocked', 'block_requested', 'photo_added']
             && (event.type in ['blocked', 'block_extended', 'unblocked', 'block_requested']
               ? isDay(event.get('from', null)) && isDay(event.get('until', null))
               : event.get('from', null) == null && event.get('until', null) == null)
@@ -1467,6 +1484,58 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // RF-TAR-07: a compressed photo, apart from its task so the lists never read it (V7). It is
+    // created in the same write that points the task to it, and leaves when it is replaced or, the
+    // days of the parameter after its task closed, when it expires (decision 10A of M14).
+    match /Photos/{photoId} {
+      function taskOf(photo) {
+        return getAfter(/databases/$(database)/documents/RoomTasks/$(photo.ownerId)).data;
+      }
+
+      // Decision 3A of the fourth PR of M14: at most 500 KB, a third more in Base64.
+      function isNewPhoto(photo) {
+        return photo.keys().hasOnly(['data', 'sizeBytes', 'ownerType', 'ownerId', 'createdBy', 'createdAt'])
+          && photo.keys().hasAll(['data', 'sizeBytes', 'ownerType', 'ownerId', 'createdBy', 'createdAt'])
+          && photo.ownerType == 'task'
+          && photo.data is string
+          && photo.data.size() > 0
+          && photo.data.size() <= 700000
+          && photo.sizeBytes is int
+          && photo.sizeBytes > 0
+          && photo.sizeBytes <= 512000
+          && photo.createdBy == request.auth.uid
+          && photo.createdAt == request.time
+          && taskOf(photo).photoId == photoId;
+      }
+
+      // Its task was finished or cancelled in the same write: the days start counting from now.
+      function isClosedWithItsTask() {
+        let task = taskOf(resource.data);
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerClosedAt'])
+          && request.resource.data.ownerClosedAt == request.time
+          && task.state in ['done', 'cancelled']
+          && task.get('photoId', null) == photoId;
+      }
+
+      // Another photo took its place in the same write.
+      function isReplaced() {
+        let task = taskOf(resource.data);
+        return task.get('photoId', null) != photoId
+          && getAfter(/databases/$(database)/documents/RoomTasks/$(resource.data.ownerId)/events/$(task.lastEventId)).data.type == 'photo_added';
+      }
+
+      function isExpired() {
+        let retentionDays = get(/databases/$(database)/documents/Settings/hotel).data.get('photoRetentionDays', 180);
+        return resource.data.get('ownerClosedAt', null) != null
+          && resource.data.ownerClosedAt + duration.value(retentionDays, 'd') < request.time;
+      }
+
+      allow read: if isActiveEmployee();
+      allow create: if isActiveEmployee() && isNewPhoto(request.resource.data);
+      allow update: if isActiveEmployee() && isClosedWithItsTask();
+      allow delete: if isActiveEmployee() && (isReplaced() || isExpired());
+    }
+
     // RF-EMP-06: the parameters of the hotel. Every active employee reads them, because they
     // decide how each device groups the sales by day and where attendance is marked; only an
     // administrator changes them, and every change says who made it and when.
@@ -1475,7 +1544,7 @@ service cloud.firestore {
       function isValidHotelSettings(settings) {
         return settings.keys().hasOnly(['operationalDayStartMinutes', 'lateToleranceMinutes', 'maxOpenEntryHours',
             'hotelLatitude', 'hotelLongitude', 'zoneRadiusMeters', 'minAccuracyMeters', 'maintenanceUrgentHours',
-            'maintenanceNormalDays', 'updatedBy', 'updatedAt'])
+            'maintenanceNormalDays', 'maxPhotoKilobytes', 'photoRetentionDays', 'updatedBy', 'updatedAt'])
           && settings.operationalDayStartMinutes is int
           && settings.operationalDayStartMinutes >= 0
           && settings.operationalDayStartMinutes < 1440
@@ -1489,6 +1558,9 @@ service cloud.firestore {
           // Decision 6A of the second PR of M14: the hours of an urgent maintenance and the days of a normal one.
           && (!('maintenanceUrgentHours' in settings) || (settings.maintenanceUrgentHours is int && settings.maintenanceUrgentHours >= 1 && settings.maintenanceUrgentHours <= 24))
           && (!('maintenanceNormalDays' in settings) || (settings.maintenanceNormalDays is int && settings.maintenanceNormalDays >= 1 && settings.maintenanceNormalDays <= 30))
+          // Decision 3A of the fourth PR of M14: the size of the photos and the days they stay.
+          && (!('maxPhotoKilobytes' in settings) || (settings.maxPhotoKilobytes is int && settings.maxPhotoKilobytes >= 100 && settings.maxPhotoKilobytes <= 500))
+          && (!('photoRetentionDays' in settings) || (settings.photoRetentionDays is int && settings.photoRetentionDays >= 30 && settings.photoRetentionDays <= 365))
           && settings.updatedBy == request.auth.uid
           && settings.updatedAt == request.time;
       }

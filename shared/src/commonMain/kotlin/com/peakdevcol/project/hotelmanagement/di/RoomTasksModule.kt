@@ -1,6 +1,15 @@
 package com.peakdevcol.project.hotelmanagement.di
 
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestorePhotoRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreRoomBlockRepository
+import com.peakdevcol.project.hotelmanagement.data.photo.photoCompressor
+import com.peakdevcol.project.hotelmanagement.domain.repository.PhotoCompressor
+import com.peakdevcol.project.hotelmanagement.domain.repository.PhotoRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.AttachPhotoUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteExpiredPhotosUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadPhotoUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.PreparePhotoUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SavePhotoSettingsUseCase
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreRoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomBlockRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.BlockRoomUseCase
@@ -42,6 +51,13 @@ internal val roomTasksModule = module {
     factoryOf(::BlockRoomUseCase)
     factoryOf(::ExtendBlockUseCase)
     factoryOf(::UnblockRoomUseCase)
+    single<PhotoRepository> { FirestorePhotoRepository(firestore = lazy { Firebase.firestore }) }
+    single<PhotoCompressor> { photoCompressor() }
+    factoryOf(::PreparePhotoUseCase)
+    factoryOf(::AttachPhotoUseCase)
+    factoryOf(::LoadPhotoUseCase)
+    factory { DeleteExpiredPhotosUseCase(photoRepository = get(), settingsRepository = get()) }
+    factoryOf(::SavePhotoSettingsUseCase)
 
     factoryOf(::TaskStepRunner)
     factoryOf(::ObserveTaskBoardUseCase)
@@ -71,6 +87,10 @@ internal val roomTasksModule = module {
             blockRoom = get(),
             extendBlock = get(),
             unblockRoom = get(),
+            loadPhoto = get(),
+            preparePhoto = get(),
+            attachPhoto = get(),
+            deleteExpiredPhotos = get(),
         )
     }
     viewModelOf(::ReportDamageViewModel)

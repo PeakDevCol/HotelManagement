@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_ROOM_NUMBER
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_TEXT_LENGTH
+import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
+import com.peakdevcol.project.hotelmanagement.domain.usecase.PreparePhotoUseCase
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DamageReport
@@ -29,6 +31,10 @@ data class ReportDamageState(
     val priority: TaskPriority = TaskPriority.NORMAL,
     val priorityChosen: Boolean = false,
     val description: String = "",
+    /** RF-TAR-07: the photo, already compressed to the size of the parameter. */
+    val photo: ByteArray? = null,
+    val isPreparingPhoto: Boolean = false,
+    val isViewingPhoto: Boolean = false,
     /** The field the last attempt to report found wrong. */
     val error: TaskError? = null,
     val isSaving: Boolean = false,
@@ -41,16 +47,26 @@ sealed interface ReportDamageIntent {
     data class SelectCategory(val category: DamageCategory) : ReportDamageIntent
     data class SelectPriority(val priority: TaskPriority) : ReportDamageIntent
     data class DescriptionChange(val text: String) : ReportDamageIntent
+
+    /** RF-TAR-07: a photo as the camera, the gallery or the file left it. */
+    data class PhotoPicked(val image: ByteArray) : ReportDamageIntent
+    data object RemovePhoto : ReportDamageIntent
+    data object ViewPhoto : ReportDamageIntent
+    data object ClosePhoto : ReportDamageIntent
     data object Submit : ReportDamageIntent
 }
 
 sealed interface ReportDamageEffect {
     data class Reported(val roomNumber: Int) : ReportDamageEffect
     data class Failed(val error: TaskError) : ReportDamageEffect
+    data class PhotoFailed(val error: PhotoError) : ReportDamageEffect
 }
 
 /** RF-MAN-01: the form to report a damage, from the tasks or from a room of the board. */
-class ReportDamageViewModel(private val reportDamage: ReportDamageUseCase) : ViewModel() {
+class ReportDamageViewModel(
+    private val reportDamage: ReportDamageUseCase,
+    private val preparePhoto: PreparePhotoUseCase,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(ReportDamageState())
     val state: StateFlow<ReportDamageState> = _state.asStateFlow()
@@ -72,16 +88,29 @@ class ReportDamageViewModel(private val reportDamage: ReportDamageUseCase) : Vie
             }
             is ReportDamageIntent.SelectPriority -> edit { it.copy(priority = intent.priority, priorityChosen = true) }
             is ReportDamageIntent.DescriptionChange -> edit { it.copy(description = intent.text.take(MAX_TASK_TEXT_LENGTH)) }
+            is ReportDamageIntent.PhotoPicked -> prepare(intent.image)
+            ReportDamageIntent.RemovePhoto -> _state.update { it.copy(photo = null, isViewingPhoto = false) }
+            ReportDamageIntent.ViewPhoto -> _state.update { it.copy(isViewingPhoto = it.photo != null) }
+            ReportDamageIntent.ClosePhoto -> _state.update { it.copy(isViewingPhoto = false) }
             ReportDamageIntent.Submit -> submit()
         }
     }
 
     private fun edit(change: (ReportDamageState) -> ReportDamageState) = _state.update { change(it).copy(error = null) }
 
+    private fun prepare(image: ByteArray) {
+        _state.update { it.copy(isPreparingPhoto = true) }
+        viewModelScope.launch {
+            val result = preparePhoto(image)
+            _state.update { it.copy(isPreparingPhoto = false, photo = result.getOrNull() ?: it.photo) }
+            result.exceptionOrNull()?.let { _effects.send(ReportDamageEffect.PhotoFailed(it as? PhotoError ?: PhotoError.Unknown)) }
+        }
+    }
+
     // A wrong field keeps the form open with its error; anything else is told with a message.
     private fun submit() {
         val state = _state.value
-        if (state.isSaving) return
+        if (state.isSaving || state.isPreparingPhoto) return
         _state.update { it.copy(isSaving = true) }
         viewModelScope.launch {
             val report = DamageReport(
@@ -89,6 +118,7 @@ class ReportDamageViewModel(private val reportDamage: ReportDamageUseCase) : Vie
                 category = state.category,
                 priority = state.priority,
                 description = state.description,
+                photo = state.photo,
             )
             val result = reportDamage(report)
             val error = result.exceptionOrNull()?.let { it as? TaskError ?: TaskError.Unknown }

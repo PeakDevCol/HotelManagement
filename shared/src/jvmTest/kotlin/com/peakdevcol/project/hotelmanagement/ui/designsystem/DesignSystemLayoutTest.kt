@@ -84,6 +84,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.icon
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.PhotoThumbnail
+import androidx.compose.runtime.remember
 import kotlin.test.Test
 
 /**
@@ -304,6 +306,17 @@ class DesignSystemLayoutTest {
     }
 
     @Test
+    fun photos() = checkEveryFrame("fotos") {
+        val wide = remember { sampleJpeg() }
+        val tall = remember { sampleJpeg(width = 900, height = 1_600) }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PhotoThumbnail(jpeg = wide, contentDescription = "Foto del daño", onClick = {})
+            PhotoThumbnail(jpeg = tall, contentDescription = "Foto del daño", onClick = {})
+            PhotoThumbnail(jpeg = byteArrayOf(1, 2, 3), contentDescription = "Foto dañada", onClick = {})
+        }
+    }
+
+    @Test
     fun productGrid() = checkEveryFrame("productos") {
         LazyVerticalGrid(columns = GridCells.Adaptive(ProductTileMinWidth), modifier = Modifier.height(560.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val products = listOf(
@@ -430,4 +443,14 @@ class DesignSystemLayoutTest {
             Box(modifier = Modifier.height(96.dp)) { MajesticLoading() }
         }
     }
+}
+
+/** A photo for the layout tests: wide like a phone camera, with a gradient to see where it is cut. */
+internal fun sampleJpeg(width: Int = 1_600, height: Int = 1_200): ByteArray {
+    val image = java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_RGB)
+    for (y in 0 until height step 4) for (x in 0 until width step 4) {
+        val rgb = ((x * 255 / width) shl 16) or ((y * 255 / height) shl 8) or 120
+        for (dy in 0 until 4) for (dx in 0 until 4) if (x + dx < width && y + dy < height) image.setRGB(x + dx, y + dy, rgb)
+    }
+    return java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(image, "jpg", it) }.toByteArray()
 }

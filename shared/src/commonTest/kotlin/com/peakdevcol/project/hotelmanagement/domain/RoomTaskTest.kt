@@ -54,8 +54,8 @@ class RoomTaskTest {
         val inProgress = damageTask("doing", state = TaskState.IN_PROGRESS, assignedTo = "carlos")
 
         assertEquals(listOf(TaskAction.TAKE), free.actionsFor(carlos))
-        assertEquals(listOf(TaskAction.START, TaskAction.BLOCK), taken.actionsFor(carlos))
-        assertEquals(listOf(TaskAction.FINISH, TaskAction.RETURN, TaskAction.BLOCK), inProgress.actionsFor(carlos))
+        assertEquals(listOf(TaskAction.START, TaskAction.BLOCK, TaskAction.ATTACH_PHOTO), taken.actionsFor(carlos))
+        assertEquals(listOf(TaskAction.FINISH, TaskAction.RETURN, TaskAction.BLOCK, TaskAction.ATTACH_PHOTO), inProgress.actionsFor(carlos))
         assertTrue(taken.actionsFor(mario).isEmpty())
         assertTrue(inProgress.actionsFor(mario).isEmpty())
     }
@@ -64,15 +64,19 @@ class RoomTaskTest {
     fun receptionAndTheOtherAreasDoNotDoMaintenanceTasks() {
         val free = damageTask("free")
 
-        assertEquals(listOf(TaskAction.BLOCK, TaskAction.ASSIGN), free.actionsFor(reception))
-        assertTrue(free.actionsFor(waiter).isEmpty())
-        assertTrue(free.actionsFor(technician("ana", "Ana").copy(area = UserArea.HOUSEKEEPING)).isEmpty())
+        assertEquals(listOf(TaskAction.BLOCK, TaskAction.ATTACH_PHOTO, TaskAction.ASSIGN), free.actionsFor(reception))
+        // Who reported it only adds its photo (decision 1A of the fourth PR of M14).
+        assertEquals(listOf(TaskAction.ATTACH_PHOTO), free.actionsFor(waiter))
+        assertTrue(free.actionsFor(technician("lina", "Lina").copy(area = UserArea.HOUSEKEEPING)).isEmpty())
     }
 
     @Test
     fun anAdministratorTakesFreeTasksAndCancelsAnyOpenOne() {
-        assertEquals(listOf(TaskAction.TAKE, TaskAction.BLOCK, TaskAction.ASSIGN, TaskAction.CANCEL), damageTask("free").actionsFor(admin))
-        assertEquals(listOf(TaskAction.BLOCK, TaskAction.ASSIGN, TaskAction.CANCEL), damageTask("doing", state = TaskState.IN_PROGRESS, assignedTo = "carlos").actionsFor(admin))
+        assertEquals(listOf(TaskAction.TAKE, TaskAction.BLOCK, TaskAction.ATTACH_PHOTO, TaskAction.ASSIGN, TaskAction.CANCEL), damageTask("free").actionsFor(admin))
+        assertEquals(
+            listOf(TaskAction.BLOCK, TaskAction.ATTACH_PHOTO, TaskAction.ASSIGN, TaskAction.CANCEL),
+            damageTask("doing", state = TaskState.IN_PROGRESS, assignedTo = "carlos").actionsFor(admin),
+        )
         assertTrue(damageTask("done", state = TaskState.DONE, assignedTo = "carlos").actionsFor(admin).isEmpty())
     }
 
@@ -128,8 +132,8 @@ class RoomTaskTest {
     fun receptionAndTheAdministratorsAssignAnyOpenTask() {
         val free = damageTask("free")
 
-        assertEquals(listOf(TaskAction.BLOCK, TaskAction.ASSIGN), free.actionsFor(reception))
-        assertEquals(listOf(TaskAction.TAKE, TaskAction.BLOCK, TaskAction.ASSIGN, TaskAction.CANCEL), free.actionsFor(admin))
+        assertEquals(listOf(TaskAction.BLOCK, TaskAction.ATTACH_PHOTO, TaskAction.ASSIGN), free.actionsFor(reception))
+        assertEquals(listOf(TaskAction.TAKE, TaskAction.BLOCK, TaskAction.ATTACH_PHOTO, TaskAction.ASSIGN, TaskAction.CANCEL), free.actionsFor(admin))
         assertTrue(TaskAction.ASSIGN !in free.actionsFor(carlos))
         assertTrue(damageTask("done", state = TaskState.DONE).actionsFor(reception).isEmpty())
     }
@@ -140,8 +144,8 @@ class RoomTaskTest {
         val pending = damageTask("pending").copy(provider = provider)
         val inProgress = damageTask("doing", state = TaskState.IN_PROGRESS).copy(provider = provider)
 
-        assertEquals(listOf(TaskAction.START, TaskAction.BLOCK, TaskAction.ASSIGN), pending.actionsFor(reception))
-        assertEquals(listOf(TaskAction.FINISH, TaskAction.RETURN, TaskAction.BLOCK, TaskAction.ASSIGN), inProgress.actionsFor(reception))
+        assertEquals(listOf(TaskAction.START, TaskAction.BLOCK, TaskAction.ATTACH_PHOTO, TaskAction.ASSIGN), pending.actionsFor(reception))
+        assertEquals(listOf(TaskAction.FINISH, TaskAction.RETURN, TaskAction.BLOCK, TaskAction.ATTACH_PHOTO, TaskAction.ASSIGN), inProgress.actionsFor(reception))
         assertTrue(pending.actionsFor(carlos).isEmpty())
         assertFalse(carlos.sees(pending))
         assertFalse(pending.isFree)

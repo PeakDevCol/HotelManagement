@@ -3,6 +3,8 @@ package com.peakdevcol.project.hotelmanagement.fakes
 import com.peakdevcol.project.hotelmanagement.domain.model.BlockLift
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
+import com.peakdevcol.project.hotelmanagement.domain.model.Photo
+import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomBlock
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
@@ -17,6 +19,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.domain.model.User
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.repository.PhotoCompressor
+import com.peakdevcol.project.hotelmanagement.domain.repository.PhotoRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomBlockRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaskProgressRepository
@@ -64,8 +68,10 @@ class FakeRoomTaskRepository(
     private val now: Instant = Instant.parse("2026-12-02T15:00:00Z"),
     /** The nights of the hotel, shared with the reservations, so a block holds them like Firestore does. */
     val nights: MutableStateFlow<List<RoomNight>> = MutableStateFlow(emptyList()),
-) : RoomTaskRepository, TaskProgressRepository, RoomBlockRepository {
+) : RoomTaskRepository, TaskProgressRepository, RoomBlockRepository, PhotoRepository {
     val tasks = MutableStateFlow(tasks.toList())
+    val photos = MutableStateFlow<Map<String, Photo>>(emptyMap())
+    var photoFailure: Throwable? = null
     val blocks = MutableStateFlow<List<RoomBlock>>(emptyList())
     val events = MutableStateFlow<Map<String, List<TaskEvent>>>(emptyMap())
     var readFailure: Throwable? = null
@@ -79,11 +85,23 @@ class FakeRoomTaskRepository(
 
     override fun observeEvents(taskId: String): Flow<List<TaskEvent>> = events.map { it[taskId].orEmpty() }
 
-    override suspend fun report(task: RoomTask): Result<Unit> {
+    override suspend fun report(task: RoomTask, photo: Photo?): Result<Unit> {
         reportFailure?.let { return Result.failure(it) }
         reported += task
         tasks.value += task.copy(createdAt = now)
+        photo?.let { photos.value += it.id to it.copy(createdAt = now) }
         return Result.success(Unit)
+    }
+
+    override suspend fun photo(photoId: String): Result<Photo?> {
+        photoFailure?.let { return Result.failure(it) }
+        return Result.success(photos.value[photoId])
+    }
+
+    override suspend fun deleteClosedBefore(closedBefore: Instant): Result<Int> {
+        val expired = photos.value.values.filter { photo -> photo.ownerClosedAt?.let { it < closedBefore } == true }
+        photos.value -= expired.map { it.id }.toSet()
+        return Result.success(expired.size)
     }
 
     override suspend fun apply(taskId: String, step: TaskStep): Result<Unit> {
@@ -92,6 +110,7 @@ class FakeRoomTaskRepository(
         tasks.value = tasks.value.map { task -> if (task.id == taskId) task.after(step) else task }
         events.value += taskId to events.value[taskId].orEmpty() + step.event.copy(at = now)
         holdNights(step)
+        keepPhotos(step)
         return Result.success(Unit)
     }
 
@@ -117,6 +136,19 @@ class FakeRoomTaskRepository(
         }
     }
 
+    private fun keepPhotos(step: TaskStep) {
+        val closing = when (step) {
+            is TaskStep.Finish -> step.photoId
+            is TaskStep.Cancel -> step.photoId
+            else -> null
+        }
+        closing?.let { id -> photos.value[id]?.let { photos.value += id to it.copy(ownerClosedAt = now) } }
+        if (step is TaskStep.AttachPhoto) {
+            photos.value += step.photo.id to step.photo.copy(createdAt = now)
+            step.replacedPhotoId?.let { photos.value -= it }
+        }
+    }
+
     private fun lift(lift: BlockLift) {
         blocks.value = blocks.value.map { if (it.id == lift.block.id) it.copy(active = false, stay = Stay(it.stay.checkIn, lift.from)) else it }
         val freed = lift.freedNights.map { it.id }.toSet()
@@ -133,6 +165,7 @@ class FakeRoomTaskRepository(
         is TaskStep.ExtendBlock -> this
         is TaskStep.Unblock -> copy(blockId = null)
         is TaskStep.RequestBlock -> copy(blockRequest = step.stay)
+        is TaskStep.AttachPhoto -> copy(photoId = step.photo.id)
         is TaskStep.Assign -> when (val assignee = step.assignee) {
             is TaskAssignee.Employee -> copy(state = TaskState.PENDING, assignedTo = assignee.employeeId, provider = null, takenAt = now)
             is TaskAssignee.Provider -> copy(state = TaskState.PENDING, assignedTo = null, provider = assignee.provider, takenAt = now)
@@ -149,4 +182,15 @@ class FakeRoomBlockRepository(vararg blocks: RoomBlock) : RoomBlockRepository {
 
     override fun observeBlocksStartingBetween(from: CalendarDate, until: CalendarDate): Flow<List<RoomBlock>> =
         this.blocks.map { all -> all.filter { it.stay.checkIn >= from && it.stay.checkIn < until } }
+}
+
+/** Keeps the first [maxBytes] of what it gets, so the tests can see the size was respected; an empty image cannot be read. */
+class FakePhotoCompressor : PhotoCompressor {
+    val sizes = mutableListOf<Int>()
+
+    override suspend fun compress(image: ByteArray, maxBytes: Int): Result<ByteArray> {
+        sizes += maxBytes
+        if (image.isEmpty()) return Result.failure(PhotoError.Unreadable)
+        return Result.success(image.copyOf(minOf(image.size, maxBytes)))
+    }
 }

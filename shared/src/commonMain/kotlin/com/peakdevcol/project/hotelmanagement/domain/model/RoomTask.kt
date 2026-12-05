@@ -83,6 +83,8 @@ data class RoomTask(
     val cancelReason: String? = null,
     /** RF-MAN-03: the block of its room in effect, if any. */
     val blockId: String? = null,
+    /** RF-TAR-07: its photo, read only when its detail opens (V7). */
+    val photoId: String? = null,
     /**
      * Decision 3A of the third PR of M14: the days someone wanted to block when other stays held
      * them. Reception sees it, moves the guests and blocks.
@@ -140,6 +142,9 @@ enum class TaskAction {
     EXTEND_BLOCK,
     UNBLOCK,
 
+    /** RF-TAR-07 with decision 1A of the fourth PR of M14: add the photo, or change it. */
+    ATTACH_PHOTO,
+
     /** RF-TAR-02 and RF-MAN-04: to an employee of the area, to a provider or to nobody. */
     ASSIGN,
     CANCEL,
@@ -164,6 +169,8 @@ fun RoomTask.actionsFor(user: User): List<TaskAction> = buildList {
         add(TaskAction.EXTEND_BLOCK)
         add(TaskAction.UNBLOCK)
     }
+    // Decision 1A of the fourth PR of M14: who reported it, who has it, reception and the administrators.
+    if (isOpen && (createdBy == user.id || assignedTo == user.id || user.seesEveryTask)) add(TaskAction.ATTACH_PHOTO)
     if (isOpen && user.seesEveryTask) add(TaskAction.ASSIGN)
     if (isOpen && user.type == UserType.ADMIN) add(TaskAction.CANCEL)
 }
