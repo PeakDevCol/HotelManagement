@@ -27,7 +27,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 // The picker works with the first millisecond of each day in UTC, so a day is a whole number of these.
-private const val MILLIS_PER_DAY = 86_400_000L
+internal const val MILLIS_PER_DAY = 86_400_000L
 
 /**
  * Chooses a first and a last day, like the period of the balance (RF-BAL-02) or of the report of
@@ -79,7 +79,7 @@ internal fun rememberDaysRangePickerState(firstDay: CalendarDate, lastDay: Calen
     )
 
 /** Only [firstDay] and the days after it can be chosen. */
-private class FromDay(private val firstDay: CalendarDate) : SelectableDates {
+internal class FromDay(private val firstDay: CalendarDate) : SelectableDates {
     override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis / MILLIS_PER_DAY >= firstDay.epochDay
 
     override fun isSelectableYear(year: Int): Boolean = year >= firstDay.year

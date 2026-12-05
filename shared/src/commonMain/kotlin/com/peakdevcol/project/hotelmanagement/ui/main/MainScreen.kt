@@ -75,6 +75,8 @@ import com.peakdevcol.project.hotelmanagement.ui.devices.DevicesScreen
 import com.peakdevcol.project.hotelmanagement.ui.employees.EmployeeFormScreen
 import com.peakdevcol.project.hotelmanagement.ui.employees.EmployeesScreen
 import com.peakdevcol.project.hotelmanagement.ui.employees.label
+import com.peakdevcol.project.hotelmanagement.ui.maintenance.MaintenanceScreen
+import com.peakdevcol.project.hotelmanagement.ui.maintenance.RoomHistoryScreen
 import com.peakdevcol.project.hotelmanagement.ui.inventory.CategoriesScreen
 import com.peakdevcol.project.hotelmanagement.ui.inventory.InventoryScreen
 import com.peakdevcol.project.hotelmanagement.ui.inventory.ProductFormScreen
@@ -234,6 +236,7 @@ private fun MainNavHost(
                 onTypesClick = { navController.navigate(RoomTypesRoute) },
                 onOpenStay = { reservationId -> navController.navigate(StayRoute(reservationId)) },
                 onWalkIn = { roomId -> navController.navigate(NewReservationRoute(roomId = roomId, walkIn = true)) },
+                onOpenHistory = { roomId -> navController.navigate(RoomHistoryRoute(roomId)) },
                 onBack = backToMore(AppSection.ROOMS),
             )
         }
@@ -269,6 +272,10 @@ private fun MainNavHost(
                 onBack = backToMore(AppSection.ATTENDANCE_REVIEW),
             )
         }
+        composable<MaintenanceRoute> {
+            MaintenanceScreen(onBack = backToMore(AppSection.MAINTENANCE))
+        }
+        composable<RoomHistoryRoute> { entry -> RoomHistoryScreen(roomId = entry.toRoute<RoomHistoryRoute>().roomId, onBack = back) }
         composable<EmployeeAttendanceRoute> { entry ->
             // The detail uses the view model of the list, so it reads nothing again and a correction shows on both.
             val listEntry = remember(entry) { navController.getBackStackEntry<AttendanceReviewRoute>() }

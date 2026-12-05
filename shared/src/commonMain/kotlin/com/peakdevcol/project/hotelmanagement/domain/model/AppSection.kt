@@ -48,6 +48,9 @@ enum class AppSection(val group: SectionGroup, val access: SectionAccess) {
 
     /** RF-ASI-05 to RF-ASI-08: what waits for the administrator, the corrections and the report of hours (P37). */
     ATTENDANCE_REVIEW(SectionGroup.ADMINISTRATION, SectionAccess.ADMINISTRATORS),
+
+    /** RF-MAN-06, RF-TAR-08 and RF-TAR-09 with decision 1A of the fifth PR of M14: plans, history and reports (P37). */
+    MAINTENANCE(SectionGroup.ADMINISTRATION, SectionAccess.ADMINISTRATORS),
     INVENTORY(SectionGroup.ADMINISTRATION, SectionAccess.ADMINISTRATORS),
     EMPLOYEES(SectionGroup.ADMINISTRATION, SectionAccess.ADMINISTRATORS),
     SETTINGS(SectionGroup.ADMINISTRATION, SectionAccess.ADMINISTRATORS),

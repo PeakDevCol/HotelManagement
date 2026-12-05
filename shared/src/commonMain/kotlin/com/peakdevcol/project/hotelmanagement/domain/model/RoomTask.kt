@@ -12,6 +12,9 @@ enum class TaskKind(val area: UserArea) {
 /** Section 8: why a task exists. A damage report is corrective (RF-MAN-01). */
 enum class TaskType(val kind: TaskKind) {
     CORRECTIVE(TaskKind.MAINTENANCE),
+
+    /** RF-MAN-06: created by a plan when it is due. */
+    PREVENTIVE(TaskKind.MAINTENANCE),
 }
 
 /** Section 6.13, from the most to the least urgent: the lists show them in this order (RF-TAR-01). */
@@ -85,6 +88,9 @@ data class RoomTask(
     val blockId: String? = null,
     /** RF-TAR-07: its photo, read only when its detail opens (V7). */
     val photoId: String? = null,
+    /** RF-MAN-06: the plan that created it and the day it was due. */
+    val planId: String? = null,
+    val dueDate: CalendarDate? = null,
     /**
      * Decision 3A of the third PR of M14: the days someone wanted to block when other stays held
      * them. Reception sees it, moves the guests and blocks.

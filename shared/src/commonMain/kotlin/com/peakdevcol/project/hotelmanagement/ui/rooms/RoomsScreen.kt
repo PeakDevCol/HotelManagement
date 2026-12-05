@@ -74,6 +74,7 @@ fun RoomsScreen(
     onTypesClick: () -> Unit,
     onOpenStay: (reservationId: String) -> Unit,
     onWalkIn: (roomId: String) -> Unit,
+    onOpenHistory: (roomId: String) -> Unit,
     onBack: (() -> Unit)? = null,
     viewModel: RoomsViewModel = koinViewModel(),
 ) {
@@ -86,6 +87,7 @@ fun RoomsScreen(
                 RoomsEffect.NavigateToRoomTypes -> onTypesClick()
                 is RoomsEffect.NavigateToStay -> onOpenStay(effect.reservationId)
                 is RoomsEffect.NavigateToWalkIn -> onWalkIn(effect.roomId)
+                is RoomsEffect.NavigateToHistory -> onOpenHistory(effect.roomId)
                 is RoomsEffect.Marked -> {
                     val message = if (effect.housekeeping == Housekeeping.CLEAN) Res.string.rooms_marked_clean else Res.string.rooms_marked_dirty
                     messages.show(getString(message, effect.number))

@@ -91,6 +91,8 @@ internal val roomTasksModule = module {
             preparePhoto = get(),
             attachPhoto = get(),
             deleteExpiredPhotos = get(),
+            createDuePreventiveTasks = get(),
+            loadFreeDays = get(),
         )
     }
     viewModelOf(::ReportDamageViewModel)

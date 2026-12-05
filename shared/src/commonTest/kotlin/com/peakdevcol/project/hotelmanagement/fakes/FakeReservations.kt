@@ -175,6 +175,9 @@ class FakeReservationRepository(vararg reservations: Reservation) :
         readFailure?.let { return Result.failure(it) }
         return Result.success(nights.value.filter { it.date >= from && it.date < until })
     }
+
+    override suspend fun nightsOfRoomBetween(roomId: String, from: CalendarDate, until: CalendarDate): Result<List<RoomNight>> =
+        nightsBetween(from, until).map { nights -> nights.filter { it.roomId == roomId } }
 }
 
 /**
