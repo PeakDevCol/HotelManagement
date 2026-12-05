@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
 import com.peakdevcol.project.hotelmanagement.domain.model.Photo
@@ -119,7 +122,7 @@ class TaskPhotoUseCasesTest {
         AttachPhotoUseCase(runner("carlos")).invoke(task(), jpeg).getOrThrow()
         val photoId = task().photoId!!
 
-        FinishTaskUseCase(runner("carlos"), HotelToday(settings, clock), FakeRoomRepository()).invoke(task(), FinishDetails("Listo", "", null, 10)).getOrThrow()
+        FinishTaskUseCase(runner("carlos"), HotelToday(settings, clock), FakeCleaningRepository(tasks)).invoke(task(), FinishDetails("Listo", "", null, 10)).getOrThrow()
 
         assertNotNull(tasks.photos.value.getValue(photoId).ownerClosedAt)
 

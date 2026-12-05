@@ -52,7 +52,7 @@ class RoomsViewModelTest : MainDispatcherTest() {
         val auth = FakeAuthRepository(userId = userId)
         return RoomsViewModel(
             observeRoomBoard = ObserveRoomBoardUseCase(auth, users, rooms, types, reservations, blocks, FakeSettingsRepository(), clockAt("2026-12-03T15:00:00Z")),
-            markHousekeeping = MarkHousekeepingUseCase(auth, rooms),
+            markHousekeeping = MarkHousekeepingUseCase(auth, users, rooms),
             saveRoom = SaveRoomUseCase(rooms, types),
         )
     }
@@ -84,8 +84,8 @@ class RoomsViewModelTest : MainDispatcherTest() {
     }
 
     @Test
-    fun anEmployeeMarksARoomCleanAndTheDetailCloses() = runTest {
-        val viewModel = viewModel()
+    fun anAdministratorMarksARoomCleanAndTheDetailCloses() = runTest {
+        val viewModel = viewModel("admin")
         viewModel.onIntent(RoomsIntent.OpenRoom("r-204"))
 
         viewModel.onIntent(RoomsIntent.MarkHousekeeping("r-204", Housekeeping.CLEAN))
@@ -93,13 +93,13 @@ class RoomsViewModelTest : MainDispatcherTest() {
         assertEquals(RoomsEffect.Marked(204, Housekeeping.CLEAN), viewModel.effects.first())
         assertNull(viewModel.state.value.openRoomId)
         assertEquals(RoomStatus.AVAILABLE, viewModel.state.value.board.roomOf("r-204")?.status)
-        assertEquals("Ana Rojas", viewModel.state.value.board.roomOf("r-204")?.housekeepingChangedByName)
+        assertEquals("Laura Méndez", viewModel.state.value.board.roomOf("r-204")?.housekeepingChangedByName)
     }
 
     @Test
     fun aMarkTheServerRejectsKeepsTheDetailOpenAndSaysWhy() = runTest {
         rooms.markFailure = RoomError.Changed
-        val viewModel = viewModel()
+        val viewModel = viewModel("admin")
         viewModel.onIntent(RoomsIntent.OpenRoom("r-204"))
 
         viewModel.onIntent(RoomsIntent.MarkHousekeeping("r-204", Housekeeping.CLEAN))

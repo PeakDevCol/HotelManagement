@@ -20,6 +20,21 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.formatBogotaDateTime
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.task_not_done_help
+import com.peakdevcol.project.hotelmanagement.resources.task_not_done_dnd_help
+import com.peakdevcol.project.hotelmanagement.resources.task_not_done_title
+import com.peakdevcol.project.hotelmanagement.resources.task_prioritize
+import com.peakdevcol.project.hotelmanagement.resources.task_not_done
+import com.peakdevcol.project.hotelmanagement.resources.task_origin_day
+import com.peakdevcol.project.hotelmanagement.resources.task_retry_from
+import com.peakdevcol.project.hotelmanagement.resources.tasks_report
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskArrivalBadge
+import com.peakdevcol.project.hotelmanagement.domain.model.formatBogotaTime
+import com.peakdevcol.project.hotelmanagement.domain.model.showsAgainAt
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
 import com.peakdevcol.project.hotelmanagement.resources.task_preventive_due
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.resources.retry
@@ -140,10 +155,11 @@ fun TaskDetailFields(listing: TaskListing, state: TasksState, onIntent: (TasksIn
     FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
         TaskPriorityBadge(task.priority)
         TaskStateBadge(task.state)
+        if (state.board.arrivesToday(task)) TaskArrivalBadge()
         if (state.isLate(listing)) TaskLateBadge()
         if (task.isPendingToSend) PendingToSendBadge()
     }
-    Text(text = task.description, style = typography.bodyLarge, color = colors.ink)
+    if (task.description.isNotBlank()) Text(text = task.description, style = typography.bodyLarge, color = colors.ink)
     task.notes?.takeIf { task.state == TaskState.PENDING }?.let { note ->
         Banner(tone = BannerTone.Info, message = stringResource(Res.string.task_returned_note, note))
     }
@@ -162,16 +178,10 @@ fun TaskDetailFields(listing: TaskListing, state: TasksState, onIntent: (TasksIn
         )
     }
     Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
-        val reportedAt = task.createdAt?.let(::formatBogotaDateTime).orEmpty()
-        // RF-MAN-06: a plan creates the preventive tasks, so they say for which day, not who reported them.
-        Text(
-            text = task.dueDate?.let { stringResource(Res.string.task_preventive_due, formatWeekday(it)) }
-                ?: stringResource(Res.string.task_reported_by, employeeNameOrUnknown(listing.reportedByName), reportedAt),
-            style = typography.body,
-            color = colors.inkMuted,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Text(text = listing.origin(state.operationalToday), style = typography.body, color = colors.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        task.showsAgainAt(state.board.settings)?.let { at ->
+            Banner(tone = BannerTone.Info, icon = MajesticIcons.visibilityOff, message = stringResource(Res.string.task_retry_from, formatBogotaTime(at)))
+        }
         val holder = task.provider?.let { stringResource(Res.string.task_provider_holder, it.name, it.phone) }
             ?: task.assignedTo?.let { stringResource(Res.string.task_assigned_to, employeeNameOrUnknown(listing.assignedToName)) }
         if (holder != null) {
@@ -184,7 +194,30 @@ fun TaskDetailFields(listing: TaskListing, state: TasksState, onIntent: (TasksIn
     if (task.type == TaskType.PREVENTIVE) PreventiveFreeDays(load = state.freeDays?.takeIf { it.taskId == task.id }, onIntent = onIntent)
     TaskPhoto(listing = listing, state = state, onIntent = onIntent)
     TaskActions(listing = listing, state = state, onIntent = onIntent)
+    // RF-LIM-06: a damage found while cleaning is reported with the room already chosen.
+    if (task.kind == TaskKind.CLEANING && state.canReport) {
+        MajesticButton(
+            text = stringResource(Res.string.tasks_report),
+            onClick = { onIntent(TasksIntent.ReportDamage(listing.roomNumber)) },
+            style = ButtonStyle.Text,
+            icon = MajesticIcons.maintenance,
+        )
+    }
     TaskHistoryList(state)
+}
+
+/**
+ * Where the task comes from: who reported a damage and when, the day of a preventive one (RF-MAN-06),
+ * or the kind of cleaning and its day (RF-LIM-01).
+ */
+@Composable
+private fun TaskListing.origin(today: CalendarDate?): String {
+    val dueDate = task.dueDate
+    return when {
+        task.type == TaskType.PREVENTIVE && dueDate != null -> stringResource(Res.string.task_preventive_due, formatWeekday(dueDate))
+        task.kind == TaskKind.CLEANING -> summary(today).ifBlank { dueDate?.let { stringResource(Res.string.task_origin_day, formatWeekday(it)) }.orEmpty() }
+        else -> stringResource(Res.string.task_reported_by, employeeNameOrUnknown(reportedByName), task.createdAt?.let(::formatBogotaDateTime).orEmpty())
+    }
 }
 
 /** The changes [TaskAction] allows now, the main one first and largest. */
@@ -206,6 +239,22 @@ private fun TaskActions(listing: TaskListing, state: TasksState, onIntent: (Task
             }
             TaskAction.START -> MainActionButton(stringResource(Res.string.task_start), MajesticIcons.timelapse, working) { onIntent(TasksIntent.Start(taskId)) }
             TaskAction.FINISH -> MainActionButton(stringResource(Res.string.task_finish), MajesticIcons.checkCircle, working) { onIntent(TasksIntent.OpenFinish(taskId)) }
+            TaskAction.NOT_DONE -> MajesticButton(
+                text = stringResource(Res.string.task_not_done),
+                onClick = { onIntent(TasksIntent.OpenNotDone(taskId)) },
+                style = ButtonStyle.Outline,
+                icon = MajesticIcons.visibilityOff,
+                enabled = !working,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TaskAction.PRIORITIZE -> MajesticButton(
+                text = stringResource(Res.string.task_prioritize),
+                onClick = { onIntent(TasksIntent.Prioritize(taskId)) },
+                style = ButtonStyle.Outline,
+                icon = MajesticIcons.arrowUp,
+                enabled = !working,
+                modifier = Modifier.fillMaxWidth(),
+            )
             TaskAction.RETURN -> MajesticButton(
                 text = stringResource(Res.string.task_return),
                 onClick = { onIntent(TasksIntent.OpenReturn(taskId)) },
@@ -329,6 +378,7 @@ internal fun TaskFormSheet(form: TaskForm, state: TasksState, onIntent: (TasksIn
         is TaskForm.Block -> Res.string.task_block_title
         is TaskForm.ExtendBlock -> Res.string.task_extend_title
         is TaskForm.Unblock -> Res.string.task_unblock_title
+        is TaskForm.NotDone -> Res.string.task_not_done_title
     }
     TaskSheet(
         title = stringResource(title),
@@ -359,6 +409,7 @@ fun TaskFormFields(form: TaskForm, state: TasksState, onIntent: (TasksIntent) ->
         is TaskForm.Block -> BlockFields(form, onIntent)
         is TaskForm.ExtendBlock -> ExtendBlockFields(form, state, onIntent)
         is TaskForm.Unblock -> Text(text = stringResource(Res.string.task_unblock_message), style = MajesticTheme.typography.body, color = MajesticTheme.colors.ink)
+        is TaskForm.NotDone -> NotDoneFields(form, onIntent)
         is TaskForm.Cancel -> MajesticTextField(
             value = form.reason,
             onValueChange = { onIntent(TasksIntent.ReasonChange(it)) },
@@ -378,6 +429,7 @@ fun TaskFormFields(form: TaskForm, state: TasksState, onIntent: (TasksIntent) ->
         is TaskForm.Block -> Res.string.task_block
         is TaskForm.ExtendBlock -> Res.string.task_extend_block
         is TaskForm.Unblock -> Res.string.task_unblock
+        is TaskForm.NotDone -> Res.string.task_not_done
     }
     val working = state.workingTaskId == form.taskId
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2, Alignment.End)) {
@@ -389,6 +441,24 @@ fun TaskFormFields(form: TaskForm, state: TasksState, onIntent: (TasksIntent) ->
             loading = working,
         )
     }
+}
+
+/** RF-LIM-05: why the cleaning was not done; with "no molestar" the room shows again later (decision 8A of M15). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NotDoneFields(form: TaskForm.NotDone, onIntent: (TasksIntent) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+        listOf(NotDoneReason.DO_NOT_DISTURB, NotDoneReason.REFUSED).forEach { reason ->
+            MajesticChip(text = stringResource(reason.label()), selected = form.reason == reason, onClick = { onIntent(TasksIntent.SelectNotDoneReason(reason)) })
+        }
+    }
+    val help = if (form.reason == NotDoneReason.DO_NOT_DISTURB) Res.string.task_not_done_dnd_help else Res.string.task_not_done_help
+    val error = form.error
+    Text(
+        text = stringResource(error?.message() ?: help),
+        style = MajesticTheme.typography.caption,
+        color = if (error != null) MajesticTheme.colors.danger else MajesticTheme.colors.inkMuted,
+    )
 }
 
 @Composable

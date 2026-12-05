@@ -4,9 +4,12 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
-/** Section 6.11: who does a task. Maintenance comes with M14; cleaning joins with M15. */
+/** Section 6.11: who does a task. */
 enum class TaskKind(val area: UserArea) {
     MAINTENANCE(UserArea.MAINTENANCE),
+
+    /** M15: housekeeping. */
+    CLEANING(UserArea.HOUSEKEEPING),
 }
 
 /** Section 8: why a task exists. A damage report is corrective (RF-MAN-01). */
@@ -15,6 +18,20 @@ enum class TaskType(val kind: TaskKind) {
 
     /** RF-MAN-06: created by a plan when it is due. */
     PREVENTIVE(TaskKind.MAINTENANCE),
+
+    // RF-LIM-02 with decision 7A of M15: after the rooms with an arrival today, the cleanings go in this order.
+
+    /** RF-LIM-01 with decision 6A of M15: the check-out, or a stay that moves, leaves its room to clean. */
+    DEPARTURE(TaskKind.CLEANING),
+
+    /** RF-LIM-01 with decision 5A of M15: every so many days, when the room is free. */
+    DEEP(TaskKind.CLEANING),
+
+    /** RF-MAN-05 with decision 7A of M14: a free room after a maintenance. */
+    TOUCH_UP(TaskKind.CLEANING),
+
+    /** RF-LIM-01 with decision 4A of M15: an occupied room that does not leave today. */
+    STAYOVER(TaskKind.CLEANING),
 }
 
 /** Section 6.13, from the most to the least urgent: the lists show them in this order (RF-TAR-01). */
@@ -39,12 +56,25 @@ enum class DamageCategory(val suggestedPriority: TaskPriority) {
     OTHER(TaskPriority.NORMAL),
 }
 
-/** Section 6.11. "No realizada" is only for cleaning, so it comes with M15. */
+/** Section 6.11. */
 enum class TaskState {
     PENDING,
     IN_PROGRESS,
     DONE,
+
+    /** RF-LIM-05: only for cleaning. */
+    NOT_DONE,
     CANCELLED,
+}
+
+/** RF-LIM-05 and decision 1A of the first PR of M15: why a cleaning was not done. */
+enum class NotDoneReason {
+    /** Decision 8A of M15: the room shows again after the hours of the parameter. */
+    DO_NOT_DISTURB,
+    REFUSED,
+
+    /** The check-out closes the stayover of the room the guest left. */
+    GUEST_LEFT,
 }
 
 /** RF-MAN-04 with decision 3A of the second PR of M14: a company or person from outside, with a phone to call them. */
@@ -88,9 +118,16 @@ data class RoomTask(
     val blockId: String? = null,
     /** RF-TAR-07: its photo, read only when its detail opens (V7). */
     val photoId: String? = null,
-    /** RF-MAN-06: the plan that created it and the day it was due. */
+    /** RF-MAN-06: the plan that created it and the day it was due; also the day of a stayover or a deep cleaning (RF-LIM-01). */
     val planId: String? = null,
     val dueDate: CalendarDate? = null,
+    /** RF-LIM-01 with decision 6A of M15: the stay that left the room of a departure. */
+    val reservationId: String? = null,
+    /** RF-MAN-05: the maintenance a touch-up comes from. */
+    val sourceTaskId: String? = null,
+    /** RF-LIM-05: why it was not done, and when, the server time. */
+    val notDoneReason: NotDoneReason? = null,
+    val notDoneAt: Instant? = null,
     /**
      * Decision 3A of the third PR of M14: the days someone wanted to block when other stays held
      * them. Reception sees it, moves the guests and blocks.
@@ -105,6 +142,9 @@ data class RoomTask(
 
     /** Nobody has it: neither an employee nor a provider. */
     val isFree: Boolean get() = assignedTo == null && provider == null
+
+    /** Decision 8A of M15: a cleaning left for "no molestar", which who had it starts again later. */
+    val isWaitingToRetry: Boolean get() = state == TaskState.NOT_DONE && notDoneReason == NotDoneReason.DO_NOT_DISTURB
 }
 
 const val MAX_TASK_TEXT_LENGTH = 500
@@ -141,6 +181,9 @@ enum class TaskAction {
     /** Decision 5A: back to pending with a note, still in the hands of who had it. */
     RETURN,
 
+    /** RF-LIM-05: "no molestar" or the guest refused the service. */
+    NOT_DONE,
+
     /** RF-MAN-03 with decision 2A of the third PR of M14. */
     BLOCK,
 
@@ -150,6 +193,9 @@ enum class TaskAction {
 
     /** RF-TAR-07 with decision 1A of the fourth PR of M14: add the photo, or change it. */
     ATTACH_PHOTO,
+
+    /** RF-LIM-02 with decision 7A of M15: reception puts a cleaning first. */
+    PRIORITIZE,
 
     /** RF-TAR-02 and RF-MAN-04: to an employee of the area, to a provider or to nobody. */
     ASSIGN,
@@ -163,13 +209,16 @@ enum class TaskAction {
 fun RoomTask.actionsFor(user: User): List<TaskAction> = buildList {
     val holder = assignedTo == user.id || (provider != null && user.seesEveryTask)
     if (state == TaskState.PENDING && isFree && user.doesTasksOf(kind)) add(TaskAction.TAKE)
-    if (state == TaskState.PENDING && holder) add(TaskAction.START)
+    if ((state == TaskState.PENDING || isWaitingToRetry) && holder) add(TaskAction.START)
     if (state == TaskState.IN_PROGRESS && holder) {
         add(TaskAction.FINISH)
         add(TaskAction.RETURN)
     }
-    // Decision 2A of the third PR of M14: who has the task in maintenance, reception and the administrators.
-    val blocks = isOpen && (assignedTo == user.id || user.seesEveryTask)
+    // Section 6.11: only who has the cleaning says it was not done.
+    if (kind == TaskKind.CLEANING && isOpen && assignedTo == user.id) add(TaskAction.NOT_DONE)
+    // Decision 2A of the third PR of M14: who has the task in maintenance, reception and the
+    // administrators. Only maintenance blocks rooms (RF-MAN-03).
+    val blocks = kind == TaskKind.MAINTENANCE && isOpen && (assignedTo == user.id || user.seesEveryTask)
     if (blocks && blockId == null) add(TaskAction.BLOCK)
     if (blocks && blockId != null) {
         add(TaskAction.EXTEND_BLOCK)
@@ -177,6 +226,7 @@ fun RoomTask.actionsFor(user: User): List<TaskAction> = buildList {
     }
     // Decision 1A of the fourth PR of M14: who reported it, who has it, reception and the administrators.
     if (isOpen && (createdBy == user.id || assignedTo == user.id || user.seesEveryTask)) add(TaskAction.ATTACH_PHOTO)
+    if (kind == TaskKind.CLEANING && isOpen && user.seesEveryTask && priority != TaskPriority.URGENT) add(TaskAction.PRIORITIZE)
     if (isOpen && user.seesEveryTask) add(TaskAction.ASSIGN)
     if (isOpen && user.type == UserType.ADMIN) add(TaskAction.CANCEL)
 }
@@ -199,15 +249,15 @@ fun RoomTask.startDeadline(settings: HotelSettings): Instant? {
     }
 }
 
-/** Decision 5A of the second PR of M14: a pending task that never started and is past its deadline. */
+/**
+ * Decision 5A of the second PR of M14: a pending maintenance that never started and is past its
+ * deadline. The target times are of maintenance (section 6.13), so a cleaning is never late.
+ */
 fun RoomTask.isLate(now: Instant, settings: HotelSettings): Boolean {
-    if (state != TaskState.PENDING || startedAt != null) return false
+    if (kind != TaskKind.MAINTENANCE || state != TaskState.PENDING || startedAt != null) return false
     val deadline = startDeadline(settings) ?: return false
     return now > deadline
 }
-
-/** RF-TAR-01: the most urgent first and, within a priority, the oldest. */
-val TASK_ORDER: Comparator<RoomTask> = compareBy<RoomTask>({ it.priority.ordinal }, { it.createdAt ?: Instant.DISTANT_FUTURE })
 
 /** Why a task was not reported or changed. */
 sealed class TaskError(message: String) : Exception(message) {

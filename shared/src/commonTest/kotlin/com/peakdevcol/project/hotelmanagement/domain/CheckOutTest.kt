@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
 import com.peakdevcol.project.hotelmanagement.domain.model.CheckOutBlocker
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
@@ -34,6 +37,9 @@ import com.peakdevcol.project.hotelmanagement.fakes.reservation
 import com.peakdevcol.project.hotelmanagement.fakes.room
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
+import com.peakdevcol.project.hotelmanagement.fakes.cleaning
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -45,6 +51,7 @@ class CheckOutTest {
     private val clock = clockAt("2026-11-22T15:00:00Z")
     private val settings = FakeSettingsRepository()
     private val users = FakeUserRepository(employee("admin", "Laura Méndez", UserType.ADMIN), employee("reception", "Carlos Gómez", UserType.RECEPTION))
+    private val roomTasks = FakeRoomTaskRepository()
 
     /** Three nights of $119.000 with 19 % included, from today. */
     private val threeNights = reservation("ana", roomId = "r-204", checkIn = "2026-11-22", checkOut = "2026-11-25", rate = 119_000)
@@ -56,7 +63,7 @@ class CheckOutTest {
 
     private fun preparer(userId: String) = CheckInPreparer(FakeAuthRepository(userId), users, FakeGuestRepository())
 
-    private fun checkOut(userId: String = "reception") = CheckOutUseCase(preparer(userId), settings, checkOuts, clock)
+    private fun checkOut(userId: String = "reception") = CheckOutUseCase(preparer(userId), settings, checkOuts, DepartureCleaningPlanner(roomTasks), clock)
 
     private fun refund(userId: String = "admin") = RegisterRefundUseCase(preparer(userId), stayPayments, clock)
 
@@ -184,5 +191,18 @@ class CheckOutTest {
 
         checkOut("admin")(threeNights, "Prueba").getOrThrow()
         assertNull(observe("ana").first(), "a stay checked out is no longer in the hotel")
+    }
+
+    @Test
+    fun theCheckOutGivesTheRoomItsDepartureAndClosesItsStayover() = runTest {
+        roomTasks.tasks.value = listOf(cleaning("stayover", TaskType.STAYOVER, roomId = "r-204"), cleaning("other", TaskType.STAYOVER, roomId = "r-101"))
+
+        checkOut("admin").invoke(threeNights, "Paga en la mañana").getOrThrow()
+
+        val cleaning = checkOuts.cleanings.single()
+        assertEquals("r-204_ana_departure", cleaning.departure.id)
+        assertEquals("stayover", cleaning.closedStayover?.id)
+        assertEquals(NotDoneReason.GUEST_LEFT, cleaning.closingEvent?.notDoneReason)
+        assertEquals("admin", cleaning.closingEvent?.by)
     }
 }

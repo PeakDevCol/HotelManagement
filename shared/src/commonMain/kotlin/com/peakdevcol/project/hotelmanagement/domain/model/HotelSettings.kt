@@ -30,6 +30,13 @@ data class HotelSettings(
     /** RF-TAR-07 with decision 3A of the fourth PR of M14: how big a photo can be, and how long it stays after its task closes. */
     val maxPhotoKilobytes: Int = DEFAULT_MAX_PHOTO_KILOBYTES,
     val photoRetentionDays: Int = DEFAULT_PHOTO_RETENTION_DAYS,
+    /**
+     * Section 6.13 for M15: whether occupied rooms get a stayover every day, every how many days a
+     * room gets a deep cleaning, and after how many hours a room with "no molestar" shows again.
+     */
+    val dailyStayover: Boolean = true,
+    val deepCleaningEveryDays: Int = DEFAULT_DEEP_CLEANING_EVERY_DAYS,
+    val doNotDisturbHours: Int = DEFAULT_DO_NOT_DISTURB_HOURS,
     /** Who made the last change and when. Both are null while nobody has changed the defaults. */
     val updatedBy: String? = null,
     val updatedAt: Instant? = null,
@@ -60,6 +67,8 @@ data class HotelSettings(
         const val DEFAULT_PHOTO_RETENTION_DAYS = 180
         val MAX_PHOTO_KILOBYTES_RANGE = 100..500
         val PHOTO_RETENTION_DAYS_RANGE = 30..365
+        const val DEFAULT_DEEP_CLEANING_EVERY_DAYS = 30
+        const val DEFAULT_DO_NOT_DISTURB_HOURS = 2
     }
 }
 

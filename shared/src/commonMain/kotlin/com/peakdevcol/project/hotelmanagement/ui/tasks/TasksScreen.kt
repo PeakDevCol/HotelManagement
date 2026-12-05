@@ -21,6 +21,9 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.tasks_filter_all
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ScrollingChipRow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
 import com.peakdevcol.project.hotelmanagement.resources.task_block_requested
 import com.peakdevcol.project.hotelmanagement.ui.main.DaysRangeDialog
 import com.peakdevcol.project.hotelmanagement.resources.task_block_pick_title
@@ -75,7 +78,7 @@ fun TasksScreen(onBack: (() -> Unit)? = null, viewModel: TasksViewModel = koinVi
 
     TasksContent(state = state, onIntent = viewModel::onIntent, onBack = onBack)
     if (state.isReporting) {
-        ReportDamageSheet(roomNumber = null, onClose = { viewModel.onIntent(TasksIntent.CloseReport) })
+        ReportDamageSheet(roomNumber = state.reportRoomNumber, onClose = { viewModel.onIntent(TasksIntent.CloseReport) })
     }
 }
 
@@ -88,7 +91,7 @@ fun TasksContent(state: TasksState, onIntent: (TasksIntent) -> Unit, onBack: (()
                 if (wide && state.canReport) {
                     MajesticButton(
                         text = stringResource(Res.string.tasks_report),
-                        onClick = { onIntent(TasksIntent.ReportDamage) },
+                        onClick = { onIntent(TasksIntent.ReportDamage()) },
                         icon = MajesticIcons.maintenance,
                         modifier = Modifier.padding(end = MajesticSpacing.space3),
                     )
@@ -97,7 +100,7 @@ fun TasksContent(state: TasksState, onIntent: (TasksIntent) -> Unit, onBack: (()
         },
         floatingActionButton = {
             if (!wide && state.canReport) {
-                MajesticFloatingActionButton(text = stringResource(Res.string.tasks_report), icon = MajesticIcons.maintenance, onClick = { onIntent(TasksIntent.ReportDamage) })
+                MajesticFloatingActionButton(text = stringResource(Res.string.tasks_report), icon = MajesticIcons.maintenance, onClick = { onIntent(TasksIntent.ReportDamage()) })
             }
         },
         snackbarHost = { AppMessagesHost() },
@@ -142,7 +145,7 @@ private fun TaskList(state: TasksState, onIntent: (TasksIntent) -> Unit, bottomC
             onAction = { onIntent(TasksIntent.Retry) },
             modifier = modifier,
         )
-        state.board.groups.isEmpty() -> EmptyState(
+        state.groups.isEmpty() && state.kindFilter == null -> EmptyState(
             icon = MajesticIcons.maintenance,
             title = stringResource(Res.string.tasks_empty_title),
             message = stringResource(Res.string.tasks_empty_message),
@@ -155,7 +158,21 @@ private fun TaskList(state: TasksState, onIntent: (TasksIntent) -> Unit, bottomC
             horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
             verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
         ) {
-            state.board.groups.forEach { (group, listings) -> taskGroup(group, listings, state, onIntent) }
+            if (state.kinds.size > 1) {
+                item(key = "kinds", span = { GridItemSpan(maxLineSpan) }) { KindFilter(state = state, onIntent = onIntent) }
+            }
+            state.groups.forEach { (group, listings) -> taskGroup(group, listings, state, onIntent) }
+        }
+    }
+}
+
+/** For who sees cleaning and maintenance: reception and the administrators. */
+@Composable
+private fun KindFilter(state: TasksState, onIntent: (TasksIntent) -> Unit) {
+    ScrollingChipRow {
+        MajesticChip(text = stringResource(Res.string.tasks_filter_all), selected = state.kindFilter == null, onClick = { onIntent(TasksIntent.SelectKind(null)) })
+        state.kinds.forEach { kind ->
+            MajesticChip(text = stringResource(kind.label()), selected = state.kindFilter == kind, onClick = { onIntent(TasksIntent.SelectKind(kind)) })
         }
     }
 }
@@ -169,7 +186,7 @@ private fun LazyGridScope.taskGroup(group: TaskGroup, listings: List<TaskListing
         TaskCard(
             room = listing.roomLabel(),
             title = listing.title(),
-            description = listing.task.description,
+            description = listing.summary(state.operationalToday),
             priority = listing.task.priority,
             state = listing.task.state,
             meta = listing.meta(state.now, viewerId = state.board.user?.id),
@@ -179,6 +196,7 @@ private fun LazyGridScope.taskGroup(group: TaskGroup, listings: List<TaskListing
             highlighted = listing.task.priority == TaskPriority.URGENT && listing.task.state == TaskState.PENDING,
             blocked = listing.task.blockId != null,
             blockPending = listing.task.blockId == null && listing.task.blockRequest != null,
+            arrivingToday = state.board.arrivesToday(listing.task),
             selected = listing.task.id == state.openTaskId,
             onClick = { onIntent(TasksIntent.OpenTask(listing.task.id)) },
         )

@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.fakes
 
+import com.peakdevcol.project.hotelmanagement.domain.model.DepartureCleaning
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.Guest
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
@@ -178,6 +179,8 @@ class FakeReservationRepository(vararg reservations: Reservation) :
 
     override suspend fun nightsOfRoomBetween(roomId: String, from: CalendarDate, until: CalendarDate): Result<List<RoomNight>> =
         nightsBetween(from, until).map { nights -> nights.filter { it.roomId == roomId } }
+
+    override fun observeArrivals(date: CalendarDate): Flow<List<RoomNight>> = nights.map { all -> all.filter { it.date == date && it.arrival } }
 }
 
 /**
@@ -273,8 +276,12 @@ class FakeCheckOutRepository(
 ) : CheckOutRepository {
     var failure: Throwable? = null
 
-    override suspend fun checkOut(original: Reservation, departed: Reservation, event: ReservationEvent): Result<Unit> {
+    /** RF-LIM-01: the cleaning of each room a check-out left, as the transaction got it. */
+    val cleanings = mutableListOf<DepartureCleaning>()
+
+    override suspend fun checkOut(original: Reservation, departed: Reservation, event: ReservationEvent, cleaning: DepartureCleaning): Result<Unit> {
         failure?.let { return Result.failure(it) }
+        cleanings += cleaning
         if (reservations.reservations.value.firstOrNull { it.id == original.id } != original) return Result.failure(ReservationError.Changed)
         val stored = departed.copy(checkedOutAt = now)
         reservations.reservations.value = reservations.reservations.value.map { if (it.id == original.id) stored else it }
@@ -308,8 +315,12 @@ class FakeStayChangeRepository(
         return Result.success(Unit)
     }
 
-    override suspend fun changeRoom(original: Reservation, updated: Reservation, room: Room, from: CalendarDate, event: ReservationEvent): Result<Unit> {
+    /** RF-LIM-01: the cleaning of each room a stay left, as the transaction got it. */
+    val cleanings = mutableListOf<DepartureCleaning>()
+
+    override suspend fun changeRoom(original: Reservation, updated: Reservation, room: Room, from: CalendarDate, event: ReservationEvent, cleaning: DepartureCleaning): Result<Unit> {
         check(original)?.let { return Result.failure(it) }
+        cleanings += cleaning
         val kept = reservations.nights.value.filterNot { it.reservationId == original.id && it.date >= from }
         val added = updated.roomNights.filter { it.date >= from }
         if (added.any { night -> kept.any { it.id == night.id } }) return Result.failure(ReservationError.NotAllowed)

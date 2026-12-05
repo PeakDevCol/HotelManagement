@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
 import com.peakdevcol.project.hotelmanagement.domain.model.AppSection
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDestination
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderState
@@ -52,7 +55,7 @@ class MainViewModelTest : MainDispatcherTest() {
             reconcilePendingAdditions = ReconcilePendingAdditionsUseCase(orders, pendingAdditions),
             dismissRejectedAdditions = DismissRejectedAdditionsUseCase(pendingAdditions),
             logOut = LogOutUseCase(auth, orders, pendingAdditions),
-            observeTaskAlerts = ObserveTaskAlertsUseCase(auth, users, ObserveTaskBoardUseCase(auth, users, rooms, tasks, FakeSettingsRepository(), tasks)),
+            observeTaskAlerts = ObserveTaskAlertsUseCase(auth, users, ObserveTaskBoardUseCase(auth, users, rooms, tasks, FakeSettingsRepository(), tasks, FakeReservationRepository())),
         )
 
     @Test

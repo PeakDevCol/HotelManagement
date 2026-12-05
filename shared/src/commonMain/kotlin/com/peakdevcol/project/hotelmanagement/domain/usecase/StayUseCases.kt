@@ -109,6 +109,7 @@ class CheckOutUseCase(
     private val checkInPreparer: CheckInPreparer,
     private val settingsRepository: SettingsRepository,
     private val checkOutRepository: CheckOutRepository,
+    private val departureCleaningPlanner: DepartureCleaningPlanner,
     private val clock: Clock = Clock.System,
 ) {
     /** [original] is the reservation as the employee saw it; [reason] only counts when something is left to pay. */
@@ -135,6 +136,8 @@ class CheckOutUseCase(
             after = departed.snapshot().takeIf { shortened },
         )
         val checkedOut = departed.copy(state = ReservationState.CHECKED_OUT, checkedOutBy = user.id)
-        return checkOutRepository.checkOut(original, checkedOut, event).map { checkedOut }
+        // RF-LIM-01 with decision 6A of M15: the room it leaves gets its departure in the same transaction.
+        val cleaning = departureCleaningPlanner.forRoomLeft(original.roomId, original.id, by = user.id)
+        return checkOutRepository.checkOut(original, checkedOut, event, cleaning).map { checkedOut }
     }
 }

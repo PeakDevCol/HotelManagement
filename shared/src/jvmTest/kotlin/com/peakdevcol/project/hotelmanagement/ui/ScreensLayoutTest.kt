@@ -269,6 +269,7 @@ import com.peakdevcol.project.hotelmanagement.ui.maintenance.RoomHistoryState
 import com.peakdevcol.project.hotelmanagement.ui.maintenance.MaintenanceReportContent
 import com.peakdevcol.project.hotelmanagement.ui.maintenance.MaintenanceReportState
 import com.peakdevcol.project.hotelmanagement.ui.tasks.FreeDaysLoad
+import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -1177,6 +1178,69 @@ class ScreensLayoutTest {
                 onIntent = {},
             )
         }
+    }
+
+    // ---- Limpieza (RF-LIM-01 to RF-LIM-06), long on purpose
+
+    private val housekeeperUser = User("lina", "Lina Marcela Torres Restrepo de la Cruz", "lina@hoteljuanmajestic.com", UserType.BASIC, UserArea.HOUSEKEEPING, active = true)
+
+    private fun cleaningTask(id: String, type: TaskType, assignedTo: String? = null, state: TaskState = TaskState.PENDING) = RoomTask(
+        id = id,
+        roomId = "r-$id",
+        type = type,
+        priority = TaskPriority.NORMAL,
+        category = null,
+        description = "",
+        state = state,
+        createdBy = "lina",
+        createdAt = now - 3.hours,
+        assignedTo = assignedTo,
+        dueDate = CalendarDate(2026, 11, 18),
+    )
+
+    private val cleaningListings = listOf(
+        TaskListing(cleaningTask("arrival", TaskType.STAYOVER, assignedTo = "lina", state = TaskState.IN_PROGRESS), 9_999, housekeeperUser.fullName),
+        TaskListing(cleaningTask("departure", TaskType.DEPARTURE).copy(priority = TaskPriority.URGENT), 1_204, null),
+        TaskListing(cleaningTask("deep", TaskType.DEEP), 204, null),
+        TaskListing(cleaningTask("touch", TaskType.TOUCH_UP), 305, null),
+    )
+
+    private val waitingCleaning = TaskListing(
+        cleaningTask("dnd", TaskType.STAYOVER, assignedTo = "lina").copy(state = TaskState.NOT_DONE, notDoneReason = NotDoneReason.DO_NOT_DISTURB, notDoneAt = now - 3.hours),
+        1_205,
+        housekeeperUser.fullName,
+    )
+
+    private val cleaningState = TasksState(
+        isLoading = false,
+        board = TaskBoard(user = housekeeperUser, tasks = cleaningListings, waiting = listOf(waitingCleaning), arrivalsToday = setOf("r-arrival")),
+        now = now,
+    )
+
+    @Test
+    fun cleaningTasks() = checkEveryFrame("tareas de limpieza") {
+        TasksContent(state = cleaningState, onIntent = {})
+    }
+
+    @Test
+    fun cleaningTasksForReception() = checkEveryFrame("tareas de recepción con filtro") {
+        TasksContent(state = cleaningState.copy(board = cleaningState.board.copy(user = receptionUser, tasks = cleaningListings + taskListings)), onIntent = {})
+    }
+
+    @Test
+    fun cleaningLeftForDoNotDisturb() = checkEveryFrame("limpieza con no molestar") {
+        EditorFrame { TaskDetailFields(listing = waitingCleaning, state = cleaningState.copy(openTaskId = "dnd"), onIntent = {}) }
+    }
+
+    @Test
+    fun cleaningInProgress() = checkEveryFrame("limpieza en curso") {
+        EditorFrame { TaskDetailFields(listing = cleaningListings.first(), state = cleaningState.copy(openTaskId = "arrival"), onIntent = {}) }
+    }
+
+    @Test
+    fun cleaningNotDoneForm() = checkEveryFrame("limpieza no realizada") {
+        val form = TaskForm.NotDone("arrival", reason = NotDoneReason.DO_NOT_DISTURB)
+        EditorFrame { TaskFormFields(form = form, state = cleaningState.copy(form = form), onIntent = {}) }
     }
 
     @Test

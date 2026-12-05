@@ -6,7 +6,6 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_PROVIDER_NAME_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
-import com.peakdevcol.project.hotelmanagement.domain.model.TakenNight
 import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_MINUTES
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_TEXT_LENGTH
@@ -16,17 +15,18 @@ import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAssignee
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDailyCleaningTasksUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishCleaningUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNotDoneUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.PrioritizeTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDuePreventiveTasksUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadFreeDaysUseCase
 import com.peakdevcol.project.hotelmanagement.domain.model.assignee
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAction
-import com.peakdevcol.project.hotelmanagement.domain.model.TaskBoard
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
-import com.peakdevcol.project.hotelmanagement.domain.model.TaskHistory
-import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignChoice
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignTaskUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.AssigneeOption
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AttachPhotoUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.BlockRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteExpiredPhotosUseCase
@@ -57,167 +57,6 @@ import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-/** A change of a task that asks for something before it is made. [error] is what the last attempt found wrong. */
-sealed interface TaskForm {
-    val taskId: String
-    val error: TaskError?
-
-    /** Decision 5A: why it goes back to pending. */
-    data class Return(override val taskId: String, val note: String = "", override val error: TaskError? = null) : TaskForm
-
-    /** RF-MAN-05: the minutes start with the time since the task was started. */
-    data class Finish(
-        override val taskId: String,
-        val work: String = "",
-        val materials: String = "",
-        val costDigits: String = "",
-        val minutesText: String = "",
-        /** Decision 5B of the third PR of M14: checked unless unchecked by hand. */
-        val roomNeedsCleaning: Boolean = true,
-        override val error: TaskError? = null,
-    ) : TaskForm
-
-    /** RF-MAN-03: [taken] are the nights other stays hold, when the last attempt found some. */
-    data class Block(
-        override val taskId: String,
-        val stay: Stay,
-        val taken: List<TakenNight> = emptyList(),
-        override val error: TaskError? = null,
-    ) : TaskForm
-
-    /** Decision 4A of the third PR of M14. */
-    data class ExtendBlock(
-        override val taskId: String,
-        val extraNights: Int = 1,
-        val taken: List<TakenNight> = emptyList(),
-        override val error: TaskError? = null,
-    ) : TaskForm
-
-    /** Decision 4A of the third PR of M14: what lifting means, before doing it. */
-    data class Unblock(override val taskId: String, override val error: TaskError? = null) : TaskForm
-
-    /** RF-TAR-06. */
-    data class Cancel(override val taskId: String, val reason: String = "", override val error: TaskError? = null) : TaskForm
-
-    /** RF-TAR-02 and RF-MAN-04: it starts on who has the task now. */
-    data class Assign(
-        override val taskId: String,
-        val target: AssignTarget,
-        val providerName: String = "",
-        val providerPhone: String = "",
-        override val error: TaskError? = null,
-    ) : TaskForm
-}
-
-/** RF-TAR-07 with decision 4A of the fourth PR of M14: the photo of the open task, read when its detail opens. */
-sealed interface PhotoLoad {
-    val photoId: String
-
-    data class Loading(override val photoId: String) : PhotoLoad
-    data class Loaded(override val photoId: String, val jpeg: ByteArray) : PhotoLoad
-    data class Missing(override val photoId: String) : PhotoLoad
-    data class Failed(override val photoId: String) : PhotoLoad
-}
-
-/** Decision 3A of the fifth PR of M14: the free days of the room of the open preventive task, read when its detail opens. */
-sealed interface FreeDaysLoad {
-    val taskId: String
-
-    data class Loading(override val taskId: String) : FreeDaysLoad
-    data class Loaded(override val taskId: String, val days: List<CalendarDate>) : FreeDaysLoad
-    data class Failed(override val taskId: String) : FreeDaysLoad
-}
-
-/** Who the assignment form gives the task to. */
-sealed interface AssignTarget {
-    data class Employee(val employeeId: String) : AssignTarget
-    data object Provider : AssignTarget
-    data object Nobody : AssignTarget
-}
-
-data class TasksState(
-    val isLoading: Boolean = true,
-    val loadFailed: Boolean = false,
-    val board: TaskBoard = TaskBoard(),
-    val now: Instant = Instant.DISTANT_PAST,
-    /** The task whose detail is open. It closes by itself once the task is finished or cancelled. */
-    val openTaskId: String? = null,
-    val history: TaskHistory? = null,
-    val form: TaskForm? = null,
-    /** The task with a change on its way, so its buttons wait for the answer and are not touched twice. */
-    val workingTaskId: String? = null,
-    /** RF-MAN-01: the form to report a damage is open. */
-    val isReporting: Boolean = false,
-    /** RF-TAR-02: who the open assignment form offers, the ones on shift first. Null while it is read. */
-    val assignees: List<AssigneeOption>? = null,
-    /** RF-MAN-03: the operational day when the block form opened, the first night it can block. */
-    val today: CalendarDate? = null,
-    val isPickingBlockDates: Boolean = false,
-    val photo: PhotoLoad? = null,
-    val isPreparingPhoto: Boolean = false,
-    val isViewingPhoto: Boolean = false,
-    val freeDays: FreeDaysLoad? = null,
-) {
-    val loadedPhoto: ByteArray? get() = (photo as? PhotoLoad.Loaded)?.jpeg
-
-    fun isLate(listing: TaskListing): Boolean = board.isLate(listing.task, now)
-
-    val openTask: TaskListing? get() = openTaskId?.let(board::listingOf)
-
-    val canReport: Boolean get() = board.user != null
-
-    fun actionsOf(listing: TaskListing): List<TaskAction> = board.actionsOf(listing.task)
-}
-
-sealed interface TasksIntent {
-    data class OpenTask(val taskId: String) : TasksIntent
-    data object CloseTask : TasksIntent
-    data class Take(val taskId: String) : TasksIntent
-    data class Start(val taskId: String) : TasksIntent
-    data class OpenReturn(val taskId: String) : TasksIntent
-    data class OpenFinish(val taskId: String) : TasksIntent
-    data class OpenCancel(val taskId: String) : TasksIntent
-    data class NoteChange(val text: String) : TasksIntent
-    data class WorkChange(val text: String) : TasksIntent
-    data class MaterialsChange(val text: String) : TasksIntent
-    data class CostChange(val digits: String) : TasksIntent
-    data class MinutesChange(val text: String) : TasksIntent
-    data class ReasonChange(val text: String) : TasksIntent
-    data class OpenAssign(val taskId: String) : TasksIntent
-    data class SelectAssignTarget(val target: AssignTarget) : TasksIntent
-    data class ProviderNameChange(val text: String) : TasksIntent
-    data class ProviderPhoneChange(val text: String) : TasksIntent
-    data class OpenBlock(val taskId: String) : TasksIntent
-    data class OpenExtendBlock(val taskId: String) : TasksIntent
-    data class OpenUnblock(val taskId: String) : TasksIntent
-    data object PickBlockDates : TasksIntent
-    data class BlockDatesChosen(val firstEpochDay: Long, val lastEpochDay: Long) : TasksIntent
-    data object DismissBlockDates : TasksIntent
-    data class ExtraNightsChange(val nights: Int) : TasksIntent
-    data class RoomCleaningChange(val needsCleaning: Boolean) : TasksIntent
-
-    /** RF-TAR-07: a photo for the open task, as the camera, the gallery or the file left it. */
-    data class PhotoPicked(val taskId: String, val image: ByteArray) : TasksIntent
-    data object ViewPhoto : TasksIntent
-    data object ClosePhoto : TasksIntent
-    data object RetryPhoto : TasksIntent
-    data object RetryFreeDays : TasksIntent
-    data object SubmitForm : TasksIntent
-    data object DismissForm : TasksIntent
-    data object ReportDamage : TasksIntent
-    data object CloseReport : TasksIntent
-    data object Retry : TasksIntent
-}
-
-sealed interface TasksEffect {
-    data class Done(val action: TaskAction, val roomNumber: Int?) : TasksEffect
-    data class Failed(val error: TaskError) : TasksEffect
-
-    /** Decision 3A of the third PR of M14: the nights were taken, so the block waits for reception. */
-    data object BlockRequested : TasksEffect
-    data class PhotoFailed(val error: PhotoError) : TasksEffect
-}
-
 /** RF-TAR-01, RF-TAR-03, RF-TAR-05, RF-TAR-06 and RF-MAN-05: the tasks of the rooms and what each employee does with them. */
 class TasksViewModel(
     private val observeTaskBoard: ObserveTaskBoardUseCase,
@@ -238,6 +77,10 @@ class TasksViewModel(
     deleteExpiredPhotos: DeleteExpiredPhotosUseCase,
     createDuePreventiveTasks: CreateDuePreventiveTasksUseCase,
     private val loadFreeDays: LoadFreeDaysUseCase,
+    private val finishCleaning: FinishCleaningUseCase,
+    private val markNotDone: MarkNotDoneUseCase,
+    private val prioritizeTask: PrioritizeTaskUseCase,
+    createDailyCleaningTasks: CreateDailyCleaningTasksUseCase,
     minuteTicks: Flow<Instant> = everyMinute(),
     private val clock: Clock = Clock.System,
 ) : ViewModel() {
@@ -259,6 +102,8 @@ class TasksViewModel(
         // expired photos and creates the preventive tasks that are due; failing is fine, the next one will.
         viewModelScope.launch { deleteExpiredPhotos() }
         viewModelScope.launch { createDuePreventiveTasks() }
+        // RF-LIM-01 with decision 3A of M15: the first one of the operational day creates its cleanings.
+        viewModelScope.launch { createDailyCleaningTasks() }
         listenToBoard()
         viewModelScope.launch {
             minuteTicks.collect { now -> _state.update { it.copy(now = now) } }
@@ -272,7 +117,7 @@ class TasksViewModel(
             is TasksIntent.Take -> act(intent.taskId, TaskAction.TAKE) { takeTask(it) }
             is TasksIntent.Start -> act(intent.taskId, TaskAction.START) { startTask(it) }
             is TasksIntent.OpenReturn -> openForm(intent.taskId, TaskAction.RETURN) { TaskForm.Return(it.id) }
-            is TasksIntent.OpenFinish -> openForm(intent.taskId, TaskAction.FINISH) { TaskForm.Finish(it.id, minutesText = minutesSince(it)) }
+            is TasksIntent.OpenFinish -> openFinish(intent.taskId)
             is TasksIntent.OpenCancel -> openForm(intent.taskId, TaskAction.CANCEL) { TaskForm.Cancel(it.id) }
             is TasksIntent.NoteChange -> editForm { (it as? TaskForm.Return)?.copy(note = intent.text.take(MAX_TASK_TEXT_LENGTH), error = null) }
             is TasksIntent.WorkChange -> editFinish { it.copy(work = intent.text.take(MAX_TASK_WORK_LENGTH)) }
@@ -297,10 +142,16 @@ class TasksViewModel(
             TasksIntent.ClosePhoto -> _state.update { it.copy(isViewingPhoto = false) }
             TasksIntent.RetryPhoto -> _state.value.openTask?.task?.photoId?.let(::showPhoto)
             TasksIntent.RetryFreeDays -> _state.value.openTask?.task?.let(::showFreeDays)
+            is TasksIntent.OpenNotDone -> openForm(intent.taskId, TaskAction.NOT_DONE) { TaskForm.NotDone(it.id) }
+            is TasksIntent.SelectNotDoneReason -> editForm { (it as? TaskForm.NotDone)?.copy(reason = intent.reason, error = null) }
+            is TasksIntent.Prioritize -> act(intent.taskId, TaskAction.PRIORITIZE) { prioritizeTask(it) }
+            is TasksIntent.SelectKind -> _state.update { it.copy(kindFilter = intent.kind) }
             TasksIntent.SubmitForm -> submitForm()
             TasksIntent.DismissForm -> closeForm()
-            TasksIntent.ReportDamage -> if (_state.value.canReport) _state.update { it.copy(isReporting = true, openTaskId = null, form = null) }
-            TasksIntent.CloseReport -> _state.update { it.copy(isReporting = false) }
+            is TasksIntent.ReportDamage -> if (_state.value.canReport) {
+                _state.update { it.copy(isReporting = true, reportRoomNumber = intent.roomNumber, openTaskId = null, form = null) }
+            }
+            TasksIntent.CloseReport -> _state.update { it.copy(isReporting = false, reportRoomNumber = null) }
             TasksIntent.Retry -> listenToBoard()
         }
     }
@@ -407,6 +258,16 @@ class TasksViewModel(
         }
     }
 
+    // Decision 3A of the first PR of M15: a cleaning finishes with one touch; a maintenance asks what was done.
+    private fun openFinish(taskId: String) {
+        val task = _state.value.board.listingOf(taskId)?.task ?: return
+        if (task.kind == TaskKind.CLEANING) {
+            act(taskId, TaskAction.FINISH) { finishCleaning(it) }
+        } else {
+            openForm(taskId, TaskAction.FINISH) { TaskForm.Finish(it.id, minutesText = minutesSince(it)) }
+        }
+    }
+
     private fun closeForm() {
         assigneesJob?.cancel()
         _state.update { it.copy(form = null, assignees = null, isPickingBlockDates = false) }
@@ -485,6 +346,7 @@ class TasksViewModel(
             is TaskForm.Block -> TaskAction.BLOCK
             is TaskForm.ExtendBlock -> TaskAction.EXTEND_BLOCK
             is TaskForm.Unblock -> TaskAction.UNBLOCK
+            is TaskForm.NotDone -> TaskAction.NOT_DONE
         }
         // Giving a pending task to who already has it changes nothing.
         if (form is TaskForm.Assign && listing.task.state == TaskState.PENDING && form.target == listing.task.assignee.toTarget() && form.target != AssignTarget.Provider) {
@@ -501,6 +363,7 @@ class TasksViewModel(
                 is TaskForm.Block -> blockRoom(listing.task, form.stay)
                 is TaskForm.ExtendBlock -> listing.block?.let { extendBlock(listing.task, it, form.extraNights) } ?: Result.failure(TaskError.Changed)
                 is TaskForm.Unblock -> listing.block?.let { unblockRoom(listing.task, it) } ?: Result.failure(TaskError.Changed)
+                is TaskForm.NotDone -> form.reason?.let { markNotDone(listing.task, it) } ?: Result.failure(TaskError.BlankReason)
             }
             val error = result.exceptionOrNull()?.let { it as? TaskError ?: TaskError.Unknown }
             // Decision 3A of the third PR of M14: the taken nights stay in sight, in the form.
@@ -543,6 +406,7 @@ class TasksViewModel(
         is TaskForm.Block -> copy(error = error, taken = (error as? TaskError.NightsTaken)?.nights.orEmpty())
         is TaskForm.ExtendBlock -> copy(error = error, taken = (error as? TaskError.NightsTaken)?.nights.orEmpty())
         is TaskForm.Unblock -> copy(error = error)
+        is TaskForm.NotDone -> copy(error = error)
     }
 
     private fun TaskForm.Assign.choice(): AssignChoice = when (target) {

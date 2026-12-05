@@ -2,6 +2,7 @@ package com.peakdevcol.project.hotelmanagement.data.firebase.dto
 
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
+import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEvent
@@ -47,6 +48,48 @@ internal data class NewPreventiveTaskDto(
     val dueDate: String,
 )
 
+/** RF-LIM-01: a stayover or a deep cleaning of the day, with the fixed id of the room, the day and the type. */
+@Serializable
+internal data class NewDailyCleaningDto(
+    val roomId: String,
+    val kind: String,
+    val type: String,
+    val priority: String,
+    val description: String,
+    val state: String,
+    val createdBy: String,
+    val createdAt: BaseTimestamp,
+    val dueDate: String,
+)
+
+/** RF-LIM-01 with decision 6A of M15: the departure of the room a stay leaves. */
+@Serializable
+internal data class NewDepartureDto(
+    val roomId: String,
+    val kind: String,
+    val type: String,
+    val priority: String,
+    val description: String,
+    val state: String,
+    val createdBy: String,
+    val createdAt: BaseTimestamp,
+    val reservationId: String,
+)
+
+/** RF-MAN-05 with decision 7A of M14: the touch-up of a free room after a maintenance. */
+@Serializable
+internal data class NewTouchUpDto(
+    val roomId: String,
+    val kind: String,
+    val type: String,
+    val priority: String,
+    val description: String,
+    val state: String,
+    val createdBy: String,
+    val createdAt: BaseTimestamp,
+    val sourceTaskId: String,
+)
+
 /** RF-MAN-04: the provider that has the task. */
 @Serializable
 internal data class TaskProviderDto(
@@ -86,6 +129,10 @@ internal data class RoomTaskDto(
     val photoId: String? = null,
     val planId: String? = null,
     val dueDate: String? = null,
+    val reservationId: String? = null,
+    val sourceTaskId: String? = null,
+    val notDoneReason: String? = null,
+    val notDoneAt: BaseTimestamp? = null,
     val createdBy: String = "",
     val createdAt: BaseTimestamp? = null,
 )
@@ -137,6 +184,42 @@ internal fun RoomTask.toNewPreventiveDto() = NewPreventiveTaskDto(
     dueDate = dueDate?.isoText.orEmpty(),
 )
 
+internal fun RoomTask.toNewDailyCleaningDto() = NewDailyCleaningDto(
+    roomId = roomId,
+    kind = kind.code(),
+    type = type.code(),
+    priority = priority.code(),
+    description = description,
+    state = state.code(),
+    createdBy = createdBy,
+    createdAt = Timestamp.ServerTimestamp,
+    dueDate = dueDate?.isoText.orEmpty(),
+)
+
+internal fun RoomTask.toNewDepartureDto() = NewDepartureDto(
+    roomId = roomId,
+    kind = kind.code(),
+    type = type.code(),
+    priority = priority.code(),
+    description = description,
+    state = state.code(),
+    createdBy = createdBy,
+    createdAt = Timestamp.ServerTimestamp,
+    reservationId = reservationId.orEmpty(),
+)
+
+internal fun RoomTask.toNewTouchUpDto() = NewTouchUpDto(
+    roomId = roomId,
+    kind = kind.code(),
+    type = type.code(),
+    priority = priority.code(),
+    description = description,
+    state = state.code(),
+    createdBy = createdBy,
+    createdAt = Timestamp.ServerTimestamp,
+    sourceTaskId = sourceTaskId.orEmpty(),
+)
+
 /** Null when a code is unknown, so the list never shows a task the app cannot handle. */
 internal fun RoomTaskDto.toRoomTask(id: String, isPendingToSend: Boolean = false): RoomTask? {
     val taskType = TaskType.entries.firstOrNull { it.code() == type } ?: return null
@@ -163,6 +246,10 @@ internal fun RoomTaskDto.toRoomTask(id: String, isPendingToSend: Boolean = false
         photoId = photoId,
         planId = planId,
         dueDate = dueDate?.let(CalendarDate::parse),
+        reservationId = reservationId,
+        sourceTaskId = sourceTaskId,
+        notDoneReason = notDoneReason?.let { code -> NotDoneReason.entries.firstOrNull { it.code() == code } },
+        notDoneAt = (notDoneAt as? Timestamp)?.toInstant(),
         isPendingToSend = isPendingToSend,
     )
 }
@@ -178,11 +265,12 @@ internal fun TaskResolution.toFirestoreMap(): Map<String, Any> = buildMap {
 /** The provider as Firestore stores it inside the task. */
 internal fun TaskProvider.toFirestoreMap(): Map<String, Any> = mapOf("name" to name, "phone" to phone)
 
+// RF-LIM-05: the event of a cleaning not done keeps its reason in the note.
 internal fun TaskEvent.toNewDto() = TaskEventDto(
     type = type.code(),
     by = by,
     at = Timestamp.ServerTimestamp,
-    note = note,
+    note = notDoneReason?.code() ?: note,
     assignedTo = assignedTo,
     providerName = providerName,
     from = block?.checkIn?.isoText,
@@ -201,12 +289,14 @@ private fun BlockDaysDto.toStay(): Stay? {
 /** Null when its type is unknown, so a history never shows a change the app cannot explain. */
 internal fun TaskEventDto.toEvent(id: String): TaskEvent? {
     val eventType = TaskEventType.entries.firstOrNull { it.code() == type } ?: return null
+    val reason = note?.takeIf { eventType == TaskEventType.NOT_DONE }?.let { code -> NotDoneReason.entries.firstOrNull { it.code() == code } }
     return TaskEvent(
         id = id,
         type = eventType,
         by = by,
         at = (at as? Timestamp)?.toInstant(),
-        note = note,
+        note = note.takeIf { reason == null },
+        notDoneReason = reason,
         assignedTo = assignedTo,
         providerName = providerName,
         block = blockDays(),
@@ -221,11 +311,22 @@ private fun TaskEventDto.blockDays(): Stay? {
 
 internal fun TaskKind.code(): String = when (this) {
     TaskKind.MAINTENANCE -> "maintenance"
+    TaskKind.CLEANING -> "cleaning"
 }
 
 internal fun TaskType.code(): String = when (this) {
     TaskType.CORRECTIVE -> "corrective"
     TaskType.PREVENTIVE -> "preventive"
+    TaskType.DEPARTURE -> "departure"
+    TaskType.DEEP -> "deep"
+    TaskType.TOUCH_UP -> "touch_up"
+    TaskType.STAYOVER -> "stayover"
+}
+
+internal fun NotDoneReason.code(): String = when (this) {
+    NotDoneReason.DO_NOT_DISTURB -> "do_not_disturb"
+    NotDoneReason.REFUSED -> "refused"
+    NotDoneReason.GUEST_LEFT -> "guest_left"
 }
 
 internal fun TaskPriority.code(): String = when (this) {
@@ -249,6 +350,7 @@ internal fun TaskState.code(): String = when (this) {
     TaskState.PENDING -> "pending"
     TaskState.IN_PROGRESS -> "in_progress"
     TaskState.DONE -> "done"
+    TaskState.NOT_DONE -> "not_done"
     TaskState.CANCELLED -> "cancelled"
 }
 
@@ -264,4 +366,6 @@ internal fun TaskEventType.code(): String = when (this) {
     TaskEventType.UNBLOCKED -> "unblocked"
     TaskEventType.BLOCK_REQUESTED -> "block_requested"
     TaskEventType.PHOTO_ADDED -> "photo_added"
+    TaskEventType.NOT_DONE -> "not_done"
+    TaskEventType.PRIORITIZED -> "prioritized"
 }

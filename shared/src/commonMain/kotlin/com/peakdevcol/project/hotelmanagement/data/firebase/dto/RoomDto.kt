@@ -42,6 +42,10 @@ internal data class RoomDto(
     val active: Boolean = true,
     val housekeepingChangedBy: String? = null,
     val housekeepingChangedAt: BaseTimestamp? = null,
+    /** RF-LIM-03: the cleaning that changed the housekeeping last, so the rules check it changed with it. */
+    val housekeepingTaskId: String? = null,
+    /** Decision 5A of M15, a day of Colombia written as `2026-12-05`. */
+    val deepCleaningSince: String? = null,
 )
 
 internal fun Room.toDto() = RoomDto(
@@ -67,6 +71,7 @@ internal fun RoomDto.toRoom(id: String) = Room(
     active = active,
     housekeepingChangedBy = housekeepingChangedBy,
     housekeepingChangedAt = (housekeepingChangedAt as? Timestamp)?.toInstant(),
+    deepCleaningSince = deepCleaningSince?.let(CalendarDate::parse),
 )
 
 internal fun Occupancy.code(): String = when (this) {

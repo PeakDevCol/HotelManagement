@@ -46,11 +46,11 @@ class AppNavigationTest {
     }
 
     @Test
-    fun housekeepingOpensOnTheRoomsUntilItsTasksArrive() {
+    fun housekeepingOpensOnItsTasksWithTheRoomsNext() {
         val navigation = navigationFor(waiter.copy(area = UserArea.HOUSEKEEPING))
 
-        assertEquals(everyEmployeeSection, navigation.sections)
-        assertEquals(listOf(AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE), navigation.mainSections)
+        assertEquals(listOf(AppSection.ORDERS, AppSection.ROOMS, AppSection.TASKS, AppSection.ATTENDANCE), navigation.sections)
+        assertEquals(listOf(AppSection.TASKS, AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE), navigation.mainSections)
         assertTrue(navigation.moreSections.isEmpty())
     }
 
@@ -97,8 +97,8 @@ class AppNavigationTest {
     fun anAdministratorOfAnotherAreaKeepsTheBarOfTheArea() {
         val navigation = navigationFor(admin.copy(area = UserArea.HOUSEKEEPING))
 
-        assertEquals(listOf(AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE), navigation.mainSections)
-        assertEquals(AppSection.entries - everyEmployeeSection.toSet(), navigation.moreSections)
+        assertEquals(listOf(AppSection.TASKS, AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE), navigation.mainSections)
+        assertEquals(AppSection.entries - everyEmployeeSection.toSet() - AppSection.TASKS, navigation.moreSections)
     }
 
     @Test

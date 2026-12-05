@@ -380,7 +380,7 @@ private val domainModule = module {
     factory { WalkInUseCase(checkInPreparer = get(), stayPlanner = get(), settingsRepository = get(), checkInRepository = get()) }
     factory { RegisterStayPaymentUseCase(checkInPreparer = get(), stayPaymentRepository = get()) }
     factory { RegisterRefundUseCase(checkInPreparer = get(), stayPaymentRepository = get()) }
-    factory { CheckOutUseCase(checkInPreparer = get(), settingsRepository = get(), checkOutRepository = get()) }
+    factory { CheckOutUseCase(checkInPreparer = get(), settingsRepository = get(), checkOutRepository = get(), departureCleaningPlanner = get()) }
     factory { ChangeCheckOutUseCase(checkInPreparer = get(), stayPlanner = get(), settingsRepository = get(), stayChangeRepository = get()) }
     factory {
         ChangeRoomUseCase(
@@ -390,6 +390,7 @@ private val domainModule = module {
             stayPlanner = get(),
             settingsRepository = get(),
             stayChangeRepository = get(),
+            departureCleaningPlanner = get(),
         )
     }
     factory { ObserveStayUseCase(checkInPreparer = get(), reservationRepository = get(), orderRepository = get(), settingsRepository = get()) }

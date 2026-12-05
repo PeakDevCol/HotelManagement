@@ -1337,4 +1337,33 @@
     <string name="report_room_unknown">Habitación desconocida</string>
     <string name="report_costs_title">Costos por mes</string>
     <string name="report_costs_help">Lo que costaron las tareas terminadas en el mes y los cinco anteriores.</string>
+    <!-- M15, primer PR: tareas de limpieza -->
+    <string name="task_state_not_done">No realizada</string>
+    <string name="task_arrival_today">Llega hoy</string>
+    <string name="task_group_retry">Para volver a intentar</string>
+    <string name="task_type_corrective">Daño</string>
+    <string name="task_type_departure">Salida</string>
+    <string name="task_type_deep">Limpieza profunda</string>
+    <string name="task_type_touch_up">Retoque</string>
+    <string name="task_type_stayover">Repaso</string>
+    <string name="task_kind_maintenance">Mantenimiento</string>
+    <string name="task_kind_cleaning">Limpieza</string>
+    <string name="tasks_filter_all">Todas</string>
+    <string name="task_not_done_dnd">No molestar</string>
+    <string name="task_not_done_refused">El huésped no quiso servicio</string>
+    <string name="task_not_done_guest_left">El huésped salió</string>
+    <string name="task_not_done">No realizada</string>
+    <string name="task_not_done_title">¿Por qué no se hizo?</string>
+    <string name="task_not_done_help">Queda en el historial con el motivo.</string>
+    <string name="task_not_done_dnd_help">La habitación vuelve a aparecer en tu lista pasadas unas horas, para intentarlo de nuevo.</string>
+    <string name="task_done_not_done">La habitación %1$d quedó como no realizada</string>
+    <string name="task_prioritize">Marcar urgente</string>
+    <string name="task_done_prioritize">La limpieza de la habitación %1$d quedó urgente</string>
+    <string name="task_origin_departure">Salida del huésped</string>
+    <string name="task_origin_touch_up">Después de un mantenimiento</string>
+    <string name="task_origin_from_day">Quedó del %1$s</string>
+    <string name="task_origin_day">Del %1$s</string>
+    <string name="task_retry_from">Con “no molestar”: vuelve a aparecer a las %1$s.</string>
+    <string name="task_event_not_done">No realizada por %1$s: %2$s</string>
+    <string name="task_event_prioritized">Marcada urgente por %1$s</string>
 </resources>

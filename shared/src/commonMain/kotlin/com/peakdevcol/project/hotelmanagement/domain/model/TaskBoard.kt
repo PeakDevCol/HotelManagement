@@ -29,6 +29,12 @@ enum class TaskEventType {
 
     /** RF-TAR-07: a photo was added, or it replaced the one before. */
     PHOTO_ADDED,
+
+    /** RF-LIM-05: its reason says why. */
+    NOT_DONE,
+
+    /** RF-LIM-02 with decision 7A of M15: reception put the cleaning first. */
+    PRIORITIZED,
 }
 
 /**
@@ -46,6 +52,8 @@ data class TaskEvent(
     val providerName: String? = null,
     /** RF-MAN-03: the days blocked, extended, freed or asked for. */
     val block: Stay? = null,
+    /** RF-LIM-05: why the cleaning was not done. */
+    val notDoneReason: NotDoneReason? = null,
 )
 
 /** RF-TAR-02 and RF-MAN-04: who a task is given to. */
@@ -74,24 +82,42 @@ sealed interface TaskStep {
 
     data class Take(override val event: TaskEvent) : TaskStep
 
-    /** [firstStart] keeps the time of the first start when a task given back is started again. */
-    data class Start(override val event: TaskEvent, val firstStart: Boolean) : TaskStep
+    /**
+     * [firstStart] keeps the time of the first start when a task given back is started again. A
+     * cleaning moves its [room] to being cleaned (RF-LIM-03), also when it starts again after "no
+     * molestar" (decision 8A of M15).
+     */
+    data class Start(override val event: TaskEvent, val firstStart: Boolean, val room: HousekeepingChange? = null, val retry: Boolean = false) : TaskStep
 
-    /** Decision 5A: the note goes in the event and in the task. */
-    data class Return(override val event: TaskEvent) : TaskStep
+    /** Decision 5A: the note goes in the event and in the task. A cleaning leaves its [room] to clean. */
+    data class Return(override val event: TaskEvent, val room: HousekeepingChange? = null) : TaskStep
+
     /**
      * RF-MAN-05: with a block, it is lifted in the same change, which then needs connection (decision
-     * 6A of the third PR). Its photo, [photoId], starts counting the days until it expires (10A).
+     * 6A of the third PR). Its photo, [photoId], starts counting the days until it expires (10A). A
+     * cleaning has no [resolution] (decision 3A of the first PR of M15) and leaves its [room] clean.
      */
     data class Finish(
         override val event: TaskEvent,
-        val resolution: TaskResolution,
+        val resolution: TaskResolution?,
         val lift: BlockLift? = null,
         val photoId: String? = null,
+        val room: HousekeepingChange? = null,
     ) : TaskStep
 
     /** RF-TAR-06: the reason goes in the event and in the task. With a block, it is lifted in the same change. */
-    data class Cancel(override val event: TaskEvent, val lift: BlockLift? = null, val photoId: String? = null) : TaskStep
+    data class Cancel(
+        override val event: TaskEvent,
+        val lift: BlockLift? = null,
+        val photoId: String? = null,
+        val room: HousekeepingChange? = null,
+    ) : TaskStep
+
+    /** RF-LIM-05: the reason goes in the event and in the task. A cleaning already started leaves its [room] to clean. */
+    data class NotDone(override val event: TaskEvent, val reason: NotDoneReason, val room: HousekeepingChange? = null) : TaskStep
+
+    /** RF-LIM-02 with decision 7A of M15: the cleaning becomes urgent. */
+    data class Prioritize(override val event: TaskEvent) : TaskStep
 
     /** RF-TAR-07: the new photo and the task change together; the one it replaces, [replacedPhotoId], is deleted. It works without connection (2A of the fourth PR). */
     data class AttachPhoto(override val event: TaskEvent, val photo: Photo, val replacedPhotoId: String? = null) : TaskStep
@@ -138,6 +164,9 @@ enum class TaskGroup {
 
     /** Only reception and the administrators see the tasks someone else has. */
     OTHERS,
+
+    /** Decision 8A of M15: the cleanings left for "no molestar" whose hours already passed. */
+    RETRY,
 }
 
 /** What the navigation warns about (RF-MAN-02), with decisions 4A and 7A of the second PR of M14. */
@@ -148,19 +177,36 @@ data class TaskAlerts(
     val needingAttention: Int = 0,
 )
 
-/** RF-TAR-01: the open tasks [user] sees, live, with the [settings] that say when each one is late. */
+/**
+ * RF-TAR-01: the open tasks [user] sees, live, with the [settings] that say when each one is late.
+ * [waiting] are the cleanings left today for "no molestar" (decision 8A of M15), and
+ * [arrivalsToday] the rooms with a guest arriving today (RF-LIM-02).
+ */
 data class TaskBoard(
     val user: User? = null,
     val tasks: List<TaskListing> = emptyList(),
     val settings: HotelSettings = HotelSettings(),
+    val waiting: List<TaskListing> = emptyList(),
+    val arrivalsToday: Set<String> = emptySet(),
 ) {
     /**
-     * The groups that have tasks, each by priority and age. The employee's own tasks put the ones
-     * in progress first, since those are being done now.
+     * RF-LIM-02 with decision 7A of M15: the urgent ones first, then the cleanings of rooms with an
+     * arrival today, then by priority, by type (departures, deep, touch-ups and stayovers) and by age.
+     */
+    private val byListing: Comparator<TaskListing> = compareBy<TaskListing>(
+        { it.task.priority != TaskPriority.URGENT },
+        { !arrivesToday(it.task) },
+        { it.task.priority.ordinal },
+        { it.task.type.ordinal },
+        { it.task.createdAt ?: Instant.DISTANT_FUTURE },
+    )
+
+    /**
+     * The groups that have open tasks, each in the order of [byListing]. The employee's own tasks
+     * put the ones in progress first, since those are being done now.
      */
     val groups: List<Pair<TaskGroup, List<TaskListing>>>
         get() {
-            val byListing = compareBy<TaskListing, RoomTask>(TASK_ORDER) { it.task }
             return TaskGroup.entries.mapNotNull { group ->
                 val listings = tasks.filter { groupOf(it.task) == group }
                 val ordered = if (group == TaskGroup.MINE) {
@@ -172,7 +218,13 @@ data class TaskBoard(
             }
         }
 
-    fun listingOf(taskId: String): TaskListing? = tasks.firstOrNull { it.task.id == taskId }
+    /** Decision 8A of M15: the cleanings left for "no molestar" that show again at [now]. */
+    fun retryAt(now: Instant): List<TaskListing> =
+        waiting.filter { listing -> listing.task.showsAgainAt(settings)?.let { it <= now } == true }.sortedWith(byListing)
+
+    fun arrivesToday(task: RoomTask): Boolean = task.kind == TaskKind.CLEANING && task.roomId in arrivalsToday
+
+    fun listingOf(taskId: String): TaskListing? = tasks.firstOrNull { it.task.id == taskId } ?: waiting.firstOrNull { it.task.id == taskId }
 
     fun actionsOf(task: RoomTask): List<TaskAction> = user?.let(task::actionsFor).orEmpty()
 
@@ -183,7 +235,9 @@ data class TaskBoard(
             val viewer = user ?: return TaskAlerts()
             val pending = tasks.map { it.task }.filter { it.state == TaskState.PENDING }
             val attention = pending.count { it.isFree || (!viewer.seesEveryTask && it.assignedTo == viewer.id) }
-            return TaskAlerts(urgentNotStarted = pending.count { it.priority == TaskPriority.URGENT }, needingAttention = attention)
+            // RF-MAN-02: the warning of urgency is of maintenance; an urgent cleaning only goes first in its list.
+            val urgent = pending.count { it.priority == TaskPriority.URGENT && it.kind == TaskKind.MAINTENANCE }
+            return TaskAlerts(urgentNotStarted = urgent, needingAttention = attention)
         }
 
     private fun groupOf(task: RoomTask): TaskGroup = when {

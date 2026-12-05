@@ -1,5 +1,9 @@
 package com.peakdevcol.project.hotelmanagement.fakes
 
+import com.peakdevcol.project.hotelmanagement.domain.repository.TouchUpRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.CleaningDayRepository
+import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
+import com.peakdevcol.project.hotelmanagement.domain.model.DailyCleaning
 import com.peakdevcol.project.hotelmanagement.domain.model.BlockLift
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
@@ -33,6 +37,33 @@ import kotlin.time.Instant
 /** A basic employee of maintenance, the area that does the damages (section 3). */
 fun technician(id: String, fullName: String) =
     User(id = id, fullName = fullName, email = "$id@hotel.co", type = UserType.BASIC, area = UserArea.MAINTENANCE, active = true)
+
+/** A basic employee of housekeeping, the area that does the cleanings (section 3). */
+fun housekeeper(id: String, fullName: String) =
+    User(id = id, fullName = fullName, email = "$id@hotel.co", type = UserType.BASIC, area = UserArea.HOUSEKEEPING, active = true)
+
+/** A cleaning of [type], pending and free unless said otherwise (RF-LIM-01). */
+fun cleaning(
+    id: String,
+    type: TaskType = TaskType.DEPARTURE,
+    roomId: String = "r-305",
+    state: TaskState = TaskState.PENDING,
+    assignedTo: String? = null,
+    createdAt: Instant = Instant.parse("2026-12-02T11:00:00Z"),
+    dueDate: CalendarDate? = null,
+) = RoomTask(
+    id = id,
+    roomId = roomId,
+    type = type,
+    priority = TaskPriority.NORMAL,
+    category = null,
+    description = "",
+    state = state,
+    createdBy = "app",
+    createdAt = createdAt,
+    assignedTo = assignedTo,
+    dueDate = dueDate,
+)
 
 fun damageTask(
     id: String,
@@ -82,6 +113,9 @@ class FakeRoomTaskRepository(
 
     override fun observeOpenTasks(): Flow<List<RoomTask>> =
         readFailure?.let { error -> flow { throw error } } ?: this.tasks.map { all -> all.filter(RoomTask::isOpen) }
+
+    override fun observeWaitingTasks(since: Instant): Flow<List<RoomTask>> =
+        tasks.map { all -> all.filter { task -> task.isWaitingToRetry && task.notDoneAt?.let { it >= since } == true } }
 
     override fun observeEvents(taskId: String): Flow<List<TaskEvent>> = events.map { it[taskId].orEmpty() }
 
@@ -157,7 +191,12 @@ class FakeRoomTaskRepository(
 
     private fun RoomTask.after(step: TaskStep): RoomTask = when (step) {
         is TaskStep.Take -> copy(assignedTo = step.event.by, takenAt = now)
-        is TaskStep.Start -> copy(state = TaskState.IN_PROGRESS, startedAt = if (step.firstStart) now else startedAt)
+        is TaskStep.Start -> copy(
+            state = TaskState.IN_PROGRESS,
+            startedAt = if (step.firstStart) now else startedAt,
+            notDoneReason = notDoneReason.takeUnless { step.retry },
+            notDoneAt = notDoneAt.takeUnless { step.retry },
+        )
         is TaskStep.Return -> copy(state = TaskState.PENDING, notes = step.event.note)
         is TaskStep.Finish -> copy(state = TaskState.DONE, finishedAt = now, resolution = step.resolution, blockId = if (step.lift != null) null else blockId)
         is TaskStep.Cancel -> copy(state = TaskState.CANCELLED, cancelReason = step.event.note, blockId = if (step.lift != null) null else blockId)
@@ -166,6 +205,8 @@ class FakeRoomTaskRepository(
         is TaskStep.Unblock -> copy(blockId = null)
         is TaskStep.RequestBlock -> copy(blockRequest = step.stay)
         is TaskStep.AttachPhoto -> copy(photoId = step.photo.id)
+        is TaskStep.NotDone -> copy(state = TaskState.NOT_DONE, notDoneReason = step.reason, notDoneAt = now)
+        is TaskStep.Prioritize -> copy(priority = TaskPriority.URGENT)
         is TaskStep.Assign -> when (val assignee = step.assignee) {
             is TaskAssignee.Employee -> copy(state = TaskState.PENDING, assignedTo = assignee.employeeId, provider = null, takenAt = now)
             is TaskAssignee.Provider -> copy(state = TaskState.PENDING, assignedTo = null, provider = assignee.provider, takenAt = now)
@@ -192,5 +233,47 @@ class FakePhotoCompressor : PhotoCompressor {
         sizes += maxBytes
         if (image.isEmpty()) return Result.failure(PhotoError.Unreadable)
         return Result.success(image.copyOf(minOf(image.size, maxBytes)))
+    }
+}
+
+/**
+ * The cleanings the app creates by itself, over the same tasks and rooms the screens read. Like the
+ * transaction, a day already marked creates nothing; a touch-up leaves its room to be cleaned.
+ */
+class FakeCleaningRepository(
+    private val tasks: FakeRoomTaskRepository,
+    private val rooms: FakeRoomRepository? = null,
+    private val now: Instant = Instant.parse("2026-12-02T11:00:00Z"),
+) : CleaningDayRepository, TouchUpRepository {
+    val days = MutableStateFlow<Set<CalendarDate>>(emptySet())
+    var failure: Throwable? = null
+    val touchUps = mutableListOf<RoomTask>()
+
+    override suspend fun isCreated(date: CalendarDate): Result<Boolean> {
+        failure?.let { return Result.failure(it) }
+        return Result.success(date in days.value)
+    }
+
+    override suspend fun create(day: DailyCleaning): Result<Int> {
+        failure?.let { return Result.failure(it) }
+        if (day.date in days.value) return Result.success(0)
+        days.value += day.date
+        tasks.tasks.value += day.tasks.map { it.copy(createdAt = now) }
+        rooms?.let { repository ->
+            repository.rooms.value = repository.rooms.value.map { if (it.id in day.roomsStartingToCount) it.copy(deepCleaningSince = day.date) else it }
+        }
+        return Result.success(day.tasks.size)
+    }
+
+    override suspend fun createTouchUp(task: RoomTask): Result<Unit> {
+        failure?.let { return Result.failure(it) }
+        touchUps += task
+        tasks.tasks.value += task.copy(createdAt = now)
+        rooms?.let { repository ->
+            repository.rooms.value = repository.rooms.value.map {
+                if (it.id == task.roomId) it.copy(housekeeping = Housekeeping.DIRTY, housekeepingChangedBy = task.createdBy, housekeepingChangedAt = now) else it
+            }
+        }
+        return Result.success(Unit)
     }
 }

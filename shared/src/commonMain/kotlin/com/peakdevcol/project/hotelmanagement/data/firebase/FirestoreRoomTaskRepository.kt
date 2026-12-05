@@ -10,6 +10,12 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toFirestoreMap
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toRoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.BlockLift
+import com.peakdevcol.project.hotelmanagement.domain.model.HousekeepingChange
+import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.code
+import dev.gitlive.firebase.firestore.Timestamp
+import kotlin.time.Instant
 import com.peakdevcol.project.hotelmanagement.domain.model.Photo
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
@@ -49,11 +55,24 @@ internal class FirestoreRoomTaskRepository(
     private val blocks get() = firestore.value.collection(FirestorePaths.ROOM_BLOCKS)
     private val nights get() = firestore.value.collection(FirestorePaths.ROOM_NIGHTS)
     private val photos get() = firestore.value.collection(FirestorePaths.PHOTOS)
+    private val rooms get() = firestore.value.collection(FirestorePaths.ROOMS)
 
     // RNF-12: finished and cancelled tasks leave the query by themselves.
     override fun observeOpenTasks(): Flow<List<RoomTask>> =
         tasks
             .where { STATE_FIELD inArray OPEN_STATES }
+            .snapshots(includeMetadataChanges = true)
+            .map { snapshot -> snapshot.documents.mapNotNull { it.toRoomTask() } }
+
+    // Decision 8A of M15: only the ones of today, with the composite index of `notDoneReason` and `notDoneAt`.
+    override fun observeWaitingTasks(since: Instant): Flow<List<RoomTask>> =
+        tasks
+            .where {
+                all(
+                    NOT_DONE_REASON_FIELD equalTo NotDoneReason.DO_NOT_DISTURB.code(),
+                    NOT_DONE_AT_FIELD greaterThanOrEqualTo Timestamp(since.epochSeconds, since.nanosecondsOfSecond),
+                )
+            }
             .snapshots(includeMetadataChanges = true)
             .map { snapshot -> snapshot.documents.mapNotNull { it.toRoomTask() } }
 
@@ -83,6 +102,7 @@ internal class FirestoreRoomTaskRepository(
             batch.update(tasks.document(taskId), *step.fields())
             batch.set(tasks.document(taskId).collection(TASK_EVENTS).document(step.event.id), step.event.toNewDto())
             writePhotos(step, set = { reference, photo -> batch.set(reference, photo.toNewDto()) }, update = batch::update, delete = batch::delete)
+            writeRoom(taskId, step, update = batch::update)
             batch.commit()
         }
     }
@@ -94,7 +114,7 @@ internal class FirestoreRoomTaskRepository(
             is TaskStep.Take, is TaskStep.Assign, is TaskStep.Block, is TaskStep.ExtendBlock, is TaskStep.Unblock, is TaskStep.RequestBlock -> true
             is TaskStep.Finish -> lift != null
             is TaskStep.Cancel -> lift != null
-            is TaskStep.Start, is TaskStep.Return, is TaskStep.AttachPhoto -> false
+            is TaskStep.Start, is TaskStep.Return, is TaskStep.AttachPhoto, is TaskStep.NotDone, is TaskStep.Prioritize -> false
         }
 
     // These read the task from the server in a transaction, so two people never take the same one
@@ -127,6 +147,7 @@ internal class FirestoreRoomTaskRepository(
         transaction.set(reference.collection(TASK_EVENTS).document(step.event.id), step.event.toNewDto())
         writeNights(transaction, step)
         writePhotos(step, set = { reference, photo -> transaction.set(reference, photo.toNewDto()) }, update = transaction::update, delete = transaction::delete)
+        writeRoom(taskId, step, update = transaction::update)
         return Result.success(Unit)
     }
 
@@ -149,6 +170,30 @@ internal class FirestoreRoomTaskRepository(
             step.replacedPhotoId?.let { delete(photos.document(it)) }
         }
     }
+
+    // RF-LIM-03: a cleaning moves its room in the same write, signed with the task so the rules check
+    // that the room changed with it.
+    private fun writeRoom(taskId: String, step: TaskStep, update: (DocumentReference, Array<out Pair<String, Any?>>) -> Unit) {
+        val change = step.housekeeping ?: return
+        val fields = listOfNotNull(
+            HOUSEKEEPING_FIELD to change.housekeeping.code(),
+            HOUSEKEEPING_CHANGED_BY_FIELD to step.event.by,
+            HOUSEKEEPING_CHANGED_AT_FIELD to FieldValue.serverTimestamp,
+            HOUSEKEEPING_TASK_FIELD to taskId,
+            change.deepCleanedOn?.let { DEEP_CLEANING_SINCE_FIELD to it.isoText },
+        )
+        update(rooms.document(change.roomId), fields.toTypedArray())
+    }
+
+    private val TaskStep.housekeeping: HousekeepingChange?
+        get() = when (this) {
+            is TaskStep.Start -> room
+            is TaskStep.Return -> room
+            is TaskStep.Finish -> room
+            is TaskStep.Cancel -> room
+            is TaskStep.NotDone -> room
+            else -> null
+        }
 
     // RF-MAN-03: the block and its nights change in the same transaction as the task, so a night is
     // never held by a block that does not exist, nor freed while the block still holds it.
@@ -202,13 +247,21 @@ internal class FirestoreRoomTaskRepository(
             is TaskStep.Start -> listOfNotNull(
                 STATE_FIELD to TaskState.IN_PROGRESS.code(),
                 ("startedAt" to FieldValue.serverTimestamp).takeIf { firstStart },
+                (NOT_DONE_REASON_FIELD to null).takeIf { retry },
+                (NOT_DONE_AT_FIELD to null).takeIf { retry },
             ).toTypedArray()
             is TaskStep.Return -> arrayOf(STATE_FIELD to TaskState.PENDING.code(), "notes" to event.note)
-            is TaskStep.Finish -> arrayOf<Pair<String, Any?>>(
+            is TaskStep.Finish -> listOfNotNull<Pair<String, Any?>>(
                 STATE_FIELD to TaskState.DONE.code(),
                 "finishedAt" to FieldValue.serverTimestamp,
-                "resolution" to resolution.toFirestoreMap(),
-            ) + liftField(lift)
+                resolution?.let { "resolution" to it.toFirestoreMap() },
+            ).toTypedArray() + liftField(lift)
+            is TaskStep.NotDone -> arrayOf(
+                STATE_FIELD to TaskState.NOT_DONE.code(),
+                NOT_DONE_REASON_FIELD to reason.code(),
+                NOT_DONE_AT_FIELD to FieldValue.serverTimestamp,
+            )
+            is TaskStep.Prioritize -> arrayOf("priority" to TaskPriority.URGENT.code())
             is TaskStep.Cancel -> arrayOf<Pair<String, Any?>>(STATE_FIELD to TaskState.CANCELLED.code(), "cancelReason" to event.note) + liftField(lift)
             is TaskStep.Assign -> assignmentFields(assignee)
             is TaskStep.Block -> arrayOf(BLOCK_ID_FIELD to block.id, BLOCK_REQUEST_FIELD to null)
@@ -253,6 +306,8 @@ internal class FirestoreRoomTaskRepository(
         const val BLOCK_ID_FIELD = "blockId"
         const val BLOCK_REQUEST_FIELD = "blockRequest"
         const val PHOTO_ID_FIELD = "photoId"
+        const val NOT_DONE_REASON_FIELD = "notDoneReason"
+        const val NOT_DONE_AT_FIELD = "notDoneAt"
         val OPEN_STATES = listOf(TaskState.PENDING.code(), TaskState.IN_PROGRESS.code())
     }
 }
