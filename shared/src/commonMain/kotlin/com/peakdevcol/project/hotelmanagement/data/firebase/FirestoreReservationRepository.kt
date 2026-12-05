@@ -118,6 +118,24 @@ internal class FirestoreRoomNightRepository(
             ?.let { snapshot -> Result.success(snapshot.documents.mapNotNull { it.data<RoomNightDto>().toRoomNight() }) }
             ?: Result.failure(ReservationError.NoConnection)
     }
+
+    // Decision 3A of the fifth PR of M14: the nights of one room, with the composite index of
+    // `roomId` and `date`, so it reads only that room and not the whole hotel.
+    override suspend fun nightsOfRoomBetween(roomId: String, from: CalendarDate, until: CalendarDate): Result<List<RoomNight>> = guarded {
+        withTimeoutOrNull(serverWait) {
+            nights
+                .where {
+                    all(
+                        ROOM_NIGHT_ROOM_FIELD equalTo roomId,
+                        ROOM_NIGHT_DATE_FIELD greaterThanOrEqualTo from.isoText,
+                        ROOM_NIGHT_DATE_FIELD lessThan until.isoText,
+                    )
+                }
+                .get(Source.SERVER)
+        }
+            ?.let { snapshot -> Result.success(snapshot.documents.mapNotNull { it.data<RoomNightDto>().toRoomNight() }) }
+            ?: Result.failure(ReservationError.NoConnection)
+    }
 }
 
 internal inline fun <T> guarded(block: () -> Result<T>): Result<T> = try {

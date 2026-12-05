@@ -124,4 +124,7 @@ interface ReservationHistoryRepository {
 interface RoomNightRepository {
     /** The nights held from [from] until the night before [until], of every room, read from the server. */
     suspend fun nightsBetween(from: CalendarDate, until: CalendarDate): Result<List<RoomNight>>
+
+    /** The nights of [roomId] held from [from] until the night before [until], read from the server. */
+    suspend fun nightsOfRoomBetween(roomId: String, from: CalendarDate, until: CalendarDate): Result<List<RoomNight>>
 }

@@ -25,6 +25,7 @@ import com.peakdevcol.project.hotelmanagement.resources.cancel
 import com.peakdevcol.project.hotelmanagement.resources.destination_room_number
 import com.peakdevcol.project.hotelmanagement.resources.room_error_missing_type
 import com.peakdevcol.project.hotelmanagement.resources.rooms_add
+import com.peakdevcol.project.hotelmanagement.resources.room_history_open
 import com.peakdevcol.project.hotelmanagement.resources.rooms_edit
 import com.peakdevcol.project.hotelmanagement.resources.rooms_expected_check_out
 import com.peakdevcol.project.hotelmanagement.resources.rooms_floor
@@ -129,6 +130,13 @@ fun RoomDetailFields(room: BoardRoom, state: RoomsState, onIntent: (RoomsIntent)
         )
     }
     if (state.board.canManage) {
+        MajesticButton(
+            text = stringResource(Res.string.room_history_open),
+            onClick = { onIntent(RoomsIntent.OpenHistory(data.id)) },
+            style = ButtonStyle.Outline,
+            icon = MajesticIcons.timelapse,
+            modifier = Modifier.fillMaxWidth(),
+        )
         MajesticButton(
             text = stringResource(Res.string.rooms_edit),
             onClick = { onIntent(RoomsIntent.EditRoom(data.id)) },

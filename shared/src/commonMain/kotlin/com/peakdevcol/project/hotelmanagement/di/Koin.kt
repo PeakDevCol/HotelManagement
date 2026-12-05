@@ -511,6 +511,7 @@ fun initKoin(config: AppConfig, appDeclaration: KoinAppDeclaration = {}) {
             domainModule,
             uiModule,
             roomTasksModule,
+            maintenanceModule,
         )
     }
 }

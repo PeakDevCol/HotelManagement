@@ -1221,6 +1221,33 @@ service cloud.firestore {
           && (task.get('photoId', null) == null || getAfter(/databases/$(database)/documents/Photos/$(task.photoId)).data.ownerId == taskId);
       }
 
+      // RF-MAN-06 with decision 3A of the fifth PR of M14: the first device that opens "Tareas" on the
+      // day a plan is due creates its tasks, with the fixed id of the room, the day and the plan, and
+      // marks that day in the plan in the same write, so it is done once. The rules do not read the
+      // room of each task: a plan of the whole hotel creates some 30 tasks in one write, and Firestore
+      // reads at most 20 documents per write. A plan of some rooms checks that the room is one of them.
+      function isPreventiveTask(task) {
+        let planPath = /databases/$(database)/documents/MaintenancePlans/$(task.planId);
+        let plan = get(planPath).data;
+        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'planId', 'dueDate'])
+          && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'planId', 'dueDate'])
+          && task.kind == 'maintenance'
+          && task.type == 'preventive'
+          && task.priority == 'normal'
+          && task.state == 'pending'
+          && task.createdBy == request.auth.uid
+          && task.createdAt == request.time
+          && task.roomId is string
+          && task.planId is string
+          && isDay(task.dueDate)
+          && taskId == task.roomId + '_' + task.dueDate + '_' + task.planId
+          && plan.active == true
+          && task.description == plan.title
+          && (plan.scope != 'rooms' || task.roomId in plan.roomIds)
+          && plan.get('createdThrough', null) != task.dueDate
+          && getAfter(planPath).data.get('createdThrough', null) == task.dueDate;
+      }
+
       // RF-TAR-07 with decision 1A of the fourth PR of M14: who reported the open task, who has it,
       // reception or an administrator adds its photo or changes it, with the new photo in the same write.
       function isAddingPhoto() {
@@ -1376,7 +1403,8 @@ service cloud.firestore {
       }
 
       allow read: if isActiveEmployee();
-      allow create: if isActiveEmployee() && isDamageReport(request.resource.data);
+      allow create: if isActiveEmployee()
+        && ('planId' in request.resource.data ? isPreventiveTask(request.resource.data) : isDamageReport(request.resource.data));
       // Each write goes only through the rule of the state it reaches, so the rules never evaluate
       // everything for one write (Firestore stops at 1,000 expressions per request).
       allow update: if isActiveEmployee()
@@ -1539,6 +1567,58 @@ service cloud.firestore {
     // RF-EMP-06: the parameters of the hotel. Every active employee reads them, because they
     // decide how each device groups the sales by day and where attendance is marked; only an
     // administrator changes them, and every change says who made it and when.
+    // RF-MAN-06: the preventive plans. Every active employee reads them, since whoever opens
+    // "Tareas" creates the tasks that are due; only an administrator changes them. A plan is
+    // deactivated, never deleted: its tasks keep pointing to it.
+    match /MaintenancePlans/{planId} {
+      function isValidPlan(plan) {
+        return plan.keys().hasAll(['title', 'scope', 'roomTypeId', 'roomIds', 'everyDays', 'startDate', 'active', 'updatedBy', 'updatedAt'])
+          && plan.keys().hasOnly(['title', 'scope', 'roomTypeId', 'roomIds', 'everyDays', 'startDate', 'active', 'createdThrough', 'updatedBy', 'updatedAt'])
+          && plan.title is string
+          && plan.title.size() > 0
+          && plan.title.size() <= 200
+          && plan.everyDays is int
+          && plan.everyDays >= 1
+          && plan.everyDays <= 365
+          && isDay(plan.startDate)
+          && plan.active is bool
+          && plan.roomIds is list
+          && plan.roomIds.size() <= 200
+          && (plan.scope == 'all' ? plan.roomTypeId == null && plan.roomIds.size() == 0
+            : plan.scope == 'type' ? plan.roomTypeId is string && plan.roomTypeId.size() > 0 && plan.roomIds.size() == 0
+            : plan.scope == 'rooms' && plan.roomTypeId == null && plan.roomIds.size() > 0)
+          && plan.updatedBy == request.auth.uid
+          && plan.updatedAt == request.time;
+      }
+
+      // Decision 2A of the fifth PR of M14: a fixed calendar, from its first day every so many days.
+      function isDueDay(plan, day) {
+        return isDay(day)
+          && day >= plan.startDate
+          && (startOfDay(day) - startOfDay(plan.startDate)).seconds() % (plan.everyDays * 86400) == 0;
+      }
+
+      // Decision 3A: whoever creates the tasks of a day marks it, a day of the plan that already came
+      // and is after the last one marked, in the same write as the tasks.
+      function isMarkingDueDay() {
+        let day = request.resource.data.createdThrough;
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['createdThrough'])
+          && resource.data.active == true
+          && isDueDay(resource.data, day)
+          && day > resource.data.get('createdThrough', '')
+          && startOfDay(day) <= request.time;
+      }
+
+      allow read: if isActiveEmployee();
+      allow create: if isAdmin() && isValidPlan(request.resource.data) && !('createdThrough' in request.resource.data);
+      // The administrator never moves the days already created, so no task is created twice.
+      allow update: if (isAdmin()
+          && isValidPlan(request.resource.data)
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdThrough']))
+        || (isActiveEmployee() && isMarkingDueDay());
+      allow delete: if false;
+    }
+
     match /Settings/{settingsId} {
       // The parameters of each phase are optional, so a document saved before them is still valid.
       function isValidHotelSettings(settings) {

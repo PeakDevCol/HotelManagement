@@ -71,6 +71,14 @@ fun formatClockTime(minuteOfDay: Int): String =
     "${(minuteOfDay / 60).toString().padStart(2, '0')}:${(minuteOfDay % 60).toString().padStart(2, '0')}"
 
 /** Formats a day the way the hotel reads it: `14 nov 2026`. */
+private val MONTH_NAMES = listOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+
+/** "diciembre de 2026", the month of a report. */
+fun formatMonth(year: Int, month: Int): String = "${MONTH_NAMES[month - 1]} de $year"
+
+/** "dic 2026", a month in a list of months. */
+fun formatShortMonth(year: Int, month: Int): String = "${MONTHS[month - 1]} $year"
+
 fun formatCalendarDate(date: CalendarDate): String = "${date.day} ${MONTHS[date.month - 1]} ${date.year}"
 
 /** Two days of a period, without repeating the month or the year they share: `16 – 30 nov 2026`. */

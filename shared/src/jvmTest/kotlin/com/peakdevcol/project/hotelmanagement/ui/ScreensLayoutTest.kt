@@ -247,6 +247,28 @@ import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksState
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomBlock
 import com.peakdevcol.project.hotelmanagement.domain.model.TakenNight
 import com.peakdevcol.project.hotelmanagement.ui.tasks.PhotoLoad
+import com.peakdevcol.project.hotelmanagement.domain.model.MaintenancePlan
+import com.peakdevcol.project.hotelmanagement.domain.model.PlanBoard
+import com.peakdevcol.project.hotelmanagement.domain.model.PlanScope
+import com.peakdevcol.project.hotelmanagement.domain.model.PlanError
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomHistoryEntry
+import com.peakdevcol.project.hotelmanagement.domain.model.MaintenanceReport
+import com.peakdevcol.project.hotelmanagement.domain.model.OpenTasksOfPriority
+import com.peakdevcol.project.hotelmanagement.domain.model.BlockedNights
+import com.peakdevcol.project.hotelmanagement.domain.model.MonthCost
+import com.peakdevcol.project.hotelmanagement.domain.model.ReportMonth
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskResolution
+import com.peakdevcol.project.hotelmanagement.ui.maintenance.MaintenanceContent
+import com.peakdevcol.project.hotelmanagement.ui.maintenance.MaintenancePlansContent
+import com.peakdevcol.project.hotelmanagement.ui.maintenance.MaintenanceState
+import com.peakdevcol.project.hotelmanagement.ui.maintenance.PlanEditor
+import com.peakdevcol.project.hotelmanagement.ui.maintenance.PlanEditorFields
+import com.peakdevcol.project.hotelmanagement.ui.maintenance.PlanScopeKind
+import com.peakdevcol.project.hotelmanagement.ui.maintenance.RoomHistoryContent
+import com.peakdevcol.project.hotelmanagement.ui.maintenance.RoomHistoryState
+import com.peakdevcol.project.hotelmanagement.ui.maintenance.MaintenanceReportContent
+import com.peakdevcol.project.hotelmanagement.ui.maintenance.MaintenanceReportState
+import com.peakdevcol.project.hotelmanagement.ui.tasks.FreeDaysLoad
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -1062,6 +1084,99 @@ class ScreensLayoutTest {
         val listing = taskListings[0].copy(task = taskListings[0].task.copy(photoId = "p1"))
         val board = TaskBoard(user = technicianUser, tasks = listOf(listing))
         EditorFrame { TaskDetailFields(listing = listing, state = tasksState.copy(board = board, openTaskId = "doing", photo = PhotoLoad.Loaded("p1", photoJpeg)), onIntent = {}) }
+    }
+
+    // ---- Mantenimiento (RF-MAN-06, RF-TAR-08 and RF-TAR-09), long on purpose
+
+    private val longPlan = "Limpiar los filtros del aire acondicionado y revisar el desagüe de cada habitación del hotel"
+    private val maintenanceRooms = (1..24).map { Room(id = "r-$it", number = 1_000 + it * 37, roomTypeId = if (it % 2 == 0) "suite" else "double", floor = it / 4) }
+    private val planBoard = PlanBoard(
+        plans = listOf(
+            MaintenancePlan("all", longPlan, PlanScope.AllRooms, everyDays = 30, startDate = CalendarDate(2026, 11, 2)),
+            MaintenancePlan("type", "Pintar", PlanScope.OfType("suite"), everyDays = 365, startDate = CalendarDate(2026, 11, 2)),
+            MaintenancePlan("off", longPlan, PlanScope.SomeRooms(setOf("r-1", "r-2")), everyDays = 7, startDate = CalendarDate(2026, 11, 2), active = false),
+        ),
+        rooms = maintenanceRooms,
+        roomTypes = listOf(RoomType("suite", "Suite presidencial con vista al mar y jacuzzi", 4, 900_000), RoomType("double", "Doble", 2, 250_000)),
+        today = CalendarDate(2026, 11, 19),
+    )
+
+    @Test
+    fun maintenancePlans() = checkEveryFrame("mantenimiento, planes") {
+        val state = MaintenanceState(isLoading = false, board = planBoard)
+        MaintenanceContent(state = state, onIntent = {}, onBack = {}) { MaintenancePlansContent(state = state, onIntent = {}) }
+    }
+
+    @Test
+    fun maintenancePlanEditor() = checkEveryFrame("plan preventivo") {
+        val editor = PlanEditor(
+            planId = "off",
+            title = longPlan,
+            scopeKind = PlanScopeKind.SOME_ROOMS,
+            roomIds = setOf("r-1", "r-5"),
+            everyDaysText = "365",
+            startDate = CalendarDate(2026, 12, 30),
+            error = PlanError.InvalidStart,
+        )
+        EditorFrame { PlanEditorFields(editor = editor, state = MaintenanceState(isLoading = false, board = planBoard, editor = editor), onIntent = {}) }
+    }
+
+    @Test
+    fun maintenancePlanEditorByType() = checkEveryFrame("plan preventivo por tipo") {
+        val editor = PlanEditor(title = "", scopeKind = PlanScopeKind.ROOM_TYPE, roomTypeId = "suite", everyDaysText = "", startDate = CalendarDate(2026, 11, 19), error = PlanError.BlankTitle)
+        EditorFrame { PlanEditorFields(editor = editor, state = MaintenanceState(isLoading = false, board = planBoard, editor = editor, isSaving = true), onIntent = {}) }
+    }
+
+    @Test
+    fun roomHistoryPicker() = checkEveryFrame("historial, elegir habitación") {
+        RoomHistoryContent(state = RoomHistoryState(rooms = maintenanceRooms), onIntent = {})
+    }
+
+    @Test
+    fun roomHistory() = checkEveryFrame("historial de una habitación") {
+        val done = task("done", TaskPriority.URGENT, DamageCategory.PLUMBING, TaskState.DONE, assignedTo = "carlos")
+            .copy(resolution = TaskResolution(work = longNote, materials = "Empaque", cost = 1_234_500, minutes = 4_320), finishedAt = now)
+        val cancelled = task("cancelled", TaskPriority.LOW, DamageCategory.OTHER, TaskState.CANCELLED).copy(cancelReason = longNote)
+        val preventive = task("preventive", TaskPriority.NORMAL, DamageCategory.OTHER, TaskState.PENDING)
+            .copy(type = TaskType.PREVENTIVE, category = null, description = longPlan, planId = "all", dueDate = CalendarDate(2026, 11, 19))
+        val state = RoomHistoryState(
+            rooms = maintenanceRooms,
+            roomId = "r-1",
+            entries = listOf(RoomHistoryEntry(preventive, employeeName, null), RoomHistoryEntry(done, employeeName, technicianUser.fullName), RoomHistoryEntry(cancelled, null, null)),
+            hasMore = true,
+        )
+        RoomHistoryContent(state = state, onIntent = {})
+    }
+
+    @Test
+    fun maintenanceReport() = checkEveryFrame("reporte de mantenimiento") {
+        val month = ReportMonth(2026, 9)
+        val report = MaintenanceReport(
+            month = month,
+            openByPriority = TaskPriority.entries.mapIndexed { index, priority -> OpenTasksOfPriority(priority, if (index == 3) 0 else 1_234, if (index == 3) null else now - (index * 30).hours) },
+            startedOnTimePercent = 100,
+            startedOnTime = 9_999,
+            startedLate = 1_234,
+            blockedNights = listOf(BlockedNights(9_999, 30), BlockedNights(null, 1)),
+            costs = (4..9).map { MonthCost(ReportMonth(2026, it), 123_456_789, 1_234) },
+            readAt = now,
+        )
+        MaintenanceReportContent(state = MaintenanceReportState(month = month, currentMonth = ReportMonth(2026, 11), report = report, isLoading = true), onIntent = {})
+    }
+
+    @Test
+    fun preventiveTaskWithItsFreeDays() = checkEveryFrame("tarea preventiva con días libres") {
+        val preventive = task("preventive", TaskPriority.NORMAL, DamageCategory.OTHER, TaskState.PENDING)
+            .copy(type = TaskType.PREVENTIVE, category = null, description = longPlan, planId = "all", dueDate = CalendarDate(2026, 11, 19))
+        val listing = TaskListing(preventive, 9_999, null, employeeName)
+        val days = (0L until 14L).map { CalendarDate(2026, 11, 19).plusDays(it) }
+        EditorFrame {
+            TaskDetailFields(
+                listing = listing,
+                state = tasksState.copy(board = TaskBoard(user = technicianUser, tasks = listOf(listing)), openTaskId = "preventive", freeDays = FreeDaysLoad.Loaded("preventive", days)),
+                onIntent = {},
+            )
+        }
     }
 
     @Test

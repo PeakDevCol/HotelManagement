@@ -10,6 +10,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskHistoryEntry
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.task_preventive
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.resources.task_done_photo
 import com.peakdevcol.project.hotelmanagement.resources.task_event_photo
 import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
@@ -143,9 +145,13 @@ fun TaskAction.doneMessage(): StringResource = when (this) {
 fun TaskListing.roomLabel(): String =
     roomNumber?.let { stringResource(Res.string.destination_room_number, it) } ?: stringResource(Res.string.task_room_unknown)
 
-/** What the damage is about: its category, or the description when there is none. */
+/** What the task is about: its category, "Preventivo" for a plan (RF-MAN-06), or the description. */
 @Composable
-fun TaskListing.title(): String = task.category?.let { stringResource(it.label()) } ?: task.description
+fun TaskListing.title(): String = when {
+    task.type == TaskType.PREVENTIVE -> stringResource(Res.string.task_preventive)
+    task.category != null -> stringResource(task.category.label())
+    else -> task.description
+}
 
 /**
  * Who has the task and how long ago it was reported: "Carlos Pérez · Hace 12 min". The tasks of
