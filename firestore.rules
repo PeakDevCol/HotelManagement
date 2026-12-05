@@ -614,7 +614,7 @@ service cloud.firestore {
       function isValidRoom(room) {
         return room.keys().hasAll(['number', 'roomTypeId', 'floor', 'occupancy', 'housekeeping', 'active'])
           && room.keys().hasOnly(['number', 'roomTypeId', 'floor', 'occupancy', 'housekeeping', 'expectedCheckOutDate',
-            'stayReservationId', 'active', 'housekeepingChangedBy', 'housekeepingChangedAt'])
+            'stayReservationId', 'active', 'housekeepingChangedBy', 'housekeepingChangedAt', 'housekeepingTaskId', 'deepCleaningSince'])
           && room.number is int
           && room.number >= 1
           && room.number <= 9999
@@ -636,7 +636,9 @@ service cloud.firestore {
           && room.get('expectedCheckOutDate', null) == null
           && room.get('stayReservationId', null) == null
           && room.get('housekeepingChangedBy', null) == null
-          && room.get('housekeepingChangedAt', null) == null;
+          && room.get('housekeepingChangedAt', null) == null
+          && room.get('housekeepingTaskId', null) == null
+          && room.get('deepCleaningSince', null) == null;
       }
 
       // The number, the type, the floor and whether it is active; never the state.
@@ -645,9 +647,9 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['number', 'roomTypeId', 'floor', 'active']);
       }
 
-      // Decision 5A: until the cleaning tasks of phase 4, any employee marks a free room clean, or
-      // back to be cleaned, in their name and with the time of the server. A mark made without
-      // connection is rejected if the room changed meanwhile: occupied, or already marked.
+      // Decision 9A of M15: an administrator corrects a free room by hand, clean or back to be
+      // cleaned, in their name and with the time of the server. A mark made without connection is
+      // rejected if the room changed meanwhile: occupied, or already marked.
       function isHousekeepingByHand() {
         let room = request.resource.data;
         return room.diff(resource.data).affectedKeys().hasOnly(['housekeeping', 'housekeepingChangedBy', 'housekeepingChangedAt'])
@@ -658,6 +660,36 @@ service cloud.firestore {
           && room.housekeeping != resource.data.housekeeping
           && room.housekeepingChangedBy == request.auth.uid
           && room.housekeepingChangedAt == request.time;
+      }
+
+      // RF-LIM-03: a cleaning moves its room in the same write as its step: being cleaned while in
+      // progress, clean once done, and to be cleaned otherwise. A deep one restarts its days (5A of M15).
+      function isHousekeepingByItsTask() {
+        let room = request.resource.data;
+        let taskPath = /databases/$(database)/documents/RoomTasks/$(room.housekeepingTaskId);
+        let task = getAfter(taskPath).data;
+        return room.diff(resource.data).affectedKeys().hasOnly(['housekeeping', 'housekeepingChangedBy', 'housekeepingChangedAt', 'housekeepingTaskId', 'deepCleaningSince'])
+          && room.housekeepingTaskId is string
+          && task.kind == 'cleaning'
+          && task.roomId == roomId
+          && (!exists(taskPath) || get(taskPath).data.get('lastEventId', null) != task.get('lastEventId', null))
+          && room.housekeeping == (task.state == 'in_progress' ? 'cleaning' : task.state == 'done' ? 'clean' : 'dirty')
+          && room.housekeepingChangedBy == request.auth.uid
+          && room.housekeepingChangedAt == request.time
+          && (room.get('deepCleaningSince', null) == resource.data.get('deepCleaningSince', null)
+            || (task.type == 'deep' && task.state == 'done' && isDay(room.deepCleaningSince) && startOfDay(room.deepCleaningSince) <= request.time));
+      }
+
+      // Decision 5A of M15: the first day of the cleanings, each room starts counting for its deep
+      // one, in the same write that marks the day.
+      function isStartingToCountDeepCleaning() {
+        let day = request.resource.data.deepCleaningSince;
+        let dayPath = /databases/$(database)/documents/CleaningDays/$(day);
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deepCleaningSince'])
+          && resource.data.get('deepCleaningSince', null) == null
+          && isDay(day)
+          && !exists(dayPath)
+          && existsAfter(dayPath);
       }
 
       // RF-EST-01 to RF-EST-03 and RF-EST-06: a free room becomes occupied only in the check-in of a
@@ -724,7 +756,10 @@ service cloud.firestore {
         ? isReceptionOrAdmin() && (resource.data.occupancy == 'vacant' ? isOccupiedByItsStay() : isVacatedByItsStay())
         : request.resource.data.get('expectedCheckOutDate', null) != resource.data.get('expectedCheckOutDate', null)
           ? isReceptionOrAdmin() && isFollowingItsStay()
-          : (isAdmin() && isDataChange()) || (isActiveEmployee() && isHousekeepingByHand());
+          : (isAdmin() && (isDataChange() || isHousekeepingByHand()))
+            // Every step of a cleaning signs the room with the time of the server, even when its state stays the same.
+            || (isActiveEmployee() && ('housekeepingChangedAt' in request.resource.data.diff(resource.data).affectedKeys()
+              ? isHousekeepingByItsTask() : isStartingToCountDeepCleaning()));
       // A room is deactivated, never deleted: its reservations and tasks point to it.
       allow delete: if false;
     }
@@ -1170,10 +1205,15 @@ service cloud.firestore {
     // (second PR). They hold no personal data, so every active employee reads them; the app shows
     // each one the tasks of its area (RF-TAR-01).
     match /RoomTasks/{taskId} {
-      // Section 3: an administrator, or a basic employee of maintenance. Reception does not do tasks.
-      function doesMaintenance() {
+      // Section 3: the area that does each kind of task. Reception does not do tasks.
+      function areaOf(kind) {
+        return kind == 'cleaning' ? 'housekeeping' : 'maintenance';
+      }
+
+      // An administrator, or a basic employee of the area of the task.
+      function doesTasksOf(kind) {
         let employee = get(profilePath()).data;
-        return employee.type == 'admin' || (employee.type == 'basic' && employee.area == 'maintenance');
+        return employee.type == 'admin' || (employee.type == 'basic' && employee.area == areaOf(kind));
       }
 
       function isText(value, maxSize) {
@@ -1195,10 +1235,71 @@ service cloud.firestore {
           && provider.phone.matches('[0-9]{7,15}');
       }
 
-      // RF-TAR-02 with decision 1A of the second PR of M14: an active basic employee of maintenance.
-      function isMaintenanceEmployee(employeeId) {
+      // RF-TAR-02 with decision 1A of the second PR of M14: an active basic employee of the area of the task.
+      function isAreaEmployee(employeeId, kind) {
         let employee = get(/databases/$(database)/documents/Users/$(employeeId)).data;
-        return employee.active == true && employee.type == 'basic' && employee.area == 'maintenance';
+        return employee.active == true && employee.type == 'basic' && employee.area == areaOf(kind);
+      }
+
+      // RF-LIM-01 with decision 3A of M15: a stayover or a deep cleaning of the day, with the fixed
+      // id of its room, its day and its type, created in the same write that marks the day, so the
+      // first device does it once. Like the preventive tasks, the rules do not read each room.
+      function isDailyCleaningTask(task) {
+        let dayPath = /databases/$(database)/documents/CleaningDays/$(task.dueDate);
+        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'dueDate'])
+          && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'dueDate'])
+          && task.type in ['stayover', 'deep']
+          && isNewCleaning(task)
+          && isDay(task.dueDate)
+          && taskId == task.roomId + '_' + task.dueDate + '_' + task.type
+          && !exists(dayPath)
+          && existsAfter(dayPath);
+      }
+
+      // Decision 6A of M15: the check-out, or a stay that moves, gives the room it leaves its departure in the same transaction.
+      function isDepartureTask(task) {
+        let roomPath = /databases/$(database)/documents/Rooms/$(task.roomId);
+        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'reservationId'])
+          && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'reservationId'])
+          && task.type == 'departure'
+          && isNewCleaning(task)
+          && task.reservationId is string
+          && taskId == task.roomId + '_' + task.reservationId + '_departure'
+          && isReceptionOrAdmin()
+          && get(roomPath).data.get('stayReservationId', null) == task.reservationId
+          && getAfter(roomPath).data.occupancy == 'vacant';
+      }
+
+      // RF-MAN-05 with decision 7A of M14: who finished a maintenance leaves its free room to be cleaned with a touch-up, in the same write.
+      function isTouchUpTask(task) {
+        let source = get(/databases/$(database)/documents/RoomTasks/$(task.sourceTaskId)).data;
+        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'sourceTaskId'])
+          && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'sourceTaskId'])
+          && task.type == 'touch_up'
+          && isNewCleaning(task)
+          && task.sourceTaskId is string
+          && taskId == task.sourceTaskId + '_touch_up'
+          && blocksRooms()
+          && source.kind == 'maintenance'
+          && source.state == 'done'
+          && source.roomId == task.roomId
+          && getAfter(/databases/$(database)/documents/Rooms/$(task.roomId)).data.housekeepingTaskId == taskId;
+      }
+
+      // RF-LIM-02: every cleaning starts pending, free, with normal priority, in the name of who creates it.
+      function isNewCleaning(task) {
+        return task.roomId is string
+          && task.priority == 'normal'
+          && task.description == ''
+          && task.state == 'pending'
+          && task.createdBy == request.auth.uid
+          && task.createdAt == request.time;
+      }
+
+      function isCleaningTask(task) {
+        return task.type in ['stayover', 'deep'] ? isDailyCleaningTask(task)
+          : task.type == 'departure' ? isDepartureTask(task)
+          : isTouchUpTask(task);
       }
 
       // RF-MAN-01 with decision 3A of M14: any employee reports a damage of an active room. It
@@ -1285,21 +1386,57 @@ service cloud.firestore {
           && after.state == 'pending'
           && after.assignedTo == request.auth.uid
           && after.takenAt == request.time
-          && doesMaintenance()
+          && doesTasksOf(resource.data.kind)
           && isSignedWith('taken', ['assignedTo', 'takenAt']);
       }
 
       // Only who has the task moves it (section 6.11). Started again after giving it back, it keeps
-      // the time of its first start.
+      // the time of its first start. Decision 8A of M15: a cleaning left for "no molestar" starts
+      // again too, and stops being not done.
       function isStarting() {
         let before = resource.data;
         let after = request.resource.data;
-        return before.state == 'pending'
+        let retry = before.state == 'not_done';
+        let firstStart = before.get('startedAt', null) == null;
+        return (before.state == 'pending' || (retry && before.get('notDoneReason', null) == 'do_not_disturb'))
           && holdsTask()
           && after.state == 'in_progress'
-          && (before.get('startedAt', null) == null
-            ? after.startedAt == request.time && isSignedWith('started', ['state', 'startedAt'])
-            : isSignedWith('started', ['state']));
+          && (!firstStart || after.startedAt == request.time)
+          && (!retry || (after.notDoneReason == null && after.notDoneAt == null))
+          && isSignedWith('started', ['state'].concat(firstStart ? ['startedAt'] : []).concat(retry ? ['notDoneReason', 'notDoneAt'] : []));
+      }
+
+      // RF-LIM-05: who has the cleaning says it was not done, for "no molestar" or because the guest
+      // refused it. Decision 1A of the first PR of M15: the check-out closes the stayover of the
+      // room it frees, because the guest left.
+      function isMarkingNotDone() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let roomPath = /databases/$(database)/documents/Rooms/$(before.roomId);
+        return before.kind == 'cleaning'
+          && before.state in ['pending', 'in_progress']
+          && after.notDoneAt == request.time
+          && (after.notDoneReason in ['do_not_disturb', 'refused']
+            ? before.get('assignedTo', null) == request.auth.uid
+            : after.notDoneReason == 'guest_left'
+              && before.type == 'stayover'
+              && isReceptionOrAdmin()
+              && get(roomPath).data.occupancy == 'occupied'
+              && getAfter(roomPath).data.occupancy == 'vacant')
+          && isSignedWith('not_done', ['state', 'notDoneReason', 'notDoneAt']);
+      }
+
+      // RF-LIM-02 with decision 7A of M15: reception or an administrator puts an open cleaning first.
+      function isPrioritizing() {
+        let before = resource.data;
+        let after = request.resource.data;
+        return before.kind == 'cleaning'
+          && before.state in ['pending', 'in_progress']
+          && after.state == before.state
+          && isReceptionOrAdmin()
+          && before.priority != 'urgent'
+          && after.priority == 'urgent'
+          && isSignedWith('prioritized', ['priority']);
       }
 
       // Decision 5A of M14: back to pending with a note, still in the hands of who had it.
@@ -1331,7 +1468,8 @@ service cloud.firestore {
           && holdsTask()
           && after.state == 'done'
           && after.finishedAt == request.time
-          && isValidResolution(after.resolution)
+          // Decision 3A of the first PR of M15: a cleaning finishes without a form.
+          && (resource.data.kind == 'cleaning' ? !('resolution' in after) : isValidResolution(after.resolution))
           && freesItsBlock()
           && isSignedWith('finished', ['state', 'finishedAt', 'resolution', 'blockId']);
       }
@@ -1347,8 +1485,9 @@ service cloud.firestore {
           && after.state == 'pending'
           && isReceptionOrAdmin()
           && (assignedTo == null || provider == null)
-          && (assignedTo == null || isMaintenanceEmployee(assignedTo))
-          && (provider == null || isValidProvider(provider))
+          && (assignedTo == null || isAreaEmployee(assignedTo, resource.data.kind))
+          // RF-MAN-04: only maintenance goes to a provider.
+          && (provider == null || (resource.data.kind == 'maintenance' && isValidProvider(provider)))
           && (assignedTo == null && provider == null ? after.get('takenAt', null) == null : after.takenAt == request.time)
           && isSignedWith('assigned', ['state', 'assignedTo', 'provider', 'takenAt']);
       }
@@ -1383,7 +1522,8 @@ service cloud.firestore {
         let before = resource.data;
         let after = request.resource.data;
         let blockId = before.get('blockId', null);
-        return before.state in ['pending', 'in_progress']
+        return before.kind == 'maintenance'
+          && before.state in ['pending', 'in_progress']
           && after.state == before.state
           && (before.get('assignedTo', null) == request.auth.uid || isReceptionOrAdmin())
           && (eventType == 'blocked'
@@ -1404,14 +1544,18 @@ service cloud.firestore {
 
       allow read: if isActiveEmployee();
       allow create: if isActiveEmployee()
-        && ('planId' in request.resource.data ? isPreventiveTask(request.resource.data) : isDamageReport(request.resource.data));
+        && ('planId' in request.resource.data ? isPreventiveTask(request.resource.data)
+          : request.resource.data.get('kind', null) == 'cleaning' ? isCleaningTask(request.resource.data)
+          : isDamageReport(request.resource.data));
       // Each write goes only through the rule of the state it reaches, so the rules never evaluate
       // everything for one write (Firestore stops at 1,000 expressions per request).
       allow update: if isActiveEmployee()
         && (request.resource.data.state == 'cancelled' ? isCancelling()
           : request.resource.data.state == 'done' ? isFinishing()
+          : request.resource.data.state == 'not_done' ? isMarkingNotDone()
           : lastEventType() in ['blocked', 'block_extended', 'unblocked', 'block_requested'] ? isBlockStep(lastEventType())
           : lastEventType() == 'photo_added' ? isAddingPhoto()
+          : lastEventType() == 'prioritized' ? isPrioritizing()
           : request.resource.data.state == 'in_progress' ? isStarting()
           : lastEventType() == 'assigned' ? isAssigning()
           : resource.data.state == 'in_progress' ? isReturning() : isTaking());
@@ -1425,13 +1569,16 @@ service cloud.firestore {
           let task = getAfter(/databases/$(database)/documents/RoomTasks/$(taskId)).data;
           return event.keys().hasAll(['type', 'by', 'at'])
             && event.keys().hasOnly(['type', 'by', 'at', 'note', 'assignedTo', 'providerName', 'from', 'until'])
-            && event.type in ['taken', 'started', 'returned', 'finished', 'cancelled', 'assigned', 'blocked', 'block_extended', 'unblocked', 'block_requested', 'photo_added']
+            && event.type in ['taken', 'started', 'returned', 'finished', 'cancelled', 'assigned', 'blocked', 'block_extended', 'unblocked', 'block_requested', 'photo_added', 'not_done', 'prioritized']
             && (event.type in ['blocked', 'block_extended', 'unblocked', 'block_requested']
               ? isDay(event.get('from', null)) && isDay(event.get('until', null))
               : event.get('from', null) == null && event.get('until', null) == null)
             && event.by == request.auth.uid
             && event.at == request.time
-            && (event.type in ['returned', 'cancelled'] ? isText(event.get('note', null), 500) : event.get('note', null) == null)
+            // RF-LIM-05: the note of a cleaning not done is its reason.
+            && (event.type == 'not_done' ? event.get('note', null) == task.notDoneReason
+              : event.type in ['returned', 'cancelled'] ? isText(event.get('note', null), 500)
+              : event.get('note', null) == null)
             && (event.type == 'assigned'
               ? event.get('assignedTo', null) == task.get('assignedTo', null)
                 && event.get('providerName', null) == (task.get('provider', null) == null ? null : task.provider.name)
@@ -1617,6 +1764,20 @@ service cloud.firestore {
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdThrough']))
         || (isActiveEmployee() && isMarkingDueDay());
       allow delete: if false;
+    }
+
+    // RF-LIM-01 with decision 3A of M15: the operational days whose cleanings were created. Each
+    // one is created once, by whoever opens "Tareas" first, together with its tasks.
+    match /CleaningDays/{day} {
+      allow read: if isActiveEmployee();
+      allow create: if isActiveEmployee()
+        && isDay(day)
+        && request.resource.data.keys().hasOnly(['createdBy', 'createdAt'])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && startOfDay(day) <= request.time
+        && request.time < startOfDay(day) + duration.value(2, 'd');
+      allow update, delete: if false;
     }
 
     match /Settings/{settingsId} {
