@@ -28,20 +28,32 @@ import com.peakdevcol.project.hotelmanagement.domain.model.actionsFor
 import com.peakdevcol.project.hotelmanagement.domain.model.newId
 import com.peakdevcol.project.hotelmanagement.domain.model.sees
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
-import com.peakdevcol.project.hotelmanagement.domain.repository.HousekeepingRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomBlockRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.SettingsRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaskProgressRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.UserRepository
+import com.peakdevcol.project.hotelmanagement.domain.model.HousekeepingChange
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
+import com.peakdevcol.project.hotelmanagement.domain.model.cleaningTask
+import com.peakdevcol.project.hotelmanagement.domain.model.touchUpTaskId
+import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
+import com.peakdevcol.project.hotelmanagement.domain.model.startOfOperationalDay
+import com.peakdevcol.project.hotelmanagement.domain.repository.RoomNightRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.TouchUpRepository
+import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 
-/** RF-TAR-01: the open tasks the employee sees, with the number of their room and who has each one. */
+/**
+ * RF-TAR-01: the open tasks the employee sees, with the number of their room and who has each one,
+ * the cleanings left today for "no molestar" (decision 8A of M15) and the rooms with an arrival
+ * today (RF-LIM-02).
+ */
 class ObserveTaskBoardUseCase(
     private val authRepository: AuthRepository,
     private val userRepository: UserRepository,
@@ -49,29 +61,33 @@ class ObserveTaskBoardUseCase(
     private val roomTaskRepository: RoomTaskRepository,
     private val settingsRepository: SettingsRepository,
     private val roomBlockRepository: RoomBlockRepository,
+    private val roomNightRepository: RoomNightRepository,
+    private val clock: Clock = Clock.System,
 ) {
     operator fun invoke(): Flow<TaskBoard> = flow {
         val userId = authRepository.currentUserId()
-        emitAll(
-            combine(
-                roomTaskRepository.observeOpenTasks(),
-                roomRepository.observeRooms(),
-                userRepository.observeEmployees(),
-                settingsRepository.observeSettings(),
-                roomBlockRepository.observeActiveBlocks(),
-            ) { tasks, rooms, employees, settings, blocks ->
-                val user = employees.firstOrNull { it.id == userId && it.active }
-                val roomsById = rooms.associateBy { it.id }
-                val blocksById = blocks.associateBy { it.id }
-                val names = employees.associate { it.id to it.fullName }
-                val visible = if (user == null) emptyList() else tasks.filter { it.isOpen && user.sees(it) }
-                val listings = visible.map { task ->
-                    val room = roomsById[task.roomId]
-                    TaskListing(task, room?.number, task.assignedTo?.let(names::get), names[task.createdBy], room, task.blockId?.let(blocksById::get))
-                }
-                TaskBoard(user = user, tasks = listings, settings = settings)
-            },
-        )
+        val dayStart = settingsRepository.observeSettings().first().operationalDayStartMinutes
+        val today = operationalDateOf(clock.now(), dayStart)
+        val tasks = combine(roomTaskRepository.observeOpenTasks(), roomTaskRepository.observeWaitingTasks(startOfOperationalDay(today, dayStart))) { open, waiting -> open to waiting }
+        val board = combine(
+            tasks,
+            roomRepository.observeRooms(),
+            userRepository.observeEmployees(),
+            settingsRepository.observeSettings(),
+            roomBlockRepository.observeActiveBlocks(),
+        ) { (open, waiting), rooms, employees, settings, blocks ->
+            val user = employees.firstOrNull { it.id == userId && it.active }
+            val roomsById = rooms.associateBy { it.id }
+            val blocksById = blocks.associateBy { it.id }
+            val names = employees.associate { it.id to it.fullName }
+            fun listingOf(task: RoomTask): TaskListing {
+                val room = roomsById[task.roomId]
+                return TaskListing(task, room?.number, task.assignedTo?.let(names::get), names[task.createdBy], room, task.blockId?.let(blocksById::get))
+            }
+            fun visible(all: List<RoomTask>, keep: (RoomTask) -> Boolean) = if (user == null) emptyList() else all.filter { keep(it) && user.sees(it) }.map(::listingOf)
+            TaskBoard(user = user, tasks = visible(open) { it.isOpen }, settings = settings, waiting = visible(waiting) { it.isWaitingToRetry })
+        }
+        emitAll(combine(board, roomNightRepository.observeArrivals(today)) { current, arrivals -> current.copy(arrivalsToday = arrivals.map { it.roomId }.toSet()) })
     }
 }
 
@@ -168,6 +184,8 @@ class TaskStepRunner(
         TaskAction.EXTEND_BLOCK -> TaskEventType.BLOCK_EXTENDED
         TaskAction.UNBLOCK -> TaskEventType.UNBLOCKED
         TaskAction.ATTACH_PHOTO -> TaskEventType.PHOTO_ADDED
+        TaskAction.NOT_DONE -> TaskEventType.NOT_DONE
+        TaskAction.PRIORITIZE -> TaskEventType.PRIORITIZED
     }
 }
 
@@ -177,20 +195,32 @@ class TakeTaskUseCase(private val stepRunner: TaskStepRunner) {
         stepRunner.run(task, TaskAction.TAKE) { event -> TaskStep.Take(event) }
 }
 
-/** Section 6.11: who has the task starts it, also without connection (RF-TAR-05). */
+/**
+ * Section 6.11: who has the task starts it, also without connection (RF-TAR-05). A cleaning puts
+ * its room in cleaning (RF-LIM-03), also when it starts again after "no molestar" (decision 8A of M15).
+ */
 class StartTaskUseCase(private val stepRunner: TaskStepRunner) {
     suspend operator fun invoke(task: RoomTask): Result<Unit> =
-        stepRunner.run(task, TaskAction.START) { event -> TaskStep.Start(event, firstStart = task.startedAt == null) }
+        stepRunner.run(task, TaskAction.START) { event ->
+            TaskStep.Start(event, firstStart = task.startedAt == null, room = task.housekeepingChange(Housekeeping.CLEANING), retry = task.isWaitingToRetry)
+        }
 }
 
-/** Decision 5A of M14: a task in progress goes back to pending with a note, still in the hands of who had it. */
+/**
+ * Decision 5A of M14: a task in progress goes back to pending with a note, still in the hands of
+ * who had it. A cleaning leaves its room to be cleaned.
+ */
 class ReturnTaskUseCase(private val stepRunner: TaskStepRunner) {
     suspend operator fun invoke(task: RoomTask, note: String): Result<Unit> {
         val trimmed = note.trim().take(MAX_TASK_TEXT_LENGTH)
         if (trimmed.isEmpty()) return Result.failure(TaskError.BlankNote)
-        return stepRunner.run(task, TaskAction.RETURN, note = trimmed) { event -> TaskStep.Return(event) }
+        return stepRunner.run(task, TaskAction.RETURN, note = trimmed) { event -> TaskStep.Return(event, room = task.housekeepingChange(Housekeeping.DIRTY)) }
     }
 }
+
+/** RF-LIM-03: the housekeeping a step of a cleaning leaves its room in; nothing for a maintenance. */
+internal fun RoomTask.housekeepingChange(housekeeping: Housekeeping): HousekeepingChange? =
+    HousekeepingChange(roomId, housekeeping).takeIf { kind == TaskKind.CLEANING }
 
 /**
  * What the employee writes when finishing a maintenance task (RF-MAN-05). With decision 5B of the
@@ -207,13 +237,13 @@ data class FinishDetails(
 /**
  * RF-MAN-05: who has the task records what was done, the materials, the optional cost and the
  * time. Its [block] is lifted in the same change, which then needs connection (decision 6A of the
- * third PR of M14). A free [room] that was clean is left to be cleaned when asked (5B); an
+ * third PR of M14). A free [room] that was clean gets a touch-up when asked (5B, and 7A of M14); an
  * occupied one is cleaned with its guest.
  */
 class FinishTaskUseCase(
     private val stepRunner: TaskStepRunner,
     private val hotelToday: HotelToday,
-    private val housekeepingRepository: HousekeepingRepository,
+    private val touchUpRepository: TouchUpRepository,
 ) {
     suspend operator fun invoke(task: RoomTask, details: FinishDetails, block: RoomBlock? = null, room: Room? = null): Result<Unit> {
         val work = details.work.trim().take(MAX_TASK_WORK_LENGTH)
@@ -229,7 +259,11 @@ class FinishTaskUseCase(
         stepRunner.run(task, TaskAction.FINISH) { event -> TaskStep.Finish(event, resolution, lift, photoId = task.photoId) }.onFailure { return Result.failure(it) }
         val toClean = room?.takeIf { details.roomNeedsCleaning && it.canBeLeftToClean }
         // Apart from the task, so a room that changed meanwhile never undoes the finished work.
-        if (toClean != null) stepRunner.currentEmployee().onSuccess { housekeepingRepository.mark(toClean.id, Housekeeping.DIRTY, markedBy = it.id) }
+        if (toClean != null) {
+            stepRunner.currentEmployee().onSuccess { employee ->
+                touchUpRepository.createTouchUp(cleaningTask(touchUpTaskId(task.id), toClean.id, TaskType.TOUCH_UP, employee.id, sourceTaskId = task.id))
+            }
+        }
         return Result.success(Unit)
     }
 }
@@ -238,7 +272,10 @@ class FinishTaskUseCase(
 val Room.canBeLeftToClean: Boolean
     get() = active && occupancy == Occupancy.VACANT && housekeeping == Housekeeping.CLEAN
 
-/** RF-TAR-06: only an administrator cancels a task, always with a reason. Its [block] is lifted in the same change. */
+/**
+ * RF-TAR-06: only an administrator cancels a task, always with a reason. Its [block] is lifted in
+ * the same change, and a cleaning already started leaves its room to be cleaned.
+ */
 class CancelTaskUseCase(
     private val stepRunner: TaskStepRunner,
     private val hotelToday: HotelToday,
@@ -247,6 +284,7 @@ class CancelTaskUseCase(
         val trimmed = reason.trim().take(MAX_TASK_TEXT_LENGTH)
         if (trimmed.isEmpty()) return Result.failure(TaskError.BlankReason)
         val lift = block?.takeIf { it.id == task.blockId }?.liftedOn(hotelToday.date())
-        return stepRunner.run(task, TaskAction.CANCEL, note = trimmed) { event -> TaskStep.Cancel(event, lift, photoId = task.photoId) }
+        val room = task.housekeepingChange(Housekeeping.DIRTY)?.takeIf { task.state == TaskState.IN_PROGRESS }
+        return stepRunner.run(task, TaskAction.CANCEL, note = trimmed) { event -> TaskStep.Cancel(event, lift, photoId = task.photoId, room = room) }
     }
 }

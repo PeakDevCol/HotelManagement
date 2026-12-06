@@ -10,6 +10,27 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskHistoryEntry
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.task_event_prioritized
+import com.peakdevcol.project.hotelmanagement.resources.task_event_not_done
+import com.peakdevcol.project.hotelmanagement.resources.task_origin_from_day
+import com.peakdevcol.project.hotelmanagement.resources.task_origin_touch_up
+import com.peakdevcol.project.hotelmanagement.resources.task_origin_departure
+import com.peakdevcol.project.hotelmanagement.resources.task_done_prioritize
+import com.peakdevcol.project.hotelmanagement.resources.task_done_not_done
+import com.peakdevcol.project.hotelmanagement.resources.task_not_done_guest_left
+import com.peakdevcol.project.hotelmanagement.resources.task_not_done_refused
+import com.peakdevcol.project.hotelmanagement.resources.task_not_done_dnd
+import com.peakdevcol.project.hotelmanagement.resources.task_kind_cleaning
+import com.peakdevcol.project.hotelmanagement.resources.task_kind_maintenance
+import com.peakdevcol.project.hotelmanagement.resources.task_type_stayover
+import com.peakdevcol.project.hotelmanagement.resources.task_type_touch_up
+import com.peakdevcol.project.hotelmanagement.resources.task_type_deep
+import com.peakdevcol.project.hotelmanagement.resources.task_type_departure
+import com.peakdevcol.project.hotelmanagement.resources.task_type_corrective
+import com.peakdevcol.project.hotelmanagement.resources.task_group_retry
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
 import com.peakdevcol.project.hotelmanagement.resources.task_preventive
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.resources.task_done_photo
@@ -104,6 +125,28 @@ fun TaskGroup.title(): StringResource = when (this) {
     TaskGroup.MINE -> Res.string.task_group_mine
     TaskGroup.UNASSIGNED -> Res.string.task_group_unassigned
     TaskGroup.OTHERS -> Res.string.task_group_others
+    TaskGroup.RETRY -> Res.string.task_group_retry
+}
+
+/** The name of each kind of cleaning (RF-LIM-01), and of each kind of maintenance. */
+fun TaskType.label(): StringResource = when (this) {
+    TaskType.CORRECTIVE -> Res.string.task_type_corrective
+    TaskType.PREVENTIVE -> Res.string.task_preventive
+    TaskType.DEPARTURE -> Res.string.task_type_departure
+    TaskType.DEEP -> Res.string.task_type_deep
+    TaskType.TOUCH_UP -> Res.string.task_type_touch_up
+    TaskType.STAYOVER -> Res.string.task_type_stayover
+}
+
+fun TaskKind.label(): StringResource = when (this) {
+    TaskKind.MAINTENANCE -> Res.string.task_kind_maintenance
+    TaskKind.CLEANING -> Res.string.task_kind_cleaning
+}
+
+fun NotDoneReason.label(): StringResource = when (this) {
+    NotDoneReason.DO_NOT_DISTURB -> Res.string.task_not_done_dnd
+    NotDoneReason.REFUSED -> Res.string.task_not_done_refused
+    NotDoneReason.GUEST_LEFT -> Res.string.task_not_done_guest_left
 }
 
 fun TaskError.message(): StringResource = when (this) {
@@ -138,6 +181,8 @@ fun TaskAction.doneMessage(): StringResource = when (this) {
     TaskAction.EXTEND_BLOCK -> Res.string.task_done_extend_block
     TaskAction.UNBLOCK -> Res.string.task_done_unblock
     TaskAction.ATTACH_PHOTO -> Res.string.task_done_photo
+    TaskAction.NOT_DONE -> Res.string.task_done_not_done
+    TaskAction.PRIORITIZE -> Res.string.task_done_prioritize
 }
 
 /** "Habitación 305". */
@@ -145,12 +190,29 @@ fun TaskAction.doneMessage(): StringResource = when (this) {
 fun TaskListing.roomLabel(): String =
     roomNumber?.let { stringResource(Res.string.destination_room_number, it) } ?: stringResource(Res.string.task_room_unknown)
 
-/** What the task is about: its category, "Preventivo" for a plan (RF-MAN-06), or the description. */
+/** What the task is about: the kind of cleaning, "Preventivo" for a plan (RF-MAN-06), its category, or the description. */
 @Composable
 fun TaskListing.title(): String = when {
-    task.type == TaskType.PREVENTIVE -> stringResource(Res.string.task_preventive)
+    task.kind == TaskKind.CLEANING || task.type == TaskType.PREVENTIVE -> stringResource(task.type.label())
     task.category != null -> stringResource(task.category.label())
     else -> task.description
+}
+
+/**
+ * The line under the title: the description of a damage, or where a cleaning comes from, as
+ * "Repaso de ayer" when it stayed open from the day before (decision 2A of the first PR of M15).
+ */
+@Composable
+fun TaskListing.summary(today: CalendarDate?): String {
+    val dueDate = task.dueDate
+    return when {
+        task.kind != TaskKind.CLEANING -> task.description
+        task.isWaitingToRetry -> stringResource(Res.string.task_not_done_dnd)
+        task.type == TaskType.DEPARTURE -> stringResource(Res.string.task_origin_departure)
+        task.type == TaskType.TOUCH_UP -> stringResource(Res.string.task_origin_touch_up)
+        dueDate != null && today != null && dueDate < today -> stringResource(Res.string.task_origin_from_day, formatWeekday(dueDate))
+        else -> ""
+    }
 }
 
 /**
@@ -190,6 +252,8 @@ fun TaskHistoryEntry.label(): String {
         TaskEventType.UNBLOCKED -> stringResource(Res.string.task_event_unblocked, name)
         TaskEventType.BLOCK_REQUESTED -> stringResource(Res.string.task_event_block_requested, name, event.block.daysLabel())
         TaskEventType.PHOTO_ADDED -> stringResource(Res.string.task_event_photo, name)
+        TaskEventType.NOT_DONE -> stringResource(Res.string.task_event_not_done, name, event.notDoneReason?.let { stringResource(it.label()) }.orEmpty())
+        TaskEventType.PRIORITIZED -> stringResource(Res.string.task_event_prioritized, name)
     }
 }
 

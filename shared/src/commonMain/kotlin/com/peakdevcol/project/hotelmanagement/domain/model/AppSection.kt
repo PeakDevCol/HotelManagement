@@ -84,12 +84,12 @@ private const val MAX_BAR_SECTIONS = 4
 // go to "Más". With decision 2A of M10, reception, housekeeping and maintenance open on the rooms;
 // service and administration have them in "Más", like administration has attendance. With decision
 // 2A of M11, the reservations go next to the rooms in the bar of reception. With decision 2A of M14,
-// maintenance opens on its tasks and reception has them in its bar, so its attendance goes to "Más";
-// housekeeping gets its tasks with M15.
+// maintenance opens on its tasks and reception has them in its bar, so its attendance goes to "Más".
+// With decision 2A of M15, housekeeping opens on its tasks too.
 private fun UserArea.mainSections(): List<AppSection> = when (this) {
     UserArea.MANAGEMENT -> listOf(AppSection.ORDERS, AppSection.BALANCE)
     UserArea.SERVICE -> listOf(AppSection.ORDERS, AppSection.ATTENDANCE)
     UserArea.RECEPTION -> listOf(AppSection.ROOMS, AppSection.RESERVATIONS, AppSection.TASKS, AppSection.ORDERS, AppSection.ATTENDANCE)
-    UserArea.HOUSEKEEPING -> listOf(AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE)
+    UserArea.HOUSEKEEPING -> listOf(AppSection.TASKS, AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE)
     UserArea.MAINTENANCE -> listOf(AppSection.TASKS, AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE)
 }

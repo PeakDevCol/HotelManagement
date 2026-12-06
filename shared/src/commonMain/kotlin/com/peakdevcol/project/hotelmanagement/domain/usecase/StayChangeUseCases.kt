@@ -72,6 +72,7 @@ class ChangeRoomUseCase(
     private val stayPlanner: StayPlanner,
     private val settingsRepository: SettingsRepository,
     private val stayChangeRepository: StayChangeRepository,
+    private val departureCleaningPlanner: DepartureCleaningPlanner,
     private val clock: Clock = Clock.System,
 ) {
     /** [original] is the reservation as the employee saw it; [reason] only counts for a room that is not ready. */
@@ -94,7 +95,9 @@ class ChangeRoomUseCase(
             before = original.snapshot(),
             after = moved.snapshot(),
         )
-        return stayChangeRepository.changeRoom(original, moved, room, nightsLeft.checkIn, event).fold(
+        // RF-LIM-01 with decision 6A of M15: the room it leaves gets its departure in the same transaction.
+        val cleaning = departureCleaningPlanner.forRoomLeft(original.roomId, original.id, by = user.id)
+        return stayChangeRepository.changeRoom(original, moved, room, nightsLeft.checkIn, event, cleaning).fold(
             onSuccess = { Result.success(moved) },
             onFailure = { error -> Result.failure(stayPlanner.nightsTaken(room.id, nightsLeft, changing = original).getOrNull() ?: error) },
         )

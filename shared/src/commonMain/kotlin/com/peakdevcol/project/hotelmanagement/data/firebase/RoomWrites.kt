@@ -18,6 +18,8 @@ internal const val ROOM_EXPECTED_CHECK_OUT_FIELD = "expectedCheckOutDate"
 internal const val ROOM_STAY_RESERVATION_FIELD = "stayReservationId"
 internal const val HOUSEKEEPING_CHANGED_BY_FIELD = "housekeepingChangedBy"
 internal const val HOUSEKEEPING_CHANGED_AT_FIELD = "housekeepingChangedAt"
+internal const val HOUSEKEEPING_TASK_FIELD = "housekeepingTaskId"
+internal const val DEEP_CLEANING_SINCE_FIELD = "deepCleaningSince"
 
 /**
  * Runs a write to the rooms. Firestore applies it on the device at once and sends it when there is

@@ -34,6 +34,12 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PlanScope
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.fakes.plan
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
+import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewDailyCleaningDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewDepartureDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewTouchUpDto
+import com.peakdevcol.project.hotelmanagement.fakes.cleaning
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -86,8 +92,8 @@ class RoomTaskDtoTest {
         val known = RoomTaskDto(roomId = "r", kind = "maintenance", type = "corrective", priority = "normal", state = "pending")
 
         assertEquals("t", known.toRoomTask("t")?.id)
-        assertNull(known.copy(type = "departure").toRoomTask("t"))
-        assertNull(known.copy(state = "not_done").toRoomTask("t"))
+        assertNull(known.copy(type = "laundry").toRoomTask("t"))
+        assertNull(known.copy(state = "lost").toRoomTask("t"))
         assertNull(known.copy(priority = "critical").toRoomTask("t"))
     }
 
@@ -112,13 +118,16 @@ class RoomTaskDtoTest {
     @Test
     fun theCodesAreTheOnesOfTheRules() {
         assertEquals(listOf("urgent", "high", "normal", "low"), TaskPriority.entries.map { it.code() })
-        assertEquals(listOf("pending", "in_progress", "done", "cancelled"), TaskState.entries.map { it.code() })
+        assertEquals(listOf("pending", "in_progress", "done", "not_done", "cancelled"), TaskState.entries.map { it.code() })
+        assertEquals(listOf("corrective", "preventive", "departure", "deep", "touch_up", "stayover"), TaskType.entries.map { it.code() })
+        assertEquals(listOf("maintenance", "cleaning"), TaskKind.entries.map { it.code() })
+        assertEquals(listOf("do_not_disturb", "refused", "guest_left"), NotDoneReason.entries.map { it.code() })
         assertEquals(
             listOf("electricity", "plumbing", "air_conditioning", "tv_internet", "locksmith", "furniture", "other"),
             DamageCategory.entries.map { it.code() },
         )
         assertEquals(
-            listOf("taken", "started", "returned", "finished", "cancelled", "assigned", "blocked", "block_extended", "unblocked", "block_requested", "photo_added"),
+            listOf("taken", "started", "returned", "finished", "cancelled", "assigned", "blocked", "block_extended", "unblocked", "block_requested", "photo_added", "not_done", "prioritized"),
             TaskEventType.entries.map { it.code() },
         )
     }
@@ -213,5 +222,28 @@ class RoomTaskDtoTest {
         assertEquals(listOf("r-305", "r-401"), plans.last().toSavedDto("admin").roomIds)
         assertNull(MaintenancePlanDto(scope = "galaxy", everyDays = 30, startDate = "2026-12-02").toPlan("x"))
         assertNull(MaintenancePlanDto(scope = "all", everyDays = 0, startDate = "2026-12-02").toPlan("x"))
+    }
+
+    @Test
+    fun eachCleaningIsStoredWithOnlyWhatItsRuleTakes() {
+        val stayover = cleaning("r-305_2026-12-02_stayover", TaskType.STAYOVER, dueDate = CalendarDate(2026, 12, 2))
+        val departure = cleaning("r-305_res-1_departure").copy(reservationId = "res-1")
+        val touchUp = cleaning("d1_touch_up", TaskType.TOUCH_UP).copy(sourceTaskId = "d1")
+
+        assertEquals(listOf("cleaning", "stayover", "normal", "", "2026-12-02"), stayover.toNewDailyCleaningDto().let { listOf(it.kind, it.type, it.priority, it.description, it.dueDate) })
+        assertEquals("departure" to "res-1", departure.toNewDepartureDto().let { it.type to it.reservationId })
+        assertEquals("touch_up" to "d1", touchUp.toNewTouchUpDto().let { it.type to it.sourceTaskId })
+    }
+
+    @Test
+    fun aCleaningNotDoneIsReadWithItsReasonAndItsEventKeepsItInTheNote() {
+        val read = RoomTaskDto(roomId = "r", kind = "cleaning", type = "stayover", priority = "normal", state = "not_done", notDoneReason = "do_not_disturb", dueDate = "2026-12-02")
+            .toRoomTask("t")
+        val event = TaskEvent("e", TaskEventType.NOT_DONE, "lina", notDoneReason = NotDoneReason.REFUSED)
+
+        assertEquals(TaskState.NOT_DONE to NotDoneReason.DO_NOT_DISTURB, read?.state to read?.notDoneReason)
+        assertEquals("refused", event.toNewDto().note)
+        assertEquals(NotDoneReason.REFUSED, event.toNewDto().toEvent("e")?.notDoneReason)
+        assertNull(event.toNewDto().toEvent("e")?.note)
     }
 }

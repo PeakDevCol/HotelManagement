@@ -63,6 +63,19 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.ui.tasks.FreeDaysLoad
 import com.peakdevcol.project.hotelmanagement.fakes.plan
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishCleaningUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNotDoneUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.PrioritizeTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDailyCleaningTasksUseCase
+import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
+import com.peakdevcol.project.hotelmanagement.fakes.housekeeper
+import com.peakdevcol.project.hotelmanagement.fakes.cleaning
+import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
+import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -76,6 +89,7 @@ class TasksViewModelTest : MainDispatcherTest() {
     private val users = FakeUserRepository(
         technician("carlos", "Carlos Pérez"),
         technician("mario", "Mario Díaz"),
+        housekeeper("lina", "Lina Torres"),
         employee("rita", "Rita Gómez", UserType.RECEPTION).copy(area = UserArea.RECEPTION),
         employee("admin", "Laura Méndez", UserType.ADMIN).copy(area = UserArea.MANAGEMENT),
     )
@@ -91,6 +105,7 @@ class TasksViewModelTest : MainDispatcherTest() {
 
     private val settings = FakeSettingsRepository()
     private val plans = FakeMaintenancePlanRepository(tasks = tasks)
+    private val cleanings = FakeCleaningRepository(tasks, rooms)
     private val attendance = FakeAttendanceRepository(entry("e-mario", "mario", at = "2026-12-02T12:00:00Z"))
     private val team = FakeTeamAttendanceRepository(attendance)
 
@@ -100,15 +115,15 @@ class TasksViewModelTest : MainDispatcherTest() {
         override fun now() = Instant.parse("2026-12-02T14:45:30Z")
     }
 
-    private fun viewModel(userId: String = "carlos"): TasksViewModel {
+    private fun viewModel(userId: String = "carlos", ticks: Flow<Instant> = emptyFlow()): TasksViewModel {
         val runner = TaskStepRunner(FakeAuthRepository(userId = userId), users, tasks)
         return TasksViewModel(
-            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = userId), users, rooms, tasks, FakeSettingsRepository(), tasks),
+            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = userId), users, rooms, tasks, FakeSettingsRepository(), tasks, reservations, clock),
             observeTaskHistory = ObserveTaskHistoryUseCase(tasks, users),
             takeTask = TakeTaskUseCase(runner),
             startTask = StartTaskUseCase(runner),
             returnTask = ReturnTaskUseCase(runner),
-            finishTask = FinishTaskUseCase(runner, today, rooms),
+            finishTask = FinishTaskUseCase(runner, today, cleanings),
             cancelTask = CancelTaskUseCase(runner, today),
             assignTask = AssignTaskUseCase(runner, users),
             observeAssignees = ObserveAssigneesUseCase(users, team, settings, clock),
@@ -121,7 +136,11 @@ class TasksViewModelTest : MainDispatcherTest() {
             deleteExpiredPhotos = DeleteExpiredPhotosUseCase(tasks, settings, clock),
             createDuePreventiveTasks = CreateDuePreventiveTasksUseCase(FakeAuthRepository(userId = userId), plans, plans, rooms, tasks, today),
             loadFreeDays = LoadFreeDaysUseCase(reservations, today),
-            minuteTicks = emptyFlow(),
+            finishCleaning = FinishCleaningUseCase(runner, today),
+            markNotDone = MarkNotDoneUseCase(runner),
+            prioritizeTask = PrioritizeTaskUseCase(runner),
+            createDailyCleaningTasks = CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = userId), cleanings, rooms, tasks, reservations, settings, today),
+            minuteTicks = ticks,
             clock = clock,
         )
     }
@@ -242,7 +261,7 @@ class TasksViewModelTest : MainDispatcherTest() {
         val viewModel = viewModel()
         viewModel.onIntent(TasksIntent.OpenTask("free"))
 
-        viewModel.onIntent(TasksIntent.ReportDamage)
+        viewModel.onIntent(TasksIntent.ReportDamage())
 
         assertTrue(viewModel.state.value.isReporting)
         assertNull(viewModel.state.value.openTaskId)
@@ -268,12 +287,12 @@ class TasksViewModelTest : MainDispatcherTest() {
         val ticks = Instant.parse("2026-12-02T15:00:00Z")
         val runner = TaskStepRunner(FakeAuthRepository(userId = "carlos"), users, tasks)
         val viewModel = TasksViewModel(
-            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "carlos"), users, rooms, tasks, FakeSettingsRepository(), tasks),
+            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "carlos"), users, rooms, tasks, FakeSettingsRepository(), tasks, reservations, clock),
             observeTaskHistory = ObserveTaskHistoryUseCase(tasks, users),
             takeTask = TakeTaskUseCase(runner),
             startTask = StartTaskUseCase(runner),
             returnTask = ReturnTaskUseCase(runner),
-            finishTask = FinishTaskUseCase(runner, today, rooms),
+            finishTask = FinishTaskUseCase(runner, today, cleanings),
             cancelTask = CancelTaskUseCase(runner, today),
             assignTask = AssignTaskUseCase(runner, users),
             observeAssignees = ObserveAssigneesUseCase(users, team, settings, clock),
@@ -286,6 +305,10 @@ class TasksViewModelTest : MainDispatcherTest() {
             deleteExpiredPhotos = DeleteExpiredPhotosUseCase(tasks, settings, clock),
             createDuePreventiveTasks = CreateDuePreventiveTasksUseCase(FakeAuthRepository(userId = "carlos"), plans, plans, rooms, tasks, today),
             loadFreeDays = LoadFreeDaysUseCase(reservations, today),
+            finishCleaning = FinishCleaningUseCase(runner, today),
+            markNotDone = MarkNotDoneUseCase(runner),
+            prioritizeTask = PrioritizeTaskUseCase(runner),
+            createDailyCleaningTasks = CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = "carlos"), cleanings, rooms, tasks, reservations, settings, today),
             minuteTicks = flowOf(ticks),
         )
 
@@ -556,5 +579,78 @@ class TasksViewModelTest : MainDispatcherTest() {
         reservations.readFailure = null
         viewModel.onIntent(TasksIntent.RetryFreeDays)
         assertEquals(14, (viewModel.state.value.freeDays as FreeDaysLoad.Loaded).days.size)
+    }
+
+    // ---- M15: cleaning
+
+    @Test
+    fun openingTheTasksCreatesTheCleaningsOfTheDay() {
+        rooms.rooms.value += room("r-401", 401).copy(occupancy = Occupancy.OCCUPIED, expectedCheckOutDate = CalendarDate(2026, 12, 5))
+
+        val viewModel = viewModel("lina")
+
+        assertEquals(setOf(CalendarDate(2026, 12, 2)), cleanings.days.value)
+        assertEquals(listOf("r-401_2026-12-02_stayover"), viewModel.state.value.board.tasks.map { it.task.id })
+    }
+
+    @Test
+    fun aCleaningFinishesWithOneTouch() = runTest {
+        tasks.tasks.value = listOf(cleaning("c1", state = TaskState.IN_PROGRESS, assignedTo = "lina"))
+        val viewModel = viewModel("lina")
+        viewModel.onIntent(TasksIntent.OpenTask("c1"))
+
+        viewModel.onIntent(TasksIntent.OpenFinish("c1"))
+
+        assertEquals(TasksEffect.Done(TaskAction.FINISH, 305), viewModel.effects.first())
+        assertNull(viewModel.state.value.form)
+        assertEquals(TaskState.DONE, tasks.tasks.value.single().state)
+    }
+
+    @Test
+    fun aCleaningNotDoneSaysWhyAndShowsAgainAfterTheHoursOfDoNotDisturb() = runTest {
+        tasks.tasks.value = listOf(cleaning("c1", assignedTo = "lina"))
+        val clockTicks = MutableStateFlow(Instant.parse("2026-12-02T15:30:00Z"))
+        val viewModel = viewModel("lina", clockTicks)
+
+        viewModel.onIntent(TasksIntent.OpenNotDone("c1"))
+        viewModel.onIntent(TasksIntent.SubmitForm)
+        assertEquals(TaskError.BlankReason, viewModel.state.value.form?.error)
+        viewModel.onIntent(TasksIntent.SelectNotDoneReason(NotDoneReason.DO_NOT_DISTURB))
+        viewModel.onIntent(TasksIntent.SubmitForm)
+
+        assertEquals(TasksEffect.Done(TaskAction.NOT_DONE, 305), viewModel.effects.first())
+        assertTrue(viewModel.state.value.groups.isEmpty())
+        clockTicks.value = Instant.parse("2026-12-02T17:01:00Z")
+        assertEquals(TaskGroup.RETRY to listOf("c1"), viewModel.state.value.groups.single().let { it.first to it.second.map { listing -> listing.task.id } })
+
+        viewModel.onIntent(TasksIntent.Start("c1"))
+        assertEquals(TaskState.IN_PROGRESS, tasks.tasks.value.single().state)
+    }
+
+    @Test
+    fun receptionPutsACleaningFirstAndFiltersByKind() = runTest {
+        tasks.tasks.value += cleaning("c1")
+        val viewModel = viewModel("rita")
+        assertEquals(listOf(TaskKind.MAINTENANCE, TaskKind.CLEANING), viewModel.state.value.kinds)
+
+        viewModel.onIntent(TasksIntent.SelectKind(TaskKind.CLEANING))
+        assertEquals(listOf("c1"), viewModel.state.value.groups.flatMap { it.second }.map { it.task.id })
+        viewModel.onIntent(TasksIntent.Prioritize("c1"))
+
+        assertEquals(TasksEffect.Done(TaskAction.PRIORITIZE, 305), viewModel.effects.first())
+        assertEquals(TaskPriority.URGENT, tasks.tasks.value.first { it.id == "c1" }.priority)
+    }
+
+    @Test
+    fun aDamageFoundWhileCleaningIsReportedWithItsRoom() {
+        tasks.tasks.value = listOf(cleaning("c1", assignedTo = "lina"))
+        val viewModel = viewModel("lina")
+
+        viewModel.onIntent(TasksIntent.ReportDamage(roomNumber = 305))
+        assertTrue(viewModel.state.value.isReporting)
+        assertEquals(305, viewModel.state.value.reportRoomNumber)
+
+        viewModel.onIntent(TasksIntent.CloseReport)
+        assertNull(viewModel.state.value.reportRoomNumber)
     }
 }

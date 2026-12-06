@@ -119,7 +119,8 @@ fun RoomDetailFields(room: BoardRoom, state: RoomsState, onIntent: (RoomsIntent)
             modifier = Modifier.fillMaxWidth(),
         )
     }
-    HousekeepingAction(room = room, marking = state.markingRoomId == data.id, onIntent = onIntent)
+    // Decision 9A of M15: the cleaning tasks change the housekeeping; an administrator corrects it by hand.
+    if (state.board.canManage) HousekeepingAction(room = room, marking = state.markingRoomId == data.id, onIntent = onIntent)
     if (data.active) {
         MajesticButton(
             text = stringResource(Res.string.tasks_report),

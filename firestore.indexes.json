@@ -47,6 +47,14 @@
         { "fieldPath": "roomId", "order": "ASCENDING" },
         { "fieldPath": "date", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "RoomTasks",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "notDoneReason", "order": "ASCENDING" },
+        { "fieldPath": "notDoneAt", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

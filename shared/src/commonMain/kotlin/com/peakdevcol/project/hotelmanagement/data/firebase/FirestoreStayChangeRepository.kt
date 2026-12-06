@@ -7,6 +7,7 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toReservation
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toRoom
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.DepartureCleaning
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
@@ -35,6 +36,7 @@ internal class FirestoreStayChangeRepository(
     private val reservations get() = firestore.value.collection(FirestorePaths.RESERVATIONS)
     private val nights get() = firestore.value.collection(FirestorePaths.ROOM_NIGHTS)
     private val rooms get() = firestore.value.collection(FirestorePaths.ROOMS)
+    private val tasks get() = firestore.value.collection(FirestorePaths.ROOM_TASKS)
 
     // The rules reject a night that already exists, which undoes all.
     override suspend fun changeCheckOut(original: Reservation, updated: Reservation, event: ReservationEvent): Result<Unit> = change(original) {
@@ -52,10 +54,11 @@ internal class FirestoreStayChangeRepository(
         Result.success(Unit)
     }
 
-    override suspend fun changeRoom(original: Reservation, updated: Reservation, room: Room, from: CalendarDate, event: ReservationEvent): Result<Unit> =
+    override suspend fun changeRoom(original: Reservation, updated: Reservation, room: Room, from: CalendarDate, event: ReservationEvent, cleaning: DepartureCleaning): Result<Unit> =
         change(original) {
             val stored = get(rooms.document(room.id))
             val current = if (stored.exists) stored.data<RoomDto>(ServerTimestampBehavior.ESTIMATE).toRoom(room.id) else null
+            val departure = readDeparture(tasks, cleaning)
             if (current == null || !current.active || current.occupancy != Occupancy.VACANT || current.housekeeping != room.housekeeping) {
                 return@change Result.failure(ReservationError.RoomNotReady(current?.status ?: room.status))
             }
@@ -77,6 +80,7 @@ internal class FirestoreStayChangeRepository(
                 ROOM_EXPECTED_CHECK_OUT_FIELD to updated.stay.checkOut.isoText,
                 ROOM_STAY_RESERVATION_FIELD to updated.id,
             )
+            writeDeparture(tasks, cleaning, departure)
             Result.success(Unit)
         }
 

@@ -3,6 +3,7 @@ package com.peakdevcol.project.hotelmanagement.data.firebase
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.ReservationDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.code
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toReservation
+import com.peakdevcol.project.hotelmanagement.domain.model.DepartureCleaning
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
@@ -29,12 +30,14 @@ internal class FirestoreCheckOutRepository(
     private val reservations get() = firestore.value.collection(FirestorePaths.RESERVATIONS)
     private val nights get() = firestore.value.collection(FirestorePaths.ROOM_NIGHTS)
     private val rooms get() = firestore.value.collection(FirestorePaths.ROOMS)
+    private val tasks get() = firestore.value.collection(FirestorePaths.ROOM_TASKS)
 
-    override suspend fun checkOut(original: Reservation, departed: Reservation, event: ReservationEvent): Result<Unit> = guarded {
+    override suspend fun checkOut(original: Reservation, departed: Reservation, event: ReservationEvent, cleaning: DepartureCleaning): Result<Unit> = guarded {
         withTimeoutOrNull(serverWait) {
             firestore.value.runTransaction {
                 val stored = get(reservations.document(original.id))
                 val current = if (stored.exists) stored.data<ReservationDto>(ServerTimestampBehavior.ESTIMATE).toReservation(original.id) else null
+                val departure = readDeparture(tasks, cleaning)
                 if (current == null || !current.isStayAsSeen(original)) {
                     Result.failure(ReservationError.Changed)
                 } else {
@@ -61,6 +64,7 @@ internal class FirestoreCheckOutRepository(
                         ROOM_EXPECTED_CHECK_OUT_FIELD to null,
                         ROOM_STAY_RESERVATION_FIELD to null,
                     )
+                    writeDeparture(tasks, cleaning, departure)
                     Result.success(Unit)
                 }
             }

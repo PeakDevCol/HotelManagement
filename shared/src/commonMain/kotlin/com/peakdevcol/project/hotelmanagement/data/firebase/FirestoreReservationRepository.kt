@@ -119,6 +119,13 @@ internal class FirestoreRoomNightRepository(
             ?: Result.failure(ReservationError.NoConnection)
     }
 
+    // Two equalities need no composite index.
+    override fun observeArrivals(date: CalendarDate): Flow<List<RoomNight>> =
+        nights
+            .where { all(ROOM_NIGHT_DATE_FIELD equalTo date.isoText, ROOM_NIGHT_ARRIVAL_FIELD equalTo true) }
+            .snapshots
+            .map { snapshot -> snapshot.documents.mapNotNull { it.data<RoomNightDto>().toRoomNight() } }
+
     // Decision 3A of the fifth PR of M14: the nights of one room, with the composite index of
     // `roomId` and `date`, so it reads only that room and not the whole hotel.
     override suspend fun nightsOfRoomBetween(roomId: String, from: CalendarDate, until: CalendarDate): Result<List<RoomNight>> = guarded {

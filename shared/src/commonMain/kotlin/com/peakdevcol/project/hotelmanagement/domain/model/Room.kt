@@ -48,9 +48,14 @@ data class Room(
     val stayReservationId: String? = null,
     /** A room is deactivated, never deleted: its reservations keep pointing to it. */
     val active: Boolean = true,
-    /** Decision 5A: who marked the housekeeping by hand the last time, and when. */
+    /** Decision 5A: who changed the housekeeping the last time, and when. */
     val housekeepingChangedBy: String? = null,
     val housekeepingChangedAt: Instant? = null,
+    /**
+     * Decision 5A of M15: the day its last deep cleaning was finished, or the day the app started
+     * counting for it. Null until the first day of the cleaning tasks.
+     */
+    val deepCleaningSince: CalendarDate? = null,
 )
 
 /**

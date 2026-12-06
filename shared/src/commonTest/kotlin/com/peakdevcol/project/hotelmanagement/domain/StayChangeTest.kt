@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
@@ -42,6 +45,7 @@ class StayChangeTest {
     private val clock = clockAt("2026-11-22T15:00:00Z")
     private val settings = FakeSettingsRepository()
     private val users = FakeUserRepository(employee("admin", "Laura Méndez", UserType.ADMIN), employee("reception", "Carlos Gómez", UserType.RECEPTION))
+    private val roomTasks = FakeRoomTaskRepository()
     private val types = FakeRoomTypeRepository(
         roomType("double", "Doble", capacity = 2, baseRate = 250_000),
         roomType("suite", "Suite", capacity = 4, baseRate = 600_000),
@@ -70,7 +74,7 @@ class StayChangeTest {
 
     private fun changeCheckOut(userId: String = "reception") = ChangeCheckOutUseCase(preparer(userId), planner, settings, changes, clock)
 
-    private fun changeRoom(userId: String = "reception") = ChangeRoomUseCase(preparer(userId), rooms, types, planner, settings, changes, clock)
+    private fun changeRoom(userId: String = "reception") = ChangeRoomUseCase(preparer(userId), rooms, types, planner, settings, changes, DepartureCleaningPlanner(roomTasks), clock)
 
     private fun stored() = reservations.reservations.value.first { it.id == "pedro" }
 
@@ -200,5 +204,15 @@ class StayChangeTest {
 
         assertNull(late.nightsLeftOn(day("2026-11-22")))
         assertEquals(ReservationError.NoNightsLeft, changeRoom()(late, "r-102").exceptionOrNull())
+    }
+
+    @Test
+    fun theRoomTheStayLeavesGetsItsDeparture() = runTest {
+        changeRoom()(pedro, "r-102").getOrThrow()
+
+        val cleaning = changes.cleanings.single()
+        assertEquals("r-101_pedro_departure", cleaning.departure.id)
+        assertEquals("r-101", cleaning.departure.roomId)
+        assertNull(cleaning.closedStayover)
     }
 }

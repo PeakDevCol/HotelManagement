@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomError
@@ -135,18 +138,19 @@ class RoomUseCasesTest {
 
     private val now = Instant.parse("2026-11-21T14:00:00Z")
 
-    private fun markAs(userId: String?) = MarkHousekeepingUseCase(FakeAuthRepository(userId = userId), rooms)
+    private fun markAs(userId: String?) = MarkHousekeepingUseCase(FakeAuthRepository(userId = userId), users, rooms)
 
     @Test
-    fun anyEmployeeMarksAFreeRoomCleanInTheirName() = runTest {
+    fun onlyAnAdministratorCorrectsAFreeRoomByHandInTheirName() = runTest {
         val dirty = rooms.rooms.value.first().copy(housekeeping = Housekeeping.DIRTY)
         rooms.rooms.value = listOf(dirty)
 
-        markAs("ana")(dirty, Housekeeping.CLEAN).getOrThrow()
+        assertEquals(RoomError.NotAllowed, markAs("ana")(dirty, Housekeeping.CLEAN).exceptionOrNull())
+        markAs("admin")(dirty, Housekeeping.CLEAN).getOrThrow()
 
         val marked = rooms.rooms.value.single()
         assertEquals(Housekeeping.CLEAN, marked.housekeeping)
-        assertEquals("ana", marked.housekeepingChangedBy)
+        assertEquals("admin", marked.housekeepingChangedBy)
         assertEquals(now, marked.housekeepingChangedAt)
     }
 
@@ -154,8 +158,8 @@ class RoomUseCasesTest {
     fun aRoomThatIsNotAsTheEmployeeSawItIsNotMarked() = runTest {
         val clean = rooms.rooms.value.first()
 
-        assertEquals(RoomError.Changed, markAs("ana")(clean, Housekeeping.CLEAN).exceptionOrNull())
-        assertEquals(RoomError.Changed, markAs("ana")(clean.copy(occupancy = Occupancy.OCCUPIED), Housekeeping.DIRTY).exceptionOrNull())
+        assertEquals(RoomError.Changed, markAs("admin")(clean, Housekeeping.CLEAN).exceptionOrNull())
+        assertEquals(RoomError.Changed, markAs("admin")(clean.copy(occupancy = Occupancy.OCCUPIED), Housekeeping.DIRTY).exceptionOrNull())
         assertEquals(RoomError.NoSession, markAs(null)(clean, Housekeeping.DIRTY).exceptionOrNull())
     }
 

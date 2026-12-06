@@ -11,6 +11,14 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadPhotoUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.PreparePhotoUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SavePhotoSettingsUseCase
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreRoomTaskRepository
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCleaningRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.CleaningDayRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.TouchUpRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDailyCleaningTasksUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishCleaningUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNotDoneUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.PrioritizeTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomBlockRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.BlockRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ExtendBlockUseCase
@@ -45,6 +53,12 @@ import org.koin.dsl.module
 /** Phase 4 (M14 and M15): the tasks of the rooms, in their own module so the main one does not keep growing. */
 internal val roomTasksModule = module {
     single { FirestoreRoomTaskRepository(firestore = lazy { Firebase.firestore }) } binds arrayOf(RoomTaskRepository::class, TaskProgressRepository::class)
+    single { FirestoreCleaningRepository(firestore = lazy { Firebase.firestore }) } binds arrayOf(CleaningDayRepository::class, TouchUpRepository::class)
+    factoryOf(::DepartureCleaningPlanner)
+    factoryOf(::FinishCleaningUseCase)
+    factoryOf(::MarkNotDoneUseCase)
+    factoryOf(::PrioritizeTaskUseCase)
+    factoryOf(::CreateDailyCleaningTasksUseCase)
     single<RoomBlockRepository> { FirestoreRoomBlockRepository(firestore = lazy { Firebase.firestore }) }
     factory { HotelToday(settingsRepository = get()) }
     factoryOf(::TakenNightsFinder)
@@ -60,7 +74,18 @@ internal val roomTasksModule = module {
     factoryOf(::SavePhotoSettingsUseCase)
 
     factoryOf(::TaskStepRunner)
-    factoryOf(::ObserveTaskBoardUseCase)
+    // Explicit, because Koin does not fill the clock it takes by default.
+    factory {
+        ObserveTaskBoardUseCase(
+            authRepository = get(),
+            userRepository = get(),
+            roomRepository = get(),
+            roomTaskRepository = get(),
+            settingsRepository = get(),
+            roomBlockRepository = get(),
+            roomNightRepository = get(),
+        )
+    }
     factoryOf(::ObserveTaskHistoryUseCase)
     factoryOf(::ReportDamageUseCase)
     factoryOf(::TakeTaskUseCase)
@@ -93,6 +118,10 @@ internal val roomTasksModule = module {
             deleteExpiredPhotos = get(),
             createDuePreventiveTasks = get(),
             loadFreeDays = get(),
+            finishCleaning = get(),
+            markNotDone = get(),
+            prioritizeTask = get(),
+            createDailyCleaningTasks = get(),
         )
     }
     viewModelOf(::ReportDamageViewModel)

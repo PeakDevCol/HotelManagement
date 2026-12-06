@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
 import com.peakdevcol.project.hotelmanagement.domain.model.SettingsError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAlerts
@@ -161,7 +164,7 @@ class TaskAssignmentUseCasesTest {
         fun alerts(userId: String) = ObserveTaskAlertsUseCase(
             FakeAuthRepository(userId = userId),
             users,
-            ObserveTaskBoardUseCase(FakeAuthRepository(userId = userId), users, FakeRoomRepository(room("r-305", 305)), tasks, settings, tasks),
+            ObserveTaskBoardUseCase(FakeAuthRepository(userId = userId), users, FakeRoomRepository(room("r-305", 305)), tasks, settings, tasks, FakeReservationRepository()),
         ).invoke()
 
         assertEquals(TaskAlerts(urgentNotStarted = 1, needingAttention = 2), alerts("carlos").first())

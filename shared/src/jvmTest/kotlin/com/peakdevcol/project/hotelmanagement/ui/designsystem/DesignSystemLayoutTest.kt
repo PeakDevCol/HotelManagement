@@ -298,6 +298,19 @@ class DesignSystemLayoutTest {
                         highlighted = true,
                         blocked = true,
                         blockPending = true,
+                        arrivingToday = true,
+                        onClick = {},
+                    )
+                }
+                item {
+                    TaskCard(
+                        room = "Habitación 1204",
+                        title = "Limpieza profunda",
+                        description = "",
+                        priority = TaskPriority.NORMAL,
+                        state = TaskState.NOT_DONE,
+                        meta = "Hace 3 h",
+                        arrivingToday = true,
                         onClick = {},
                     )
                 }

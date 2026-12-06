@@ -5,11 +5,15 @@ import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskStep
 import kotlinx.coroutines.flow.Flow
+import kotlin.time.Instant
 
 /** The tasks of the rooms at `RoomTasks` (section 6.11). */
 interface RoomTaskRepository {
     /** RNF-12: only the open tasks, pending or in progress, and their changes. */
     fun observeOpenTasks(): Flow<List<RoomTask>>
+
+    /** Decision 8A of M15: the cleanings left for "no molestar" since [since], to show them again. */
+    fun observeWaitingTasks(since: Instant): Flow<List<RoomTask>>
 
     /** The history of one task, from the oldest change. */
     fun observeEvents(taskId: String): Flow<List<TaskEvent>>

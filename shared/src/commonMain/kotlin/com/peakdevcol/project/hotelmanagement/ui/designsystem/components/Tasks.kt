@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.task_state_not_done
+import com.peakdevcol.project.hotelmanagement.resources.task_arrival_today
 import com.peakdevcol.project.hotelmanagement.resources.task_block_pending
 import com.peakdevcol.project.hotelmanagement.resources.task_blocked
 import com.peakdevcol.project.hotelmanagement.resources.task_late
@@ -64,6 +66,13 @@ fun TaskLateBadge(modifier: Modifier = Modifier) {
     Badge(stringResource(Res.string.task_late), MajesticIcons.schedule, Color.Transparent, colors.danger, modifier, outlined = true)
 }
 
+/** RF-LIM-02: a guest arrives today to the room of the cleaning, so it goes first. */
+@Composable
+fun TaskArrivalBadge(modifier: Modifier = Modifier) {
+    val colors = MajesticTheme.colors
+    Badge(stringResource(Res.string.task_arrival_today), MajesticIcons.logIn, colors.warningSoft, colors.warning, modifier)
+}
+
 /** RF-MAN-03: the room of the task is blocked, so nobody reserves it. */
 @Composable
 fun TaskBlockedBadge(modifier: Modifier = Modifier) {
@@ -100,6 +109,7 @@ fun TaskCard(
     highlighted: Boolean = false,
     blocked: Boolean = false,
     blockPending: Boolean = false,
+    arrivingToday: Boolean = false,
     selected: Boolean = false,
 ) {
     val colors = MajesticTheme.colors
@@ -130,10 +140,13 @@ fun TaskCard(
                 TaskPriorityBadge(priority)
             }
             Text(text = title, style = typography.label, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(text = description, style = typography.body, color = colors.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (description.isNotBlank()) {
+                Text(text = description, style = typography.body, color = colors.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             // On their own line, so on a narrow phone with large text they never squeeze the room.
-            if (isPendingToSend || late || blocked || blockPending) {
+            if (isPendingToSend || late || blocked || blockPending || arrivingToday) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
+                    if (arrivingToday) TaskArrivalBadge()
                     if (late) TaskLateBadge()
                     if (blocked) TaskBlockedBadge()
                     if (blockPending) TaskBlockPendingBadge()
@@ -172,6 +185,7 @@ private fun TaskState.look(): TaskLook {
         TaskState.PENDING -> TaskLook(Res.string.task_state_pending, MajesticIcons.schedule, colors.surfaceSunken, colors.inkMuted)
         TaskState.IN_PROGRESS -> TaskLook(Res.string.task_state_in_progress, MajesticIcons.timelapse, colors.primarySoft, colors.onPrimarySoft)
         TaskState.DONE -> TaskLook(Res.string.task_state_done, MajesticIcons.checkCircle, colors.successSoft, colors.success)
+        TaskState.NOT_DONE -> TaskLook(Res.string.task_state_not_done, MajesticIcons.visibilityOff, colors.warningSoft, colors.warning)
         TaskState.CANCELLED -> TaskLook(Res.string.task_state_cancelled, MajesticIcons.block, colors.surfaceSunken, colors.inkMuted)
     }
 }

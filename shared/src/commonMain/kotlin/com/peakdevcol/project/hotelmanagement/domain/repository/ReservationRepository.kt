@@ -1,6 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.domain.repository
 
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.DepartureCleaning
 import com.peakdevcol.project.hotelmanagement.domain.model.Guest
 import com.peakdevcol.project.hotelmanagement.domain.model.Payment
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
@@ -93,7 +94,8 @@ interface StayPaymentRepository {
  * `ReservationError.Changed` when the reservation is no longer as [original].
  */
 interface CheckOutRepository {
-    suspend fun checkOut(original: Reservation, departed: Reservation, event: ReservationEvent): Result<Unit>
+    /** RF-LIM-01: the [cleaning] of the room it leaves goes in the same transaction (decision 6A of M15). */
+    suspend fun checkOut(original: Reservation, departed: Reservation, event: ReservationEvent, cleaning: DepartureCleaning): Result<Unit>
 }
 
 /**
@@ -111,7 +113,7 @@ interface StayChangeRepository {
      * nights before stay in the room it leaves. Fails with `ReservationError.RoomNotReady` when the
      * new room is no longer as [room] was seen.
      */
-    suspend fun changeRoom(original: Reservation, updated: Reservation, room: Room, from: CalendarDate, event: ReservationEvent): Result<Unit>
+    suspend fun changeRoom(original: Reservation, updated: Reservation, room: Room, from: CalendarDate, event: ReservationEvent, cleaning: DepartureCleaning): Result<Unit>
 }
 
 /** Decision 1A of the second PR of M11: the history of a reservation, read when its detail opens. */
@@ -127,4 +129,7 @@ interface RoomNightRepository {
 
     /** The nights of [roomId] held from [from] until the night before [until], read from the server. */
     suspend fun nightsOfRoomBetween(roomId: String, from: CalendarDate, until: CalendarDate): Result<List<RoomNight>>
+
+    /** RF-LIM-02: the first nights of the stays that arrive on [date], live: few, and only that day. */
+    fun observeArrivals(date: CalendarDate): Flow<List<RoomNight>>
 }
