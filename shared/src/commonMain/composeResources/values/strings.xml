@@ -1439,4 +1439,43 @@
     <string name="lost_item_error_changed">El objeto cambió mientras tanto. Revisa la lista.</string>
     <string name="lost_item_error_not_allowed">Solo recepción y administración entregan o descartan objetos.</string>
     <string name="lost_item_error_unknown">No se pudo guardar. Inténtalo de nuevo.</string>
+    <!-- M15, cuarto PR: reportes de limpieza -->
+    <string name="nav_cleaning_reports">Reportes de limpieza</string>
+    <string name="cleaning_report_done_title">Terminadas</string>
+    <string name="cleaning_report_average">Tiempo promedio</string>
+    <string name="cleaning_report_average_none">Sin tiempos medidos</string>
+    <string name="cleaning_report_average_value">Promedio %1$s</string>
+    <string name="cleaning_report_pending_title">Pendientes al cierre</string>
+    <string name="cleaning_report_most_pending">Promedio por día · máximo %1$d</string>
+    <string name="cleaning_report_by_person">Por persona</string>
+    <string name="cleaning_report_by_person_help">Cada limpieza cuenta para quien la tenía. El tiempo va desde que se inició, o se retomó después de "no molestar", hasta que se terminó.</string>
+    <string name="cleaning_report_by_person_none">Nadie terminó limpiezas este mes.</string>
+    <string name="cleaning_report_by_type">Por tipo</string>
+    <string name="cleaning_report_by_type_help">Las no realizadas incluyen los repasos que cerró la salida del huésped.</string>
+    <string name="cleaning_report_type_count">%1$s %2$d</string>
+    <string name="cleaning_report_pending">Pendientes al cierre del día</string>
+    <string name="cleaning_report_pending_help">Las limpiezas sin terminar cuando acabó el día operativo, incluidas las que venían de días anteriores. Toca un día para ver sus habitaciones.</string>
+    <string name="cleaning_report_pending_none">Sin días para mostrar.</string>
+    <string name="cleaning_report_today">Hoy · %1$s</string>
+    <string name="cleaning_report_pending_today">El día no ha cerrado: son las que siguen abiertas ahora.</string>
+    <plurals name="cleaning_report_done">
+        <item quantity="one">%1$d terminada</item>
+        <item quantity="other">%1$d terminadas</item>
+    </plurals>
+    <plurals name="cleaning_report_not_done">
+        <item quantity="one">%1$d no realizada</item>
+        <item quantity="other">%1$d no realizadas</item>
+    </plurals>
+    <plurals name="cleaning_report_cancelled">
+        <item quantity="one">%1$d cancelada</item>
+        <item quantity="other">%1$d canceladas</item>
+    </plurals>
+    <plurals name="cleaning_report_measured">
+        <item quantity="one">De %1$d limpieza</item>
+        <item quantity="other">De %1$d limpiezas</item>
+    </plurals>
+    <plurals name="cleaning_report_pending_count">
+        <item quantity="one">%1$d pendiente</item>
+        <item quantity="other">%1$d pendientes</item>
+    </plurals>
 </resources>

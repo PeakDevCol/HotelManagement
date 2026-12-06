@@ -54,8 +54,6 @@ import com.peakdevcol.project.hotelmanagement.resources.lost_items_search
 import com.peakdevcol.project.hotelmanagement.resources.lost_items_tab_closed
 import com.peakdevcol.project.hotelmanagement.resources.lost_items_tab_stored
 import com.peakdevcol.project.hotelmanagement.resources.nav_lost_items
-import com.peakdevcol.project.hotelmanagement.resources.report_month_next
-import com.peakdevcol.project.hotelmanagement.resources.report_month_previous
 import com.peakdevcol.project.hotelmanagement.resources.retry
 import com.peakdevcol.project.hotelmanagement.resources.task_form_back
 import com.peakdevcol.project.hotelmanagement.resources.task_photo_failed
@@ -80,6 +78,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Majesti
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTabs
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTextField
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTopBar
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MonthSwitcher
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.PendingToSendBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.PhotoThumbnail
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SearchField
@@ -180,7 +179,7 @@ private fun LostItemList(state: LostItemsState, onIntent: (LostItemsIntent) -> U
             SearchField(query = state.search, onQueryChange = { onIntent(LostItemsIntent.SearchChange(it)) }, placeholder = stringResource(Res.string.lost_items_search), modifier = content)
         }
         if (state.tab == LostItemsTab.CLOSED) {
-            item(key = "month") { MonthHeader(state = state, onIntent = onIntent, modifier = content) }
+            item(key = "month") { MonthSwitcher(month = state.month, canGoForward = state.canGoForward, onPrevious = { onIntent(LostItemsIntent.PreviousMonth) }, onNext = { onIntent(LostItemsIntent.NextMonth) }, modifier = content) }
         }
         val shown = state.shown
         when {
@@ -210,24 +209,6 @@ private fun LostItemList(state: LostItemsState, onIntent: (LostItemsIntent) -> U
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MonthHeader(state: LostItemsState, onIntent: (LostItemsIntent) -> Unit, modifier: Modifier) {
-    val month = state.month
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        MajesticIconButton(icon = MajesticIcons.chevronLeft, contentDescription = stringResource(Res.string.report_month_previous), onClick = { onIntent(LostItemsIntent.PreviousMonth) }, tint = MajesticTheme.colors.ink, enabled = month != null)
-        Text(
-            text = month?.let { formatMonth(it.year, it.month) }.orEmpty(),
-            style = MajesticTheme.typography.title,
-            color = MajesticTheme.colors.ink,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        MajesticIconButton(icon = MajesticIcons.chevronRight, contentDescription = stringResource(Res.string.report_month_next), onClick = { onIntent(LostItemsIntent.NextMonth) }, tint = MajesticTheme.colors.ink, enabled = state.canGoForward)
     }
 }
 

@@ -288,6 +288,15 @@ import com.peakdevcol.project.hotelmanagement.ui.lostitems.LostItemForm
 import com.peakdevcol.project.hotelmanagement.ui.lostitems.LostItemFormFields
 import com.peakdevcol.project.hotelmanagement.ui.lostitems.RegisterLostItemState
 import com.peakdevcol.project.hotelmanagement.ui.lostitems.RegisterLostItemFields
+import com.peakdevcol.project.hotelmanagement.domain.model.CleaningReport
+import com.peakdevcol.project.hotelmanagement.domain.model.CleanerSummary
+import com.peakdevcol.project.hotelmanagement.domain.model.CleaningTypeSummary
+import com.peakdevcol.project.hotelmanagement.domain.model.CLEANING_REPORT_TYPES
+import com.peakdevcol.project.hotelmanagement.domain.model.PendingAtClose
+import com.peakdevcol.project.hotelmanagement.domain.model.PendingCleaning
+import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.CleaningReportContent
+import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.CleaningReportState
+import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.PendingDayFields
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -1181,6 +1190,35 @@ class ScreensLayoutTest {
             readAt = now,
         )
         MaintenanceReportContent(state = MaintenanceReportState(month = month, currentMonth = ReportMonth(2026, 11), report = report, isLoading = true), onIntent = {})
+    }
+
+    // ---- Reportes de limpieza (RF-TAR-09), long on purpose
+
+    private val cleaningReport = CleaningReport(
+        month = ReportMonth(2026, 11),
+        byPerson = listOf(
+            CleanerSummary("ana", employeeName, CLEANING_REPORT_TYPES.associateWith { 1_234 }, 9_999, 1_234),
+            CleanerSummary("gone", null, emptyMap(), 1, null),
+        ),
+        byType = CLEANING_REPORT_TYPES.map { CleaningTypeSummary(it, 9_999, 1_234, 1_234, 600) },
+        pendingByDay = listOf(
+            PendingAtClose(CalendarDate(2026, 11, 20), listOf(PendingCleaning(9_999, TaskType.TOUCH_UP), PendingCleaning(null, TaskType.DEPARTURE)), isToday = true),
+            PendingAtClose(CalendarDate(2026, 11, 19), List(1_234) { PendingCleaning(1_204, TaskType.STAYOVER) }, isToday = false),
+            PendingAtClose(CalendarDate(2026, 11, 18), emptyList(), isToday = false),
+        ),
+        averageMinutes = 1_234,
+        measured = 99_999,
+        readAt = now,
+    )
+
+    @Test
+    fun cleaningReport() = checkEveryFrame("reporte de limpieza") {
+        CleaningReportContent(state = CleaningReportState(month = ReportMonth(2026, 11), currentMonth = ReportMonth(2026, 11), report = cleaningReport, isLoading = true), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun cleaningReportPendingDay() = checkEveryFrame("pendientes al cierre de un día") {
+        EditorFrame { PendingDayFields(pending = cleaningReport.pendingByDay.first()) }
     }
 
     @Test

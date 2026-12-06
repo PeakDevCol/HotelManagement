@@ -248,6 +248,8 @@ internal class FirestoreRoomTaskRepository(
             is TaskStep.Start -> listOfNotNull(
                 STATE_FIELD to TaskState.IN_PROGRESS.code(),
                 ("startedAt" to FieldValue.serverTimestamp).takeIf { firstStart },
+                // Decision 4A of the fourth PR of M15: the time of the cleaning counts from here.
+                ("restartedAt" to FieldValue.serverTimestamp).takeIf { retry },
                 (NOT_DONE_REASON_FIELD to null).takeIf { retry },
                 (NOT_DONE_AT_FIELD to null).takeIf { retry },
             ).toTypedArray()

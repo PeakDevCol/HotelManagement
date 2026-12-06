@@ -110,7 +110,14 @@ data class RoomTask(
     val takenAt: Instant? = null,
     /** The first time it was started, so a task given back keeps when the work began. */
     val startedAt: Instant? = null,
+    /**
+     * Decision 4A of the fourth PR of M15: when a cleaning left for "no molestar" was started again,
+     * so its time does not count the wait.
+     */
+    val restartedAt: Instant? = null,
     val finishedAt: Instant? = null,
+    /** The server time of its cancellation, its last change: cancelled tasks never change again. */
+    val cancelledAt: Instant? = null,
     val notes: String? = null,
     val resolution: TaskResolution? = null,
     val cancelReason: String? = null,

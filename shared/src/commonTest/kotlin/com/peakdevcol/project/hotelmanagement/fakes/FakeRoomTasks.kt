@@ -204,12 +204,13 @@ class FakeRoomTaskRepository(
         is TaskStep.Start -> copy(
             state = TaskState.IN_PROGRESS,
             startedAt = if (step.firstStart) now else startedAt,
+            restartedAt = if (step.retry) now else restartedAt,
             notDoneReason = notDoneReason.takeUnless { step.retry },
             notDoneAt = notDoneAt.takeUnless { step.retry },
         )
         is TaskStep.Return -> copy(state = TaskState.PENDING, notes = step.event.note)
         is TaskStep.Finish -> copy(state = TaskState.DONE, finishedAt = now, resolution = step.resolution, blockId = if (step.lift != null) null else blockId)
-        is TaskStep.Cancel -> copy(state = TaskState.CANCELLED, cancelReason = step.event.note, blockId = if (step.lift != null) null else blockId)
+        is TaskStep.Cancel -> copy(state = TaskState.CANCELLED, cancelReason = step.event.note, cancelledAt = now, blockId = if (step.lift != null) null else blockId)
         is TaskStep.Block -> copy(blockId = step.block.id, blockRequest = null)
         is TaskStep.ExtendBlock -> this
         is TaskStep.Unblock -> copy(blockId = null)
