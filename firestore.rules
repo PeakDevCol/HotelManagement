@@ -1403,7 +1403,8 @@ service cloud.firestore {
 
       // Only who has the task moves it (section 6.11). Started again after giving it back, it keeps
       // the time of its first start. Decision 8A of M15: a cleaning left for "no molestar" starts
-      // again too, and stops being not done.
+      // again too, and stops being not done; decision 4A of the fourth PR of M15: it says when, so
+      // its time does not count the wait.
       function isStarting() {
         let before = resource.data;
         let after = request.resource.data;
@@ -1413,8 +1414,8 @@ service cloud.firestore {
           && holdsTask()
           && after.state == 'in_progress'
           && (!firstStart || after.startedAt == request.time)
-          && (!retry || (after.notDoneReason == null && after.notDoneAt == null))
-          && isSignedWith('started', ['state'].concat(firstStart ? ['startedAt'] : []).concat(retry ? ['notDoneReason', 'notDoneAt'] : []));
+          && (!retry || (after.notDoneReason == null && after.notDoneAt == null && after.restartedAt == request.time))
+          && isSignedWith('started', ['state'].concat(firstStart ? ['startedAt'] : []).concat(retry ? ['notDoneReason', 'notDoneAt', 'restartedAt'] : []));
       }
 
       // RF-LIM-05: who has the cleaning says it was not done, for "no molestar" or because the guest
