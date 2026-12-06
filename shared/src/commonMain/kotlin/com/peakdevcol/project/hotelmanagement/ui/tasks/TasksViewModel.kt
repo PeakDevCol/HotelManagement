@@ -149,6 +149,8 @@ class TasksViewModel(
             is TasksIntent.Prioritize -> act(intent.taskId, TaskAction.PRIORITIZE) { prioritizeTask(it) }
             is TasksIntent.SelectKind -> _state.update { it.copy(kindFilter = intent.kind) }
             is TasksIntent.ToggleChecklistItem -> toggleItem(intent.taskId, intent.index)
+            is TasksIntent.RegisterLostItem -> _state.update { it.copy(lostItemRoomNumber = intent.roomNumber, openTaskId = null, form = null) }
+            TasksIntent.CloseLostItem -> _state.update { it.copy(lostItemRoomNumber = null) }
             TasksIntent.SubmitForm -> submitForm()
             TasksIntent.DismissForm -> closeForm()
             is TasksIntent.ReportDamage -> if (_state.value.canReport) {

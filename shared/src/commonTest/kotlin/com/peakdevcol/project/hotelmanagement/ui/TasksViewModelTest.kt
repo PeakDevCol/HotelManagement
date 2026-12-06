@@ -674,4 +674,18 @@ class TasksViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(TasksIntent.OpenFinish("c1"))
         assertEquals(TasksEffect.Done(TaskAction.FINISH, 305), viewModel.effects.first())
     }
+
+    @Test
+    fun anObjectFoundWhileCleaningIsRegisteredWithItsRoom() {
+        tasks.tasks.value = listOf(cleaning("c1", assignedTo = "lina"))
+        val viewModel = viewModel("lina")
+        viewModel.onIntent(TasksIntent.OpenTask("c1"))
+
+        viewModel.onIntent(TasksIntent.RegisterLostItem(305))
+        assertEquals(305, viewModel.state.value.lostItemRoomNumber)
+        assertNull(viewModel.state.value.openTaskId)
+
+        viewModel.onIntent(TasksIntent.CloseLostItem)
+        assertNull(viewModel.state.value.lostItemRoomNumber)
+    }
 }

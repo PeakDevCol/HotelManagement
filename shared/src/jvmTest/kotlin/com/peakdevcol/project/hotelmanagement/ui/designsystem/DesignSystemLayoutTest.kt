@@ -87,6 +87,8 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.icon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.PhotoThumbnail
 import androidx.compose.runtime.remember
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.LostItemStateBadge
+import com.peakdevcol.project.hotelmanagement.domain.model.LostItemState
 import kotlin.test.Test
 
 /**
@@ -316,6 +318,16 @@ class DesignSystemLayoutTest {
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun lostItemBadges() = checkEveryFrame("objetos olvidados") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LostItemStateBadge(LostItemState.STORED)
+            LostItemStateBadge(LostItemState.STORED, dueToDiscard = true)
+            LostItemStateBadge(LostItemState.RETURNED)
+            LostItemStateBadge(LostItemState.DISCARDED)
         }
     }
 

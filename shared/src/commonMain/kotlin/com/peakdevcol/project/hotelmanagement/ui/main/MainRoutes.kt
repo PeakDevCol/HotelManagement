@@ -49,6 +49,10 @@ data class ChangeReservationRoute(val reservationId: String)
 @Serializable
 data object TasksRoute
 
+/** RF-LIM-07: the forgotten objects (decision 2A of the third PR of M15). */
+@Serializable
+data object LostItemsRoute
+
 @Serializable
 data object AttendanceRoute
 
@@ -118,6 +122,7 @@ fun AppSection.route(): Any = when (this) {
     AppSection.ROOMS -> RoomsRoute
     AppSection.RESERVATIONS -> ReservationsRoute
     AppSection.TASKS -> TasksRoute
+    AppSection.LOST_ITEMS -> LostItemsRoute
     AppSection.ATTENDANCE -> AttendanceRoute
     AppSection.BALANCE -> BalanceRoute
     AppSection.SCHEDULES -> SchedulesRoute
@@ -136,6 +141,7 @@ fun NavDestination.section(): AppSection? = when {
     hasRoute(ReservationsRoute::class) || hasRoute(NewReservationRoute::class) || hasRoute(ChangeReservationRoute::class) ||
         hasRoute(CheckInRoute::class) || hasRoute(StayRoute::class) -> AppSection.RESERVATIONS
     hasRoute(TasksRoute::class) -> AppSection.TASKS
+    hasRoute(LostItemsRoute::class) -> AppSection.LOST_ITEMS
     hasRoute(AttendanceRoute::class) -> AppSection.ATTENDANCE
     hasRoute(BalanceRoute::class) || hasRoute(CashClosingRoute::class) -> AppSection.BALANCE
     hasRoute(SchedulesRoute::class) -> AppSection.SCHEDULES
@@ -151,6 +157,6 @@ fun NavDestination.section(): AppSection? = when {
 /** The screens the navigation leads to. The rest open from them, without the bottom bar of the phone. */
 fun NavDestination.isSectionStart(): Boolean =
     hasRoute(OrdersRoute::class) || hasRoute(RoomsRoute::class) || hasRoute(ReservationsRoute::class) ||
-        hasRoute(TasksRoute::class) || hasRoute(AttendanceRoute::class) || hasRoute(BalanceRoute::class) ||
+        hasRoute(TasksRoute::class) || hasRoute(LostItemsRoute::class) || hasRoute(AttendanceRoute::class) || hasRoute(BalanceRoute::class) ||
         hasRoute(SchedulesRoute::class) || hasRoute(AttendanceReviewRoute::class) || hasRoute(MaintenanceRoute::class) || hasRoute(InventoryRoute::class) ||
         hasRoute(EmployeesRoute::class) || hasRoute(SettingsRoute::class) || hasRoute(MoreRoute::class)

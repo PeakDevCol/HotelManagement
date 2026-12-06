@@ -20,6 +20,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.formatBogotaDateTime
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.lost_item_register_title
 import com.peakdevcol.project.hotelmanagement.resources.task_checklist_start_hint
 import com.peakdevcol.project.hotelmanagement.resources.task_checklist_pending
 import com.peakdevcol.project.hotelmanagement.resources.task_checklist_required
@@ -210,6 +211,15 @@ fun TaskDetailFields(listing: TaskListing, state: TasksState, onIntent: (TasksIn
             style = ButtonStyle.Text,
             icon = MajesticIcons.maintenance,
         )
+        // RF-LIM-07 with decision 1A of the third PR of M15.
+        listing.roomNumber?.let { number ->
+            MajesticButton(
+                text = stringResource(Res.string.lost_item_register_title),
+                onClick = { onIntent(TasksIntent.RegisterLostItem(number)) },
+                style = ButtonStyle.Text,
+                icon = MajesticIcons.search,
+            )
+        }
     }
     TaskHistoryList(state)
 }

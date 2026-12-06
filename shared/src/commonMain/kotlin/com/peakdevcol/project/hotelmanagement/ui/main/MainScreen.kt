@@ -76,6 +76,7 @@ import com.peakdevcol.project.hotelmanagement.ui.employees.EmployeeFormScreen
 import com.peakdevcol.project.hotelmanagement.ui.employees.EmployeesScreen
 import com.peakdevcol.project.hotelmanagement.ui.employees.label
 import com.peakdevcol.project.hotelmanagement.ui.maintenance.MaintenanceScreen
+import com.peakdevcol.project.hotelmanagement.ui.lostitems.LostItemsScreen
 import com.peakdevcol.project.hotelmanagement.ui.maintenance.RoomHistoryScreen
 import com.peakdevcol.project.hotelmanagement.ui.inventory.CategoriesScreen
 import com.peakdevcol.project.hotelmanagement.ui.inventory.InventoryScreen
@@ -265,6 +266,7 @@ private fun MainNavHost(
         }
         composable<ChangeReservationRoute> { entry -> NewReservationScreen(onBack = back, reservationId = entry.toRoute<ChangeReservationRoute>().reservationId) }
         composable<TasksRoute> { TasksScreen(onBack = backToMore(AppSection.TASKS)) }
+        composable<LostItemsRoute> { LostItemsScreen(onBack = backToMore(AppSection.LOST_ITEMS)) }
         composable<AttendanceRoute> { AttendanceScreen(onBack = backToMore(AppSection.ATTENDANCE)) }
         composable<SchedulesRoute> { SchedulesScreen(onBack = backToMore(AppSection.SCHEDULES)) }
         composable<AttendanceReviewRoute> {

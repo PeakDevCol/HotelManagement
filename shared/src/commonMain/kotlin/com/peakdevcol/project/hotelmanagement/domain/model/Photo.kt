@@ -7,6 +7,12 @@ import kotlin.time.Instant
  * never read it (V7). [jpeg] is at most the size of the parameter. [ownerClosedAt] is when its task
  * was finished or cancelled; the photo expires the days of the parameter after it (decision 10A of M14).
  */
+/** What a photo belongs to: a task (RF-TAR-07) or a forgotten object (RF-LIM-07). */
+enum class PhotoOwner {
+    TASK,
+    LOST_ITEM,
+}
+
 data class Photo(
     val id: String,
     val ownerId: String,
@@ -14,6 +20,7 @@ data class Photo(
     val createdBy: String,
     val createdAt: Instant? = null,
     val ownerClosedAt: Instant? = null,
+    val owner: PhotoOwner = PhotoOwner.TASK,
 ) {
     val sizeBytes: Int get() = jpeg.size
 

@@ -41,6 +41,10 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewDepartureDt
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewTouchUpDto
 import com.peakdevcol.project.hotelmanagement.fakes.cleaning
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskChecklistItem
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.LostItemDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toLostItem
+import com.peakdevcol.project.hotelmanagement.domain.model.PhotoOwner
+import com.peakdevcol.project.hotelmanagement.fakes.lostItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -257,5 +261,20 @@ class RoomTaskDtoTest {
         val read = RoomTaskDto(roomId = "r-305", kind = "cleaning", type = "departure", priority = "normal", state = "pending", checklist = dto.checklist).toRoomTask("t")
 
         assertEquals(list, read?.checklist)
+    }
+
+    @Test
+    fun aForgottenObjectAndItsPhotoAreStoredWithTheirOwner() {
+        val item = lostItem("i1").copy(photoId = "p1")
+        val dto = item.toNewDto()
+        val read = LostItemDto(description = dto.description, roomId = dto.roomId, foundBy = dto.foundBy, storedAt = dto.storedAt, state = dto.state, photoId = dto.photoId, returnedTo = "Pedro")
+            .toLostItem("i1")
+        val photo = Photo("p1", "i1", byteArrayOf(1), "lina", owner = PhotoOwner.LOST_ITEM).toNewDto()
+
+        assertEquals("stored", dto.state)
+        assertEquals(item.copy(foundAt = null, returnedTo = "Pedro"), read)
+        assertNull(LostItemDto(state = "lost").toLostItem("x"))
+        assertEquals("lost_item", photo.ownerType)
+        assertEquals(PhotoOwner.LOST_ITEM, PhotoDto(data = photo.data, ownerType = photo.ownerType, ownerId = "i1").toPhoto("p1")?.owner)
     }
 }

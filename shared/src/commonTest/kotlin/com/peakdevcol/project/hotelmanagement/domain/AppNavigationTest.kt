@@ -14,7 +14,7 @@ class AppNavigationTest {
     private val waiter = employee("waiter", "Ana Gómez")
     private val admin = employee("admin", "Laura Méndez", type = UserType.ADMIN).copy(area = UserArea.MANAGEMENT)
     private val everyEmployeeSection = listOf(AppSection.ORDERS, AppSection.ROOMS, AppSection.ATTENDANCE)
-    private val receptionSections = listOf(AppSection.ORDERS, AppSection.ROOMS, AppSection.RESERVATIONS, AppSection.TASKS, AppSection.ATTENDANCE)
+    private val receptionSections = listOf(AppSection.ORDERS, AppSection.ROOMS, AppSection.RESERVATIONS, AppSection.TASKS, AppSection.LOST_ITEMS, AppSection.ATTENDANCE)
 
     @Test
     fun aWaiterOpensOnTheOrdersAndHasTheRoomsInMore() {
@@ -32,7 +32,8 @@ class AppNavigationTest {
 
         assertEquals(listOf(AppSection.ROOMS, AppSection.RESERVATIONS, AppSection.TASKS, AppSection.ORDERS), navigation.mainSections)
         assertEquals(AppSection.ROOMS, navigation.startSection)
-        assertEquals(listOf(AppSection.ATTENDANCE), navigation.moreSections)
+        // Decision 2A of the third PR of M15: the forgotten objects go in "Más".
+        assertEquals(listOf(AppSection.LOST_ITEMS, AppSection.ATTENDANCE), navigation.moreSections)
     }
 
     @Test
@@ -81,6 +82,7 @@ class AppNavigationTest {
                 AppSection.ROOMS,
                 AppSection.RESERVATIONS,
                 AppSection.TASKS,
+                AppSection.LOST_ITEMS,
                 AppSection.ATTENDANCE,
                 AppSection.SCHEDULES,
                 AppSection.ATTENDANCE_REVIEW,

@@ -275,6 +275,19 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ChecklistItem
 import com.peakdevcol.project.hotelmanagement.domain.model.DEFAULT_CHECKLISTS
 import com.peakdevcol.project.hotelmanagement.ui.settings.ChecklistsContent
 import com.peakdevcol.project.hotelmanagement.ui.settings.ChecklistsState
+import com.peakdevcol.project.hotelmanagement.domain.model.LostItem
+import com.peakdevcol.project.hotelmanagement.domain.model.LostItemBoard
+import com.peakdevcol.project.hotelmanagement.domain.model.LostItemError
+import com.peakdevcol.project.hotelmanagement.domain.model.LostItemListing
+import com.peakdevcol.project.hotelmanagement.domain.model.LostItemState
+import com.peakdevcol.project.hotelmanagement.ui.lostitems.LostItemsContent
+import com.peakdevcol.project.hotelmanagement.ui.lostitems.LostItemsState
+import com.peakdevcol.project.hotelmanagement.ui.lostitems.LostItemsTab
+import com.peakdevcol.project.hotelmanagement.ui.lostitems.LostItemDetailFields
+import com.peakdevcol.project.hotelmanagement.ui.lostitems.LostItemForm
+import com.peakdevcol.project.hotelmanagement.ui.lostitems.LostItemFormFields
+import com.peakdevcol.project.hotelmanagement.ui.lostitems.RegisterLostItemState
+import com.peakdevcol.project.hotelmanagement.ui.lostitems.RegisterLostItemFields
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -1257,6 +1270,48 @@ class ScreensLayoutTest {
     fun checklists() = checkEveryFrame("listas de chequeo") {
         val items = DEFAULT_CHECKLISTS.getValue(TaskType.DEPARTURE) + ChecklistItem("", required = true)
         ChecklistsContent(state = ChecklistsState(isLoading = false, drafts = mapOf(TaskType.DEPARTURE to items), showError = true), onIntent = {}, onBack = {})
+    }
+
+    // ---- Objetos olvidados (RF-LIM-07), long on purpose
+
+    private val longObject = "Cargador de computador portátil negro con el cable enredado y una calcomanía de una banda"
+    private val lostListings = listOf(
+        LostItemListing(LostItem("due", longObject, "r-1", "lina", "Recepción, cajón de abajo junto a la caja fuerte", foundAt = now - (100 * 24).hours, photoId = "p1"), 9_999, housekeeperUser.fullName),
+        LostItemListing(LostItem("recent", "Gafas", "r-2", "lina", "Bodega", foundAt = now - 3.hours, isPendingToSend = true), 1_204, housekeeperUser.fullName),
+    )
+    private val lostState = LostItemsState(isLoading = false, board = LostItemBoard(stored = lostListings), now = now)
+
+    @Test
+    fun lostItems() = checkEveryFrame("objetos olvidados") {
+        LostItemsContent(state = lostState, onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun lostItemsClosed() = checkEveryFrame("objetos entregados y descartados") {
+        val returned = LostItemListing(
+            lostListings[0].item.copy(state = LostItemState.RETURNED, closedAt = now, returnedTo = "Pedro Antonio Pérez Restrepo de la Cruz", returnedContact = "CC 1.020.304.506"),
+            9_999,
+            housekeeperUser.fullName,
+            employeeName,
+        )
+        LostItemsContent(state = lostState.copy(tab = LostItemsTab.CLOSED, month = ReportMonth(2026, 11), currentMonth = ReportMonth(2026, 11), closed = listOf(returned)), onIntent = {})
+    }
+
+    @Test
+    fun lostItemDetail() = checkEveryFrame("objeto olvidado") {
+        EditorFrame { LostItemDetailFields(listing = lostListings[0], state = lostState.copy(openItemId = "due", photo = PhotoLoad.Failed("p1")), onIntent = {}) }
+    }
+
+    @Test
+    fun lostItemReturnForm() = checkEveryFrame("entregar objeto") {
+        val form = LostItemForm.Return("due", receiver = "Pedro Antonio Pérez Restrepo de la Cruz", error = LostItemError.BlankReceiver)
+        EditorFrame { LostItemFormFields(form = form, state = lostState.copy(form = form), onIntent = {}) }
+    }
+
+    @Test
+    fun registerLostItem() = checkEveryFrame("registrar objeto olvidado") {
+        val state = RegisterLostItemState(description = longObject, place = "Recepción, cajón de abajo junto a la caja fuerte", error = LostItemError.MissingRoom)
+        EditorFrame { RegisterLostItemFields(state = state, onIntent = {}, onCancel = {}) }
     }
 
     @Test

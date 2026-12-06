@@ -18,6 +18,17 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveChecklistTem
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveChecklistUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCleaningSettingsUseCase
 import com.peakdevcol.project.hotelmanagement.ui.settings.ChecklistsViewModel
+import com.peakdevcol.project.hotelmanagement.ui.lostitems.LostItemsViewModel
+import com.peakdevcol.project.hotelmanagement.ui.lostitems.RegisterLostItemViewModel
+import com.peakdevcol.project.hotelmanagement.domain.usecase.DiscardLostItemUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ReturnLostItemUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadClosedLostItemsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLostItemsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SuggestLostItemPlaceUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterLostItemUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LostItemEmployee
+import com.peakdevcol.project.hotelmanagement.domain.repository.LostItemRepository
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreLostItemRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreRoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCleaningRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.CleaningDayRepository
@@ -86,6 +97,25 @@ internal val roomTasksModule = module {
     factoryOf(::SaveCleaningSettingsUseCase)
     factoryOf(::CheckItemUseCase)
     viewModelOf(::ChecklistsViewModel)
+    single<LostItemRepository> { FirestoreLostItemRepository(firestore = lazy { Firebase.firestore }) }
+    factoryOf(::LostItemEmployee)
+    factoryOf(::RegisterLostItemUseCase)
+    factoryOf(::SuggestLostItemPlaceUseCase)
+    factoryOf(::ObserveLostItemsUseCase)
+    factoryOf(::LoadClosedLostItemsUseCase)
+    factoryOf(::ReturnLostItemUseCase)
+    factory { DiscardLostItemUseCase(employee = get(), lostItemRepository = get(), settingsRepository = get()) }
+    viewModelOf(::RegisterLostItemViewModel)
+    viewModel {
+        LostItemsViewModel(
+            observeLostItems = get(),
+            loadClosedLostItems = get(),
+            currentReportMonth = get(),
+            loadPhoto = get(),
+            returnLostItem = get(),
+            discardLostItem = get(),
+        )
+    }
 
     factoryOf(::TaskStepRunner)
     // Explicit, because Koin does not fill the clock it takes by default.

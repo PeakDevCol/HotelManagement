@@ -1,12 +1,14 @@
 package com.peakdevcol.project.hotelmanagement.data.firebase.dto
 
 import com.peakdevcol.project.hotelmanagement.domain.model.Photo
+import com.peakdevcol.project.hotelmanagement.domain.model.PhotoOwner
 import dev.gitlive.firebase.firestore.BaseTimestamp
 import dev.gitlive.firebase.firestore.Timestamp
 import kotlinx.serialization.Serializable
 import kotlin.io.encoding.Base64
 
 internal const val PHOTO_OWNER_TASK = "task"
+internal const val PHOTO_OWNER_LOST_ITEM = "lost_item"
 
 /**
  * A photo as it is created at `Photos/{id}` (RF-TAR-07). GitLive does not store bytes, so [data] is
@@ -36,7 +38,7 @@ internal data class PhotoDto(
 internal fun Photo.toNewDto() = NewPhotoDto(
     data = Base64.encode(jpeg),
     sizeBytes = sizeBytes,
-    ownerType = PHOTO_OWNER_TASK,
+    ownerType = if (owner == PhotoOwner.LOST_ITEM) PHOTO_OWNER_LOST_ITEM else PHOTO_OWNER_TASK,
     ownerId = ownerId,
     createdBy = createdBy,
     createdAt = Timestamp.ServerTimestamp,
@@ -52,5 +54,6 @@ internal fun PhotoDto.toPhoto(id: String): Photo? {
         createdBy = createdBy,
         createdAt = (createdAt as? Timestamp)?.toInstant(),
         ownerClosedAt = (ownerClosedAt as? Timestamp)?.toInstant(),
+        owner = if (ownerType == PHOTO_OWNER_LOST_ITEM) PhotoOwner.LOST_ITEM else PhotoOwner.TASK,
     )
 }
