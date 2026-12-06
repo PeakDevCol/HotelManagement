@@ -1616,6 +1616,58 @@ service cloud.firestore {
       }
     }
 
+    // RF-LIM-07 with decisions 1A to 5A of the third PR of M15: the forgotten objects. Any active
+    // employee registers one, with an optional photo in the same write. The stored ones are read by
+    // every employee, to suggest where they are kept; the returned ones say who received them, so
+    // only reception and the administrators read those and close objects (RNF-14).
+    match /LostItems/{itemId} {
+      function isText(value, maxSize) {
+        return value is string && value.size() > 0 && value.size() <= maxSize;
+      }
+
+      function isNewLostItem(item) {
+        return item.keys().hasOnly(['description', 'roomId', 'foundBy', 'foundAt', 'storedAt', 'state', 'photoId'])
+          && item.keys().hasAll(['description', 'roomId', 'foundBy', 'foundAt', 'storedAt', 'state'])
+          && isText(item.description, 200)
+          && isText(item.storedAt, 100)
+          && item.roomId is string
+          && get(/databases/$(database)/documents/Rooms/$(item.roomId)).data.active == true
+          && item.state == 'stored'
+          && item.foundBy == request.auth.uid
+          && item.foundAt == request.time
+          && (item.get('photoId', null) == null
+            || getAfter(/databases/$(database)/documents/Photos/$(item.photoId)).data.ownerId == itemId);
+      }
+
+      // Decision 5A: once the days of the parameter pass, it is discarded without a reason.
+      function isDue() {
+        let days = get(/databases/$(database)/documents/Settings/hotel).data.get('lostItemDays', 90);
+        return resource.data.foundAt + duration.value(days, 'd') <= request.time;
+      }
+
+      // Decision 4A: who receives it, with an optional phone or document; decision 5A: why, before its days.
+      function isClosing() {
+        let after = request.resource.data;
+        let changed = after.diff(resource.data).affectedKeys();
+        return resource.data.state == 'stored'
+          && after.closedBy == request.auth.uid
+          && after.closedAt == request.time
+          && (after.state == 'returned'
+            ? changed.hasOnly(['state', 'closedBy', 'closedAt', 'returnedTo', 'returnedContact'])
+              && isText(after.returnedTo, 100)
+              && (after.get('returnedContact', null) == null || isText(after.returnedContact, 60))
+            : after.state == 'discarded'
+              && changed.hasOnly(['state', 'closedBy', 'closedAt', 'discardReason'])
+              && (after.get('discardReason', null) == null ? isDue() : isText(after.discardReason, 500)));
+      }
+
+      allow read: if isReceptionOrAdmin() || (isActiveEmployee() && resource.data.state == 'stored');
+      allow create: if isActiveEmployee() && isNewLostItem(request.resource.data);
+      allow update: if isReceptionOrAdmin() && isClosing();
+      // They are returned or discarded, never deleted.
+      allow delete: if false;
+    }
+
     // RF-MAN-03 with decisions 1A to 4A of the third PR of M14: a room in maintenance, from its first
     // night to the morning it is free again, like a reservation. It is written in the same
     // transaction as its task and its nights, so it always says which task holds the room.
@@ -1691,11 +1743,20 @@ service cloud.firestore {
         return getAfter(/databases/$(database)/documents/RoomTasks/$(photo.ownerId)).data;
       }
 
+      // RF-LIM-07: a forgotten object has its photo too (decision 1A of the third PR of M15).
+      function lostItemOf(photo) {
+        return getAfter(/databases/$(database)/documents/LostItems/$(photo.ownerId)).data;
+      }
+
+      function ownerOf(photo) {
+        return photo.ownerType == 'lost_item' ? lostItemOf(photo) : taskOf(photo);
+      }
+
       // Decision 3A of the fourth PR of M14: at most 500 KB, a third more in Base64.
       function isNewPhoto(photo) {
         return photo.keys().hasOnly(['data', 'sizeBytes', 'ownerType', 'ownerId', 'createdBy', 'createdAt'])
           && photo.keys().hasAll(['data', 'sizeBytes', 'ownerType', 'ownerId', 'createdBy', 'createdAt'])
-          && photo.ownerType == 'task'
+          && photo.ownerType in ['task', 'lost_item']
           && photo.data is string
           && photo.data.size() > 0
           && photo.data.size() <= 700000
@@ -1704,22 +1765,24 @@ service cloud.firestore {
           && photo.sizeBytes <= 512000
           && photo.createdBy == request.auth.uid
           && photo.createdAt == request.time
-          && taskOf(photo).photoId == photoId;
+          && ownerOf(photo).photoId == photoId;
       }
 
-      // Its task was finished or cancelled in the same write: the days start counting from now.
+      // Its task was finished or cancelled, or its object returned or discarded, in the same write:
+      // the days start counting from now.
       function isClosedWithItsTask() {
-        let task = taskOf(resource.data);
+        let owner = ownerOf(resource.data);
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerClosedAt'])
           && request.resource.data.ownerClosedAt == request.time
-          && task.state in ['done', 'cancelled']
-          && task.get('photoId', null) == photoId;
+          && owner.state in ['done', 'cancelled', 'returned', 'discarded']
+          && owner.get('photoId', null) == photoId;
       }
 
       // Another photo took its place in the same write.
       function isReplaced() {
         let task = taskOf(resource.data);
-        return task.get('photoId', null) != photoId
+        return resource.data.get('ownerType', 'task') == 'task'
+          && task.get('photoId', null) != photoId
           && getAfter(/databases/$(database)/documents/RoomTasks/$(resource.data.ownerId)/events/$(task.lastEventId)).data.type == 'photo_added';
       }
 
