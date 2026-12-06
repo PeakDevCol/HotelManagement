@@ -39,6 +39,9 @@ enum class AppSection(val group: SectionGroup, val access: SectionAccess) {
     /** RF-TAR-01 to RF-TAR-06 and RF-MAN-01: the tasks of the rooms (decision 2A of M14). */
     TASKS(SectionGroup.OPERATION, SectionAccess.ROOM_TASKS),
 
+    /** RF-LIM-07 with decision 2A of the third PR of M15: what reception keeps, returns and discards. */
+    LOST_ITEMS(SectionGroup.OPERATION, SectionAccess.RECEPTION_AND_ADMINISTRATORS),
+
     /** RF-ASI-02 to RF-ASI-05: the shifts of the employee and, from the second PR of M8, marking them. */
     ATTENDANCE(SectionGroup.OPERATION, SectionAccess.EVERY_EMPLOYEE),
     BALANCE(SectionGroup.ADMINISTRATION, SectionAccess.ADMINISTRATORS),

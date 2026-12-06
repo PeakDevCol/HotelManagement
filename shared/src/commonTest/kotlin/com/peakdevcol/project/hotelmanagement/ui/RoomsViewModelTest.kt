@@ -256,4 +256,17 @@ class RoomsViewModelTest : MainDispatcherTest() {
         assertEquals(RoomsEffect.NavigateToHistory("r-101"), admin.effects.first())
         assertNull(admin.state.value.openRoomId)
     }
+
+    @Test
+    fun anyEmployeeRegistersAnObjectFoundInAnActiveRoom() {
+        val viewModel = viewModel()
+        viewModel.onIntent(RoomsIntent.RegisterLostItem("r-305"))
+        assertNull(viewModel.state.value.lostItemRoomNumber)
+
+        viewModel.onIntent(RoomsIntent.OpenRoom("r-101"))
+        viewModel.onIntent(RoomsIntent.RegisterLostItem("r-101"))
+
+        assertEquals(101, viewModel.state.value.lostItemRoomNumber)
+        assertNull(viewModel.state.value.openRoomId)
+    }
 }

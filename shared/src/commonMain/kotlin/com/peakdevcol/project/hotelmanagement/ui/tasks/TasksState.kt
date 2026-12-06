@@ -111,6 +111,8 @@ data class TasksState(
     /** RF-MAN-01: the form to report a damage is open, with its room already chosen when it comes from a cleaning (RF-LIM-06). */
     val isReporting: Boolean = false,
     val reportRoomNumber: Int? = null,
+    /** RF-LIM-07: the form to register a forgotten object of a cleaning is open, for this room. */
+    val lostItemRoomNumber: Int? = null,
     /** The kind of tasks the list shows, for who sees more than one (reception and the administrators); null shows all. */
     val kindFilter: TaskKind? = null,
     /** RF-TAR-02: who the open assignment form offers, the ones on shift first. Null while it is read. */
@@ -197,6 +199,10 @@ sealed interface TasksIntent {
 
     /** RF-LIM-04: checks or unchecks a point of the list of a cleaning in progress. */
     data class ToggleChecklistItem(val taskId: String, val index: Int) : TasksIntent
+
+    /** RF-LIM-07 with decision 1A of the third PR of M15: what was found while cleaning. */
+    data class RegisterLostItem(val roomNumber: Int) : TasksIntent
+    data object CloseLostItem : TasksIntent
     data object SubmitForm : TasksIntent
     data object DismissForm : TasksIntent
     /** RF-MAN-01, or RF-LIM-06 from a cleaning, with its room already chosen. */

@@ -21,6 +21,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.ui.lostitems.RegisterLostItemSheet
 import com.peakdevcol.project.hotelmanagement.resources.tasks_filter_all
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ScrollingChipRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
@@ -77,6 +78,7 @@ fun TasksScreen(onBack: (() -> Unit)? = null, viewModel: TasksViewModel = koinVi
     }
 
     TasksContent(state = state, onIntent = viewModel::onIntent, onBack = onBack)
+    state.lostItemRoomNumber?.let { number -> RegisterLostItemSheet(roomNumber = number, onClose = { viewModel.onIntent(TasksIntent.CloseLostItem) }) }
     if (state.isReporting) {
         ReportDamageSheet(roomNumber = state.reportRoomNumber, onClose = { viewModel.onIntent(TasksIntent.CloseReport) })
     }

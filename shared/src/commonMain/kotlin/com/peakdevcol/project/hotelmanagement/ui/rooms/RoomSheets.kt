@@ -26,6 +26,7 @@ import com.peakdevcol.project.hotelmanagement.resources.destination_room_number
 import com.peakdevcol.project.hotelmanagement.resources.room_error_missing_type
 import com.peakdevcol.project.hotelmanagement.resources.rooms_add
 import com.peakdevcol.project.hotelmanagement.resources.room_history_open
+import com.peakdevcol.project.hotelmanagement.resources.lost_item_register_title
 import com.peakdevcol.project.hotelmanagement.resources.rooms_edit
 import com.peakdevcol.project.hotelmanagement.resources.rooms_expected_check_out
 import com.peakdevcol.project.hotelmanagement.resources.rooms_floor
@@ -127,6 +128,13 @@ fun RoomDetailFields(room: BoardRoom, state: RoomsState, onIntent: (RoomsIntent)
             onClick = { onIntent(RoomsIntent.ReportDamage(data.id)) },
             style = ButtonStyle.Outline,
             icon = MajesticIcons.maintenance,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        MajesticButton(
+            text = stringResource(Res.string.lost_item_register_title),
+            onClick = { onIntent(RoomsIntent.RegisterLostItem(data.id)) },
+            style = ButtonStyle.Outline,
+            icon = MajesticIcons.search,
             modifier = Modifier.fillMaxWidth(),
         )
     }

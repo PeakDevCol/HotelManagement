@@ -49,6 +49,8 @@ data class RoomsState(
     val markingRoomId: String? = null,
     /** RF-MAN-01 with decision 3A of M14: the room whose damage is being reported. */
     val reportRoomNumber: Int? = null,
+    /** RF-LIM-07: the form to register a forgotten object of this room is open. */
+    val lostItemRoomNumber: Int? = null,
 ) {
     val floors: List<RoomFloor> get() = board.rooms.filter { filter == null || it.status == filter }.byFloor()
 
@@ -104,6 +106,10 @@ sealed interface RoomsIntent {
     /** RF-MAN-01 with decision 3A of M14: any employee reports a damage of an active room from the board. */
     data class ReportDamage(val roomId: String) : RoomsIntent
     data object CloseReport : RoomsIntent
+
+    /** RF-LIM-07 with decision 1A of the third PR of M15. */
+    data class RegisterLostItem(val roomId: String) : RoomsIntent
+    data object CloseLostItem : RoomsIntent
 }
 
 sealed interface RoomsEffect {
@@ -155,6 +161,8 @@ class RoomsViewModel(
             is RoomsIntent.WalkIn -> walkIn(intent.roomId)
             is RoomsIntent.ReportDamage -> reportDamage(intent.roomId)
             RoomsIntent.CloseReport -> _state.update { it.copy(reportRoomNumber = null) }
+            is RoomsIntent.RegisterLostItem -> registerLostItem(intent.roomId)
+            RoomsIntent.CloseLostItem -> _state.update { it.copy(lostItemRoomNumber = null) }
         }
     }
 
@@ -162,6 +170,12 @@ class RoomsViewModel(
         val room = _state.value.board.roomOf(roomId)?.room ?: return
         if (!room.active) return
         _state.update { it.copy(openRoomId = null, reportRoomNumber = room.number) }
+    }
+
+    private fun registerLostItem(roomId: String) {
+        val room = _state.value.board.roomOf(roomId)?.room ?: return
+        if (!room.active) return
+        _state.update { it.copy(openRoomId = null, lostItemRoomNumber = room.number) }
     }
 
     private fun openStay(reservationId: String) {

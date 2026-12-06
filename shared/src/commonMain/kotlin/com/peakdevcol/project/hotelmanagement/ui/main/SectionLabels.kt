@@ -10,6 +10,7 @@ import com.peakdevcol.project.hotelmanagement.resources.nav_cash
 import com.peakdevcol.project.hotelmanagement.resources.nav_attendance
 import com.peakdevcol.project.hotelmanagement.resources.nav_attendance_review
 import com.peakdevcol.project.hotelmanagement.resources.nav_maintenance
+import com.peakdevcol.project.hotelmanagement.resources.nav_lost_items
 import com.peakdevcol.project.hotelmanagement.resources.nav_cash_and_balance
 import com.peakdevcol.project.hotelmanagement.resources.nav_group_administration
 import com.peakdevcol.project.hotelmanagement.resources.nav_group_operation
@@ -28,6 +29,7 @@ fun AppSection.title(): StringResource = when (this) {
     AppSection.ROOMS -> Res.string.nav_rooms
     AppSection.RESERVATIONS -> Res.string.nav_reservations
     AppSection.TASKS -> Res.string.nav_tasks
+    AppSection.LOST_ITEMS -> Res.string.nav_lost_items
     AppSection.ATTENDANCE -> Res.string.nav_attendance
     AppSection.BALANCE -> Res.string.nav_cash_and_balance
     AppSection.SCHEDULES -> Res.string.nav_schedules
@@ -49,6 +51,7 @@ fun AppSection.icon(): DrawableResource = when (this) {
     AppSection.ROOMS -> MajesticIcons.room
     AppSection.RESERVATIONS -> MajesticIcons.reservation
     AppSection.TASKS -> MajesticIcons.maintenance
+    AppSection.LOST_ITEMS -> MajesticIcons.search
     AppSection.ATTENDANCE -> MajesticIcons.attendance
     AppSection.BALANCE -> MajesticIcons.payments
     AppSection.SCHEDULES -> MajesticIcons.calendar
@@ -64,6 +67,7 @@ fun AppSection.selectedIcon(): DrawableResource = when (this) {
     AppSection.ROOMS -> MajesticIcons.roomFilled
     AppSection.RESERVATIONS -> MajesticIcons.reservationFilled
     AppSection.TASKS -> MajesticIcons.maintenanceFilled
+    AppSection.LOST_ITEMS -> MajesticIcons.search
     AppSection.ATTENDANCE -> MajesticIcons.attendanceFilled
     AppSection.BALANCE -> MajesticIcons.paymentsFilled
     AppSection.SCHEDULES -> MajesticIcons.calendar
