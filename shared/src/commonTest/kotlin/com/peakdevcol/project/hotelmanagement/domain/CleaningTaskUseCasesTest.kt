@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
@@ -79,7 +80,7 @@ class CleaningTaskUseCasesTest {
     private fun lastStep() = tasks.steps.last().second
 
     private fun createDaily(userId: String = "lina") =
-        CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = userId), cleanings, rooms, tasks, reservations, settings, hotelToday)
+        CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = userId), cleanings, rooms, tasks, reservations, settings, FakeChecklistTemplateRepository(), hotelToday)
 
     @Test
     fun theFirstOneOfTheDayCreatesItsCleaningsOnce() = runTest {
@@ -121,7 +122,8 @@ class CleaningTaskUseCasesTest {
 
         val finish = lastStep() as TaskStep.Finish
         assertNull(finish.resolution)
-        assertEquals(HousekeepingChange("r-305", Housekeeping.CLEAN), finish.room)
+        // Decision 3A of the second PR of M15: a departure always changes the sheets.
+        assertEquals(HousekeepingChange("r-305", Housekeeping.CLEAN, sheetsChangedOn = today), finish.room)
         assertEquals(TaskState.DONE, task("c1").state)
     }
 
@@ -131,7 +133,7 @@ class CleaningTaskUseCasesTest {
 
         FinishCleaningUseCase(runner("lina"), hotelToday).invoke(task("deep")).getOrThrow()
 
-        assertEquals(HousekeepingChange("r-102", Housekeeping.CLEAN, deepCleanedOn = today), (lastStep() as TaskStep.Finish).room)
+        assertEquals(HousekeepingChange("r-102", Housekeeping.CLEAN, deepCleanedOn = today, sheetsChangedOn = today), (lastStep() as TaskStep.Finish).room)
     }
 
     @Test
@@ -185,7 +187,7 @@ class CleaningTaskUseCasesTest {
     fun aMaintenanceThatLeavesAFreeRoomToCleanCreatesItsTouchUp() = runTest {
         tasks.tasks.value = listOf(damageTask("d1", state = TaskState.IN_PROGRESS, assignedTo = "carlos"))
 
-        FinishTaskUseCase(runner("carlos"), hotelToday, cleanings)
+        FinishTaskUseCase(runner("carlos"), hotelToday, cleanings, FakeChecklistTemplateRepository())
             .invoke(task("d1"), FinishDetails("Cambié el empaque", "", null, 30, roomNeedsCleaning = true), room = rooms.rooms.value.first { it.id == "r-305" })
             .getOrThrow()
 

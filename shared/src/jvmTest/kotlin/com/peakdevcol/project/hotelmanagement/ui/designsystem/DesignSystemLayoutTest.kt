@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Section
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SearchTopBar
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MenuAction
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticSwitchRow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticCheckRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticOverflowMenu
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.HotelBrandHeader
@@ -442,6 +443,8 @@ class DesignSystemLayoutTest {
                 FieldLabel(text = "Método de pago con el que el huésped canceló la cuenta")
                 MajesticSwitchRow(title = "Activo", help = "Un producto inactivo no aparece al crear pedidos, pero se conserva.", checked = true, onCheckedChange = {})
                 MajesticSwitchRow(title = "No puedes cambiar tu propio acceso de administrador", checked = false, onCheckedChange = {}, enabled = false)
+                MajesticCheckRow(title = "Retirar ropa de cama, toallas, tapetes de baño y cortinas de la ducha para lavar", help = "Obligatorio", checked = true, onCheckedChange = {})
+                MajesticCheckRow(title = "Revisar el minibar", checked = false, onCheckedChange = {}, enabled = false)
             }
             SearchTopBar(
                 query = "Habitación 1204 de Ana María",

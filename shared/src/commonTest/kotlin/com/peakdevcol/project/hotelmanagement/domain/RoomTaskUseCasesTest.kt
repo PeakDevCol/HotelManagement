@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
@@ -192,7 +193,7 @@ class RoomTaskUseCasesTest {
     fun finishingRecordsWhatWasDoneAndTheTime() = runTest {
         val doing = damageTask("doing", state = TaskState.IN_PROGRESS, assignedTo = "carlos")
         tasks.tasks.value = listOf(doing)
-        val finish = FinishTaskUseCase(runner("carlos"), today, FakeCleaningRepository(tasks, rooms))
+        val finish = FinishTaskUseCase(runner("carlos"), today, FakeCleaningRepository(tasks, rooms), FakeChecklistTemplateRepository())
         val details = FinishDetails(work = " Cambié el empaque ", materials = " Empaque ", cost = 0, minutes = 45)
 
         assertEquals(TaskError.BlankWork, finish(doing, details.copy(work = " ")).exceptionOrNull())

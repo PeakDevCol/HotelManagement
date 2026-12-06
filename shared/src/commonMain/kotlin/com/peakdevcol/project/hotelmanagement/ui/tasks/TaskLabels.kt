@@ -10,6 +10,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskHistoryEntry
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.task_error_checklist
 import com.peakdevcol.project.hotelmanagement.resources.task_event_prioritized
 import com.peakdevcol.project.hotelmanagement.resources.task_event_not_done
 import com.peakdevcol.project.hotelmanagement.resources.task_origin_from_day
@@ -161,6 +162,7 @@ fun TaskError.message(): StringResource = when (this) {
     TaskError.BlankProviderName -> Res.string.task_error_blank_provider
     TaskError.InvalidProviderPhone -> Res.string.task_error_provider_phone
     TaskError.InvalidBlockDates -> Res.string.task_error_block_dates
+    TaskError.ChecklistIncomplete -> Res.string.task_error_checklist
     is TaskError.NightsTaken -> Res.string.task_error_nights_taken
     TaskError.Changed -> Res.string.task_error_changed
     TaskError.NoConnection -> Res.string.task_error_no_connection

@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
@@ -74,7 +75,7 @@ class StayChangeTest {
 
     private fun changeCheckOut(userId: String = "reception") = ChangeCheckOutUseCase(preparer(userId), planner, settings, changes, clock)
 
-    private fun changeRoom(userId: String = "reception") = ChangeRoomUseCase(preparer(userId), rooms, types, planner, settings, changes, DepartureCleaningPlanner(roomTasks), clock)
+    private fun changeRoom(userId: String = "reception") = ChangeRoomUseCase(preparer(userId), rooms, types, planner, settings, changes, DepartureCleaningPlanner(roomTasks, FakeChecklistTemplateRepository()), clock)
 
     private fun stored() = reservations.reservations.value.first { it.id == "pedro" }
 

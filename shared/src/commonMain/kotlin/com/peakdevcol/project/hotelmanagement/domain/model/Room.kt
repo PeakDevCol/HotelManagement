@@ -56,6 +56,8 @@ data class Room(
      * counting for it. Null until the first day of the cleaning tasks.
      */
     val deepCleaningSince: CalendarDate? = null,
+    /** Decision 3A of the second PR of M15: the day its sheets were changed last, or the day the app started counting for it. */
+    val sheetsChangedOn: CalendarDate? = null,
 )
 
 /**

@@ -11,6 +11,8 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelSetting
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveAttendanceRulesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveMaintenanceTimesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SavePhotoSettingsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CleaningSettingsDraft
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCleaningSettingsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveOperationalDayStartUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +45,14 @@ data class SettingsState(
     val photoDaysText: String = "",
     val showPhotoError: Boolean = false,
     val isSavingPhotos: Boolean = false,
+    /** Decision 10A of M15, as they are being typed. */
+    val dailyStayover: Boolean = true,
+    val sheetNightsText: String = "",
+    val deepDaysText: String = "",
+    val doNotDisturbHoursText: String = "",
+    val lostItemDaysText: String = "",
+    val showCleaningError: Boolean = false,
+    val isSavingCleaning: Boolean = false,
     val isSaving: Boolean = false,
     val isSavingRules: Boolean = false,
     val isSavingMaintenance: Boolean = false,
@@ -54,7 +64,7 @@ data class SettingsState(
     val isExporting: Boolean = false,
     val lastBackup: BackupSummary? = null,
 ) {
-    val isWorking: Boolean get() = isSaving || isSavingRules || isSavingMaintenance || isSavingPhotos || isExporting
+    val isWorking: Boolean get() = isSaving || isSavingRules || isSavingMaintenance || isSavingPhotos || isSavingCleaning || isExporting
 }
 
 sealed interface SettingsIntent {
@@ -70,6 +80,13 @@ sealed interface SettingsIntent {
     data class PhotoKilobytesChange(val text: String) : SettingsIntent
     data class PhotoDaysChange(val text: String) : SettingsIntent
     data object SavePhotoSettings : SettingsIntent
+    data class DailyStayoverChange(val enabled: Boolean) : SettingsIntent
+    data class SheetNightsChange(val text: String) : SettingsIntent
+    data class DeepDaysChange(val text: String) : SettingsIntent
+    data class DoNotDisturbHoursChange(val text: String) : SettingsIntent
+    data class LostItemDaysChange(val text: String) : SettingsIntent
+    data object SaveCleaningSettings : SettingsIntent
+    data object OpenChecklists : SettingsIntent
     data class BackupSinceChange(val text: String) : SettingsIntent
     data object ExportBackup : SettingsIntent
     data object OpenHotelZone : SettingsIntent
@@ -82,6 +99,9 @@ sealed interface SettingsEffect {
     data class BackupFailed(val error: BackupError) : SettingsEffect
     data object NavigateToHotelZone : SettingsEffect
     data object NavigateToDevices : SettingsEffect
+
+    /** RF-LIM-04 with decision 1A of the second PR of M15. */
+    data object NavigateToChecklists : SettingsEffect
 }
 
 class SettingsViewModel(
@@ -90,6 +110,7 @@ class SettingsViewModel(
     private val saveAttendanceRules: SaveAttendanceRulesUseCase,
     private val saveMaintenanceTimes: SaveMaintenanceTimesUseCase,
     private val savePhotoSettings: SavePhotoSettingsUseCase,
+    private val saveCleaningSettings: SaveCleaningSettingsUseCase,
     private val exportBackup: ExportBackupUseCase,
 ) : ViewModel() {
 
@@ -123,6 +144,13 @@ class SettingsViewModel(
             is SettingsIntent.PhotoKilobytesChange -> _state.update { it.copy(photoKilobytesText = intent.text.filter(Char::isDigit).take(3), showPhotoError = false) }
             is SettingsIntent.PhotoDaysChange -> _state.update { it.copy(photoDaysText = intent.text.filter(Char::isDigit).take(3), showPhotoError = false) }
             SettingsIntent.SavePhotoSettings -> savePhotos()
+            is SettingsIntent.DailyStayoverChange -> _state.update { it.copy(dailyStayover = intent.enabled, showCleaningError = false) }
+            is SettingsIntent.SheetNightsChange -> _state.update { it.copy(sheetNightsText = intent.text.digits(), showCleaningError = false) }
+            is SettingsIntent.DeepDaysChange -> _state.update { it.copy(deepDaysText = intent.text.filter(Char::isDigit).take(3), showCleaningError = false) }
+            is SettingsIntent.DoNotDisturbHoursChange -> _state.update { it.copy(doNotDisturbHoursText = intent.text.digits(), showCleaningError = false) }
+            is SettingsIntent.LostItemDaysChange -> _state.update { it.copy(lostItemDaysText = intent.text.filter(Char::isDigit).take(3), showCleaningError = false) }
+            SettingsIntent.SaveCleaningSettings -> saveCleaning()
+            SettingsIntent.OpenChecklists -> _effects.trySend(SettingsEffect.NavigateToChecklists)
             is SettingsIntent.BackupSinceChange ->
                 _state.update { it.copy(backupSinceText = intent.text.take(MAX_DATE_LENGTH), showBackupDateError = false) }
             SettingsIntent.ExportBackup -> export()
@@ -146,6 +174,11 @@ class SettingsViewModel(
                 normalDaysText = detail.settings.maintenanceNormalDays.toString(),
                 photoKilobytesText = detail.settings.maxPhotoKilobytes.toString(),
                 photoDaysText = detail.settings.photoRetentionDays.toString(),
+                dailyStayover = detail.settings.dailyStayover,
+                sheetNightsText = detail.settings.sheetChangeEveryNights.toString(),
+                deepDaysText = detail.settings.deepCleaningEveryDays.toString(),
+                doNotDisturbHoursText = detail.settings.doNotDisturbHours.toString(),
+                lostItemDaysText = detail.settings.lostItemDays.toString(),
             )
         } else {
             copy(detail = detail)
@@ -213,6 +246,28 @@ class SettingsViewModel(
             when (error) {
                 null -> _effects.send(SettingsEffect.Saved)
                 SettingsError.InvalidPhotoSettings -> Unit
+                else -> _effects.send(SettingsEffect.SaveFailed(error))
+            }
+        }
+    }
+
+    private fun saveCleaning() {
+        val state = _state.value
+        if (state.isWorking || state.detail == null) return
+        _state.update { it.copy(isSavingCleaning = true) }
+        viewModelScope.launch {
+            val draft = CleaningSettingsDraft(
+                dailyStayover = state.dailyStayover,
+                sheetChangeEveryNights = state.sheetNightsText.toIntOrNull(),
+                deepCleaningEveryDays = state.deepDaysText.toIntOrNull(),
+                doNotDisturbHours = state.doNotDisturbHoursText.toIntOrNull(),
+                lostItemDays = state.lostItemDaysText.toIntOrNull(),
+            )
+            val error = saveCleaningSettings(draft).exceptionOrNull()?.let { it as? SettingsError ?: SettingsError.Unknown }
+            _state.update { it.copy(isSavingCleaning = false, showCleaningError = error == SettingsError.InvalidCleaningSettings) }
+            when (error) {
+                null -> _effects.send(SettingsEffect.Saved)
+                SettingsError.InvalidCleaningSettings -> Unit
                 else -> _effects.send(SettingsEffect.SaveFailed(error))
             }
         }

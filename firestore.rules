@@ -614,7 +614,7 @@ service cloud.firestore {
       function isValidRoom(room) {
         return room.keys().hasAll(['number', 'roomTypeId', 'floor', 'occupancy', 'housekeeping', 'active'])
           && room.keys().hasOnly(['number', 'roomTypeId', 'floor', 'occupancy', 'housekeeping', 'expectedCheckOutDate',
-            'stayReservationId', 'active', 'housekeepingChangedBy', 'housekeepingChangedAt', 'housekeepingTaskId', 'deepCleaningSince'])
+            'stayReservationId', 'active', 'housekeepingChangedBy', 'housekeepingChangedAt', 'housekeepingTaskId', 'deepCleaningSince', 'sheetsChangedOn'])
           && room.number is int
           && room.number >= 1
           && room.number <= 9999
@@ -638,7 +638,8 @@ service cloud.firestore {
           && room.get('housekeepingChangedBy', null) == null
           && room.get('housekeepingChangedAt', null) == null
           && room.get('housekeepingTaskId', null) == null
-          && room.get('deepCleaningSince', null) == null;
+          && room.get('deepCleaningSince', null) == null
+          && room.get('sheetsChangedOn', null) == null;
       }
 
       // The number, the type, the floor and whether it is active; never the state.
@@ -668,7 +669,7 @@ service cloud.firestore {
         let room = request.resource.data;
         let taskPath = /databases/$(database)/documents/RoomTasks/$(room.housekeepingTaskId);
         let task = getAfter(taskPath).data;
-        return room.diff(resource.data).affectedKeys().hasOnly(['housekeeping', 'housekeepingChangedBy', 'housekeepingChangedAt', 'housekeepingTaskId', 'deepCleaningSince'])
+        return room.diff(resource.data).affectedKeys().hasOnly(['housekeeping', 'housekeepingChangedBy', 'housekeepingChangedAt', 'housekeepingTaskId', 'deepCleaningSince', 'sheetsChangedOn'])
           && room.housekeepingTaskId is string
           && task.kind == 'cleaning'
           && task.roomId == roomId
@@ -677,16 +678,23 @@ service cloud.firestore {
           && room.housekeepingChangedBy == request.auth.uid
           && room.housekeepingChangedAt == request.time
           && (room.get('deepCleaningSince', null) == resource.data.get('deepCleaningSince', null)
-            || (task.type == 'deep' && task.state == 'done' && isDay(room.deepCleaningSince) && startOfDay(room.deepCleaningSince) <= request.time));
+            || (task.type == 'deep' && task.state == 'done' && isDay(room.deepCleaningSince) && startOfDay(room.deepCleaningSince) <= request.time))
+          // Decision 3A of the second PR of M15: the cleanings that change the sheets restart their nights.
+          && (room.get('sheetsChangedOn', null) == resource.data.get('sheetsChangedOn', null)
+            || (task.type in ['departure', 'deep', 'stayover'] && task.state == 'done' && isDay(room.sheetsChangedOn) && startOfDay(room.sheetsChangedOn) <= request.time));
       }
 
-      // Decision 5A of M15: the first day of the cleanings, each room starts counting for its deep
-      // one, in the same write that marks the day.
-      function isStartingToCountDeepCleaning() {
-        let day = request.resource.data.deepCleaningSince;
+      // Decision 5A of M15 and 3A of its second PR: the first day of the cleanings, each room starts
+      // counting for its deep one and for its sheets, in the same write that marks the day. Only what
+      // had not started counting.
+      function isStartingToCount() {
+        let room = request.resource.data;
+        let changed = room.diff(resource.data).affectedKeys();
+        let day = changed.hasAny(['deepCleaningSince']) ? room.deepCleaningSince : room.get('sheetsChangedOn', '');
         let dayPath = /databases/$(database)/documents/CleaningDays/$(day);
-        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deepCleaningSince'])
-          && resource.data.get('deepCleaningSince', null) == null
+        return changed.hasOnly(['deepCleaningSince', 'sheetsChangedOn'])
+          && (!changed.hasAny(['deepCleaningSince']) || (resource.data.get('deepCleaningSince', null) == null && room.deepCleaningSince == day))
+          && (!changed.hasAny(['sheetsChangedOn']) || (resource.data.get('sheetsChangedOn', null) == null && room.sheetsChangedOn == day))
           && isDay(day)
           && !exists(dayPath)
           && existsAfter(dayPath);
@@ -759,7 +767,7 @@ service cloud.firestore {
           : (isAdmin() && (isDataChange() || isHousekeepingByHand()))
             // Every step of a cleaning signs the room with the time of the server, even when its state stays the same.
             || (isActiveEmployee() && ('housekeepingChangedAt' in request.resource.data.diff(resource.data).affectedKeys()
-              ? isHousekeepingByItsTask() : isStartingToCountDeepCleaning()));
+              ? isHousekeepingByItsTask() : isStartingToCount()));
       // A room is deactivated, never deleted: its reservations and tasks point to it.
       allow delete: if false;
     }
@@ -1246,8 +1254,8 @@ service cloud.firestore {
       // first device does it once. Like the preventive tasks, the rules do not read each room.
       function isDailyCleaningTask(task) {
         let dayPath = /databases/$(database)/documents/CleaningDays/$(task.dueDate);
-        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'dueDate'])
-          && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'dueDate'])
+        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'dueDate', 'checklist'])
+          && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'dueDate', 'checklist'])
           && task.type in ['stayover', 'deep']
           && isNewCleaning(task)
           && isDay(task.dueDate)
@@ -1259,8 +1267,8 @@ service cloud.firestore {
       // Decision 6A of M15: the check-out, or a stay that moves, gives the room it leaves its departure in the same transaction.
       function isDepartureTask(task) {
         let roomPath = /databases/$(database)/documents/Rooms/$(task.roomId);
-        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'reservationId'])
-          && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'reservationId'])
+        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'reservationId', 'checklist'])
+          && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'reservationId', 'checklist'])
           && task.type == 'departure'
           && isNewCleaning(task)
           && task.reservationId is string
@@ -1273,8 +1281,8 @@ service cloud.firestore {
       // RF-MAN-05 with decision 7A of M14: who finished a maintenance leaves its free room to be cleaned with a touch-up, in the same write.
       function isTouchUpTask(task) {
         let source = get(/databases/$(database)/documents/RoomTasks/$(task.sourceTaskId)).data;
-        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'sourceTaskId'])
-          && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'sourceTaskId'])
+        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'sourceTaskId', 'checklist'])
+          && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'sourceTaskId', 'checklist'])
           && task.type == 'touch_up'
           && isNewCleaning(task)
           && task.sourceTaskId is string
@@ -1286,9 +1294,12 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/Rooms/$(task.roomId)).data.housekeepingTaskId == taskId;
       }
 
-      // RF-LIM-02: every cleaning starts pending, free, with normal priority, in the name of who creates it.
+      // RF-LIM-02: every cleaning starts pending, free, with normal priority, in the name of who
+      // creates it, with the list of its kind (RF-LIM-04). The rules do not go through the points of a list.
       function isNewCleaning(task) {
         return task.roomId is string
+          && task.checklist is list
+          && task.checklist.size() <= 31
           && task.priority == 'normal'
           && task.description == ''
           && task.state == 'pending'
@@ -1426,6 +1437,18 @@ service cloud.firestore {
           && isSignedWith('not_done', ['state', 'notDoneReason', 'notDoneAt']);
       }
 
+      // RF-LIM-04 with decision 4A of the second PR of M15: who has the cleaning in progress checks
+      // its points, one write each, without an event in the history. The list keeps its size.
+      function isCheckingItem() {
+        let before = resource.data;
+        let after = request.resource.data;
+        return before.kind == 'cleaning'
+          && before.state == 'in_progress'
+          && before.get('assignedTo', null) == request.auth.uid
+          && after.checklist is list
+          && after.checklist.size() == before.get('checklist', []).size();
+      }
+
       // RF-LIM-02 with decision 7A of M15: reception or an administrator puts an open cleaning first.
       function isPrioritizing() {
         let before = resource.data;
@@ -1550,7 +1573,8 @@ service cloud.firestore {
       // Each write goes only through the rule of the state it reaches, so the rules never evaluate
       // everything for one write (Firestore stops at 1,000 expressions per request).
       allow update: if isActiveEmployee()
-        && (request.resource.data.state == 'cancelled' ? isCancelling()
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checklist']) ? isCheckingItem()
+          : request.resource.data.state == 'cancelled' ? isCancelling()
           : request.resource.data.state == 'done' ? isFinishing()
           : request.resource.data.state == 'not_done' ? isMarkingNotDone()
           : lastEventType() in ['blocked', 'block_extended', 'unblocked', 'block_requested'] ? isBlockStep(lastEventType())
@@ -1780,12 +1804,28 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // RF-LIM-04 with decisions 1A and 2A of the second PR of M15: the list of each kind of cleaning.
+    // Every active employee reads them; only an administrator writes them. A kind without one uses the basic list.
+    match /ChecklistTemplates/{type} {
+      allow read: if isActiveEmployee();
+      allow create, update: if isAdmin()
+        && type in ['departure', 'stayover', 'deep', 'touch_up']
+        && request.resource.data.keys().hasOnly(['items', 'updatedBy', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['items', 'updatedBy', 'updatedAt'])
+        && request.resource.data.items is list
+        && request.resource.data.items.size() <= 30
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /Settings/{settingsId} {
       // The parameters of each phase are optional, so a document saved before them is still valid.
       function isValidHotelSettings(settings) {
         return settings.keys().hasOnly(['operationalDayStartMinutes', 'lateToleranceMinutes', 'maxOpenEntryHours',
             'hotelLatitude', 'hotelLongitude', 'zoneRadiusMeters', 'minAccuracyMeters', 'maintenanceUrgentHours',
-            'maintenanceNormalDays', 'maxPhotoKilobytes', 'photoRetentionDays', 'updatedBy', 'updatedAt'])
+            'maintenanceNormalDays', 'maxPhotoKilobytes', 'photoRetentionDays', 'dailyStayover', 'sheetChangeEveryNights',
+            'deepCleaningEveryDays', 'doNotDisturbHours', 'lostItemDays', 'updatedBy', 'updatedAt'])
           && settings.operationalDayStartMinutes is int
           && settings.operationalDayStartMinutes >= 0
           && settings.operationalDayStartMinutes < 1440
@@ -1802,6 +1842,12 @@ service cloud.firestore {
           // Decision 3A of the fourth PR of M14: the size of the photos and the days they stay.
           && (!('maxPhotoKilobytes' in settings) || (settings.maxPhotoKilobytes is int && settings.maxPhotoKilobytes >= 100 && settings.maxPhotoKilobytes <= 500))
           && (!('photoRetentionDays' in settings) || (settings.photoRetentionDays is int && settings.photoRetentionDays >= 30 && settings.photoRetentionDays <= 365))
+          // Decision 10A of M15: the parameters of the cleaning.
+          && (!('dailyStayover' in settings) || settings.dailyStayover is bool)
+          && (!('sheetChangeEveryNights' in settings) || (settings.sheetChangeEveryNights is int && settings.sheetChangeEveryNights >= 1 && settings.sheetChangeEveryNights <= 14))
+          && (!('deepCleaningEveryDays' in settings) || (settings.deepCleaningEveryDays is int && settings.deepCleaningEveryDays >= 7 && settings.deepCleaningEveryDays <= 180))
+          && (!('doNotDisturbHours' in settings) || (settings.doNotDisturbHours is int && settings.doNotDisturbHours >= 1 && settings.doNotDisturbHours <= 12))
+          && (!('lostItemDays' in settings) || (settings.lostItemDays is int && settings.lostItemDays >= 30 && settings.lostItemDays <= 365))
           && settings.updatedBy == request.auth.uid
           && settings.updatedAt == request.time;
       }

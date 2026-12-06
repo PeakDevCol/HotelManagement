@@ -42,6 +42,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
 import com.peakdevcol.project.hotelmanagement.domain.model.startOfOperationalDay
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomNightRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TouchUpRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.ChecklistTemplateRepository
+import com.peakdevcol.project.hotelmanagement.domain.model.ChecklistTemplates
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -244,6 +246,7 @@ class FinishTaskUseCase(
     private val stepRunner: TaskStepRunner,
     private val hotelToday: HotelToday,
     private val touchUpRepository: TouchUpRepository,
+    private val checklistTemplateRepository: ChecklistTemplateRepository,
 ) {
     suspend operator fun invoke(task: RoomTask, details: FinishDetails, block: RoomBlock? = null, room: Room? = null): Result<Unit> {
         val work = details.work.trim().take(MAX_TASK_WORK_LENGTH)
@@ -261,7 +264,16 @@ class FinishTaskUseCase(
         // Apart from the task, so a room that changed meanwhile never undoes the finished work.
         if (toClean != null) {
             stepRunner.currentEmployee().onSuccess { employee ->
-                touchUpRepository.createTouchUp(cleaningTask(touchUpTaskId(task.id), toClean.id, TaskType.TOUCH_UP, employee.id, sourceTaskId = task.id))
+                val templates = ChecklistTemplates(runCatching { checklistTemplateRepository.observeTemplates().first() }.getOrDefault(emptyMap()))
+                val touchUp = cleaningTask(
+                    touchUpTaskId(task.id),
+                    toClean.id,
+                    TaskType.TOUCH_UP,
+                    employee.id,
+                    sourceTaskId = task.id,
+                    checklist = templates.forNewTask(TaskType.TOUCH_UP),
+                )
+                touchUpRepository.createTouchUp(touchUp)
             }
         }
         return Result.success(Unit)

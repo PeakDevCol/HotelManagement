@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
 import com.peakdevcol.project.hotelmanagement.domain.model.BoardRoom
@@ -182,7 +183,7 @@ class TaskBlockUseCasesTest {
     @Test
     fun finishingLiftsTheBlockAndLeavesTheFreeRoomToBeCleaned() = runTest {
         block().invoke(task(), Stay(day("2026-12-02"), day("2026-12-04"))).getOrThrow()
-        val finish = FinishTaskUseCase(runner(), today, FakeCleaningRepository(tasks, rooms))
+        val finish = FinishTaskUseCase(runner(), today, FakeCleaningRepository(tasks, rooms), FakeChecklistTemplateRepository())
 
         finish(task(), FinishDetails("Cambié el compresor", "", null, 120, roomNeedsCleaning = true), blockOf(), rooms.rooms.value.single()).getOrThrow()
 
@@ -195,7 +196,7 @@ class TaskBlockUseCasesTest {
 
     @Test
     fun theRoomStaysCleanWhenUncheckedOrOccupied() = runTest {
-        val finish = FinishTaskUseCase(runner(), today, FakeCleaningRepository(tasks, rooms))
+        val finish = FinishTaskUseCase(runner(), today, FakeCleaningRepository(tasks, rooms), FakeChecklistTemplateRepository())
         val details = FinishDetails("Cambié el control", "", null, 5, roomNeedsCleaning = false)
 
         finish(task(), details, room = rooms.rooms.value.single()).getOrThrow()

@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
@@ -80,10 +81,10 @@ class StayViewModelTest : MainDispatcherTest() {
             loadReservationHistory = LoadReservationHistoryUseCase(reservations, users),
             registerStayPayment = RegisterStayPaymentUseCase(preparer, payments, clock),
             registerRefund = RegisterRefundUseCase(preparer, payments, clock),
-            checkOut = CheckOutUseCase(preparer, settings, checkOuts, DepartureCleaningPlanner(FakeRoomTaskRepository()), clock),
+            checkOut = CheckOutUseCase(preparer, settings, checkOuts, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), clock),
             findAvailableRooms = FindAvailableRoomsUseCase(rooms, types, FakeTaxRepository(), reservations, settings, clock),
             changeCheckOut = ChangeCheckOutUseCase(preparer, planner, settings, changes, clock),
-            changeRoom = ChangeRoomUseCase(preparer, rooms, types, planner, settings, changes, DepartureCleaningPlanner(FakeRoomTaskRepository()), clock),
+            changeRoom = ChangeRoomUseCase(preparer, rooms, types, planner, settings, changes, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), clock),
         )
     }
 

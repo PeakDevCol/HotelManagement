@@ -10,6 +10,14 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteExpiredPhotos
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadPhotoUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.PreparePhotoUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SavePhotoSettingsUseCase
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreChecklistRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.ChecklistProgressRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.ChecklistTemplateRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckItemUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveChecklistTemplatesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveChecklistUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCleaningSettingsUseCase
+import com.peakdevcol.project.hotelmanagement.ui.settings.ChecklistsViewModel
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreRoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCleaningRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.CleaningDayRepository
@@ -72,6 +80,12 @@ internal val roomTasksModule = module {
     factoryOf(::LoadPhotoUseCase)
     factory { DeleteExpiredPhotosUseCase(photoRepository = get(), settingsRepository = get()) }
     factoryOf(::SavePhotoSettingsUseCase)
+    single { FirestoreChecklistRepository(firestore = lazy { Firebase.firestore }) } binds arrayOf(ChecklistTemplateRepository::class, ChecklistProgressRepository::class)
+    factoryOf(::ObserveChecklistTemplatesUseCase)
+    factoryOf(::SaveChecklistUseCase)
+    factoryOf(::SaveCleaningSettingsUseCase)
+    factoryOf(::CheckItemUseCase)
+    viewModelOf(::ChecklistsViewModel)
 
     factoryOf(::TaskStepRunner)
     // Explicit, because Koin does not fill the clock it takes by default.
@@ -122,6 +136,7 @@ internal val roomTasksModule = module {
             markNotDone = get(),
             prioritizeTask = get(),
             createDailyCleaningTasks = get(),
+            checkItem = get(),
         )
     }
     viewModelOf(::ReportDamageViewModel)

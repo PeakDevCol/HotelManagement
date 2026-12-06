@@ -105,6 +105,10 @@ data object HotelZoneRoute
 @Serializable
 data object DevicesRoute
 
+/** RF-LIM-04: the lists of the cleanings, from Configuración. */
+@Serializable
+data object ChecklistsRoute
+
 /** "Más" of the phone: who is logged in, the sections that are not in the bar and logging out. */
 @Serializable
 data object MoreRoute
@@ -140,7 +144,7 @@ fun NavDestination.section(): AppSection? = when {
     hasRoute(InventoryRoute::class) || hasRoute(ProductFormRoute::class) ||
         hasRoute(CategoriesRoute::class) || hasRoute(TaxesRoute::class) -> AppSection.INVENTORY
     hasRoute(EmployeesRoute::class) || hasRoute(EmployeeFormRoute::class) -> AppSection.EMPLOYEES
-    hasRoute(SettingsRoute::class) || hasRoute(HotelZoneRoute::class) || hasRoute(DevicesRoute::class) -> AppSection.SETTINGS
+    hasRoute(SettingsRoute::class) || hasRoute(HotelZoneRoute::class) || hasRoute(DevicesRoute::class) || hasRoute(ChecklistsRoute::class) -> AppSection.SETTINGS
     else -> null
 }
 

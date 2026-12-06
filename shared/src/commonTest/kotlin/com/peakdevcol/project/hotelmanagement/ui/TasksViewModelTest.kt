@@ -1,5 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckItemUseCase
+import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAction
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskGroup
@@ -76,6 +78,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskChecklistItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -123,7 +126,7 @@ class TasksViewModelTest : MainDispatcherTest() {
             takeTask = TakeTaskUseCase(runner),
             startTask = StartTaskUseCase(runner),
             returnTask = ReturnTaskUseCase(runner),
-            finishTask = FinishTaskUseCase(runner, today, cleanings),
+            finishTask = FinishTaskUseCase(runner, today, cleanings, FakeChecklistTemplateRepository()),
             cancelTask = CancelTaskUseCase(runner, today),
             assignTask = AssignTaskUseCase(runner, users),
             observeAssignees = ObserveAssigneesUseCase(users, team, settings, clock),
@@ -139,7 +142,8 @@ class TasksViewModelTest : MainDispatcherTest() {
             finishCleaning = FinishCleaningUseCase(runner, today),
             markNotDone = MarkNotDoneUseCase(runner),
             prioritizeTask = PrioritizeTaskUseCase(runner),
-            createDailyCleaningTasks = CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = userId), cleanings, rooms, tasks, reservations, settings, today),
+            checkItem = CheckItemUseCase(runner, tasks),
+            createDailyCleaningTasks = CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = userId), cleanings, rooms, tasks, reservations, settings, FakeChecklistTemplateRepository(), today),
             minuteTicks = ticks,
             clock = clock,
         )
@@ -292,7 +296,7 @@ class TasksViewModelTest : MainDispatcherTest() {
             takeTask = TakeTaskUseCase(runner),
             startTask = StartTaskUseCase(runner),
             returnTask = ReturnTaskUseCase(runner),
-            finishTask = FinishTaskUseCase(runner, today, cleanings),
+            finishTask = FinishTaskUseCase(runner, today, cleanings, FakeChecklistTemplateRepository()),
             cancelTask = CancelTaskUseCase(runner, today),
             assignTask = AssignTaskUseCase(runner, users),
             observeAssignees = ObserveAssigneesUseCase(users, team, settings, clock),
@@ -308,7 +312,8 @@ class TasksViewModelTest : MainDispatcherTest() {
             finishCleaning = FinishCleaningUseCase(runner, today),
             markNotDone = MarkNotDoneUseCase(runner),
             prioritizeTask = PrioritizeTaskUseCase(runner),
-            createDailyCleaningTasks = CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = "carlos"), cleanings, rooms, tasks, reservations, settings, today),
+            checkItem = CheckItemUseCase(runner, tasks),
+            createDailyCleaningTasks = CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = "carlos"), cleanings, rooms, tasks, reservations, settings, FakeChecklistTemplateRepository(), today),
             minuteTicks = flowOf(ticks),
         )
 
@@ -652,5 +657,21 @@ class TasksViewModelTest : MainDispatcherTest() {
 
         viewModel.onIntent(TasksIntent.CloseReport)
         assertNull(viewModel.state.value.reportRoomNumber)
+    }
+
+    @Test
+    fun whoHasTheCleaningChecksItsListAndFinishesOnceTheRequiredOnesAreChecked() = runTest {
+        val list = listOf(TaskChecklistItem("Tender la cama", required = true), TaskChecklistItem("Reponer amenities", required = false))
+        tasks.tasks.value = listOf(cleaning("c1", state = TaskState.IN_PROGRESS, assignedTo = "lina").copy(checklist = list))
+        val viewModel = viewModel("lina")
+        viewModel.onIntent(TasksIntent.OpenTask("c1"))
+
+        viewModel.onIntent(TasksIntent.OpenFinish("c1"))
+        assertEquals(TasksEffect.Failed(TaskError.ChecklistIncomplete), viewModel.effects.first())
+
+        viewModel.onIntent(TasksIntent.ToggleChecklistItem("c1", 0))
+        assertEquals(listOf(true, false), tasks.tasks.value.single().checklist.map { it.done })
+        viewModel.onIntent(TasksIntent.OpenFinish("c1"))
+        assertEquals(TasksEffect.Done(TaskAction.FINISH, 305), viewModel.effects.first())
     }
 }

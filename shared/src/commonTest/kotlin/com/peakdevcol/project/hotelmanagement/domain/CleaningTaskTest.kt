@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.domain.model.ChecklistTemplates
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
 import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
@@ -91,13 +92,13 @@ class CleaningTaskTest {
         )
         val yesterdaysStillOpen = cleaning("old", TaskType.STAYOVER, roomId = "r-103", dueDate = today.plusDays(-1))
 
-        val day = dailyCleaningOf(today, rooms, listOf(yesterdaysStillOpen), emptySet(), HotelSettings(), createdBy = "lina")
+        val day = dailyCleaningOf(today, rooms, listOf(yesterdaysStillOpen), emptySet(), HotelSettings(), ChecklistTemplates(), createdBy = "lina")
 
         val stayover = day.tasks.single()
         assertEquals("r-101_2026-12-02_stayover", stayover.id)
         assertEquals(TaskType.STAYOVER to today, stayover.type to stayover.dueDate)
         assertEquals(TaskState.PENDING to TaskPriority.NORMAL, stayover.state to stayover.priority)
-        assertTrue(dailyCleaningOf(today, rooms, emptyList(), emptySet(), HotelSettings(dailyStayover = false), "lina").tasks.isEmpty())
+        assertTrue(dailyCleaningOf(today, rooms, emptyList(), emptySet(), HotelSettings(dailyStayover = false), ChecklistTemplates(), "lina").tasks.isEmpty())
     }
 
     @Test
@@ -113,10 +114,10 @@ class CleaningTaskTest {
         )
         val stillOpen = cleaning("deep-205", TaskType.DEEP, roomId = "r-205")
 
-        val day = dailyCleaningOf(today, rooms, listOf(stillOpen), heldTonight = setOf("r-203"), HotelSettings(), createdBy = "lina")
+        val day = dailyCleaningOf(today, rooms, listOf(stillOpen), heldTonight = setOf("r-203"), HotelSettings(), ChecklistTemplates(), createdBy = "lina")
 
         assertEquals(listOf("r-201_2026-12-02_deep"), day.tasks.map { it.id })
-        assertEquals(listOf("r-206"), day.roomsStartingToCount)
+        assertEquals(listOf("r-206"), day.startingToCount.filter { it.deepCleaning }.map { it.roomId })
         assertEquals("lina", day.createdBy)
     }
 

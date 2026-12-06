@@ -270,6 +270,11 @@ import com.peakdevcol.project.hotelmanagement.ui.maintenance.MaintenanceReportCo
 import com.peakdevcol.project.hotelmanagement.ui.maintenance.MaintenanceReportState
 import com.peakdevcol.project.hotelmanagement.ui.tasks.FreeDaysLoad
 import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskChecklistItem
+import com.peakdevcol.project.hotelmanagement.domain.model.ChecklistItem
+import com.peakdevcol.project.hotelmanagement.domain.model.DEFAULT_CHECKLISTS
+import com.peakdevcol.project.hotelmanagement.ui.settings.ChecklistsContent
+import com.peakdevcol.project.hotelmanagement.ui.settings.ChecklistsState
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -1199,7 +1204,18 @@ class ScreensLayoutTest {
     )
 
     private val cleaningListings = listOf(
-        TaskListing(cleaningTask("arrival", TaskType.STAYOVER, assignedTo = "lina", state = TaskState.IN_PROGRESS), 9_999, housekeeperUser.fullName),
+        TaskListing(
+            cleaningTask("arrival", TaskType.STAYOVER, assignedTo = "lina", state = TaskState.IN_PROGRESS).copy(
+                checklist = listOf(
+                    TaskChecklistItem("Retirar ropa de cama, toallas, tapetes de baño y cortinas de la ducha para lavar", required = true, done = true),
+                    TaskChecklistItem("Limpiar el baño", required = true),
+                    TaskChecklistItem("Reponer amenities", required = false, done = true),
+                    TaskChecklistItem("Cambiar sábanas", required = true),
+                ),
+            ),
+            9_999,
+            housekeeperUser.fullName,
+        ),
         TaskListing(cleaningTask("departure", TaskType.DEPARTURE).copy(priority = TaskPriority.URGENT), 1_204, null),
         TaskListing(cleaningTask("deep", TaskType.DEEP), 204, null),
         TaskListing(cleaningTask("touch", TaskType.TOUCH_UP), 305, null),
@@ -1235,6 +1251,12 @@ class ScreensLayoutTest {
     @Test
     fun cleaningInProgress() = checkEveryFrame("limpieza en curso") {
         EditorFrame { TaskDetailFields(listing = cleaningListings.first(), state = cleaningState.copy(openTaskId = "arrival"), onIntent = {}) }
+    }
+
+    @Test
+    fun checklists() = checkEveryFrame("listas de chequeo") {
+        val items = DEFAULT_CHECKLISTS.getValue(TaskType.DEPARTURE) + ChecklistItem("", required = true)
+        ChecklistsContent(state = ChecklistsState(isLoading = false, drafts = mapOf(TaskType.DEPARTURE to items), showError = true), onIntent = {}, onBack = {})
     }
 
     @Test

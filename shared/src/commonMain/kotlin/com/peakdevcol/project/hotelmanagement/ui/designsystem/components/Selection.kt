@@ -20,6 +20,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -199,6 +201,48 @@ fun MajesticSwitchRow(
                 disabledUncheckedBorderColor = colors.line,
             ),
         )
+    }
+}
+
+/**
+ * A point of a list that is checked or not, like the list of a cleaning (RF-LIM-04). The whole row
+ * responds to the touch; [help] says, for example, that the point is required.
+ */
+@Composable
+fun MajesticCheckRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    help: String? = null,
+    enabled: Boolean = true,
+) {
+    val colors = MajesticTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = MajesticSizes.control)
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .padding(vertical = MajesticSpacing.space1),
+        horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = CheckboxDefaults.colors(
+                checkedColor = colors.primary,
+                uncheckedColor = colors.lineStrong,
+                checkmarkColor = colors.onPrimary,
+                disabledCheckedColor = colors.lineStrong,
+                disabledUncheckedColor = colors.line,
+            ),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MajesticTheme.typography.body, color = if (enabled) colors.ink else colors.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (help != null) Text(text = help, style = MajesticTheme.typography.caption, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

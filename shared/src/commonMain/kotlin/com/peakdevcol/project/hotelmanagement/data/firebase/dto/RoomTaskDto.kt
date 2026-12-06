@@ -4,6 +4,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
 import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskChecklistItem
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEventType
@@ -60,6 +61,7 @@ internal data class NewDailyCleaningDto(
     val createdBy: String,
     val createdAt: BaseTimestamp,
     val dueDate: String,
+    val checklist: List<TaskChecklistItemDto>,
 )
 
 /** RF-LIM-01 with decision 6A of M15: the departure of the room a stay leaves. */
@@ -74,6 +76,7 @@ internal data class NewDepartureDto(
     val createdBy: String,
     val createdAt: BaseTimestamp,
     val reservationId: String,
+    val checklist: List<TaskChecklistItemDto>,
 )
 
 /** RF-MAN-05 with decision 7A of M14: the touch-up of a free room after a maintenance. */
@@ -88,7 +91,20 @@ internal data class NewTouchUpDto(
     val createdBy: String,
     val createdAt: BaseTimestamp,
     val sourceTaskId: String,
+    val checklist: List<TaskChecklistItemDto>,
 )
+
+/** RF-LIM-04: a point of the list of a cleaning. */
+@Serializable
+internal data class TaskChecklistItemDto(
+    val text: String = "",
+    val required: Boolean = false,
+    val done: Boolean = false,
+)
+
+internal fun TaskChecklistItem.toDto() = TaskChecklistItemDto(text = text, required = required, done = done)
+
+internal fun TaskChecklistItemDto.toItem() = TaskChecklistItem(text = text, required = required, done = done)
 
 /** RF-MAN-04: the provider that has the task. */
 @Serializable
@@ -133,6 +149,7 @@ internal data class RoomTaskDto(
     val sourceTaskId: String? = null,
     val notDoneReason: String? = null,
     val notDoneAt: BaseTimestamp? = null,
+    val checklist: List<TaskChecklistItemDto> = emptyList(),
     val createdBy: String = "",
     val createdAt: BaseTimestamp? = null,
 )
@@ -194,6 +211,7 @@ internal fun RoomTask.toNewDailyCleaningDto() = NewDailyCleaningDto(
     createdBy = createdBy,
     createdAt = Timestamp.ServerTimestamp,
     dueDate = dueDate?.isoText.orEmpty(),
+    checklist = checklist.map { it.toDto() },
 )
 
 internal fun RoomTask.toNewDepartureDto() = NewDepartureDto(
@@ -206,6 +224,7 @@ internal fun RoomTask.toNewDepartureDto() = NewDepartureDto(
     createdBy = createdBy,
     createdAt = Timestamp.ServerTimestamp,
     reservationId = reservationId.orEmpty(),
+    checklist = checklist.map { it.toDto() },
 )
 
 internal fun RoomTask.toNewTouchUpDto() = NewTouchUpDto(
@@ -218,6 +237,7 @@ internal fun RoomTask.toNewTouchUpDto() = NewTouchUpDto(
     createdBy = createdBy,
     createdAt = Timestamp.ServerTimestamp,
     sourceTaskId = sourceTaskId.orEmpty(),
+    checklist = checklist.map { it.toDto() },
 )
 
 /** Null when a code is unknown, so the list never shows a task the app cannot handle. */
@@ -250,6 +270,7 @@ internal fun RoomTaskDto.toRoomTask(id: String, isPendingToSend: Boolean = false
         sourceTaskId = sourceTaskId,
         notDoneReason = notDoneReason?.let { code -> NotDoneReason.entries.firstOrNull { it.code() == code } },
         notDoneAt = (notDoneAt as? Timestamp)?.toInstant(),
+        checklist = checklist.map { it.toItem() },
         isPendingToSend = isPendingToSend,
     )
 }

@@ -1,5 +1,9 @@
 package com.peakdevcol.project.hotelmanagement.fakes
 
+import com.peakdevcol.project.hotelmanagement.domain.repository.ChecklistTemplateRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.ChecklistProgressRepository
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskChecklistItem
+import com.peakdevcol.project.hotelmanagement.domain.model.ChecklistItem
 import com.peakdevcol.project.hotelmanagement.domain.repository.TouchUpRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.CleaningDayRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
@@ -99,7 +103,7 @@ class FakeRoomTaskRepository(
     private val now: Instant = Instant.parse("2026-12-02T15:00:00Z"),
     /** The nights of the hotel, shared with the reservations, so a block holds them like Firestore does. */
     val nights: MutableStateFlow<List<RoomNight>> = MutableStateFlow(emptyList()),
-) : RoomTaskRepository, TaskProgressRepository, RoomBlockRepository, PhotoRepository {
+) : RoomTaskRepository, TaskProgressRepository, RoomBlockRepository, PhotoRepository, ChecklistProgressRepository {
     val tasks = MutableStateFlow(tasks.toList())
     val photos = MutableStateFlow<Map<String, Photo>>(emptyMap())
     var photoFailure: Throwable? = null
@@ -145,6 +149,12 @@ class FakeRoomTaskRepository(
         events.value += taskId to events.value[taskId].orEmpty() + step.event.copy(at = now)
         holdNights(step)
         keepPhotos(step)
+        return Result.success(Unit)
+    }
+
+    override suspend fun saveChecklist(taskId: String, checklist: List<TaskChecklistItem>): Result<Unit> {
+        stepFailure?.let { return Result.failure(it) }
+        tasks.value = tasks.value.map { if (it.id == taskId) it.copy(checklist = checklist) else it }
         return Result.success(Unit)
     }
 
@@ -260,7 +270,14 @@ class FakeCleaningRepository(
         days.value += day.date
         tasks.tasks.value += day.tasks.map { it.copy(createdAt = now) }
         rooms?.let { repository ->
-            repository.rooms.value = repository.rooms.value.map { if (it.id in day.roomsStartingToCount) it.copy(deepCleaningSince = day.date) else it }
+            val starts = day.startingToCount.associateBy { it.roomId }
+            repository.rooms.value = repository.rooms.value.map { room ->
+                val start = starts[room.id] ?: return@map room
+                room.copy(
+                    deepCleaningSince = if (start.deepCleaning) day.date else room.deepCleaningSince,
+                    sheetsChangedOn = if (start.sheets) day.date else room.sheetsChangedOn,
+                )
+            }
         }
         return Result.success(day.tasks.size)
     }
@@ -274,6 +291,20 @@ class FakeCleaningRepository(
                 if (it.id == task.roomId) it.copy(housekeeping = Housekeeping.DIRTY, housekeepingChangedBy = task.createdBy, housekeepingChangedAt = now) else it
             }
         }
+        return Result.success(Unit)
+    }
+}
+
+/** The lists an administrator saved, live; a kind without one uses the basic list. */
+class FakeChecklistTemplateRepository(vararg saved: Pair<TaskType, List<ChecklistItem>>) : ChecklistTemplateRepository {
+    val templates = MutableStateFlow(saved.toMap())
+    var saveFailure: Throwable? = null
+
+    override fun observeTemplates(): Flow<Map<TaskType, List<ChecklistItem>>> = templates
+
+    override suspend fun save(type: TaskType, items: List<ChecklistItem>, updatedBy: String): Result<Unit> {
+        saveFailure?.let { return Result.failure(it) }
+        templates.value += type to items
         return Result.success(Unit)
     }
 }

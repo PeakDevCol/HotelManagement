@@ -40,6 +40,7 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewDailyCleani
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewDepartureDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewTouchUpDto
 import com.peakdevcol.project.hotelmanagement.fakes.cleaning
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskChecklistItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -245,5 +246,16 @@ class RoomTaskDtoTest {
         assertEquals("refused", event.toNewDto().note)
         assertEquals(NotDoneReason.REFUSED, event.toNewDto().toEvent("e")?.notDoneReason)
         assertNull(event.toNewDto().toEvent("e")?.note)
+    }
+
+    @Test
+    fun aCleaningKeepsItsListWithWhatWasChecked() {
+        val list = listOf(TaskChecklistItem("Tender la cama", required = true, done = true), TaskChecklistItem("Reponer amenities", required = false))
+        val departure = cleaning("r-305_res-1_departure").copy(reservationId = "res-1", checklist = list)
+
+        val dto = departure.toNewDepartureDto()
+        val read = RoomTaskDto(roomId = "r-305", kind = "cleaning", type = "departure", priority = "normal", state = "pending", checklist = dto.checklist).toRoomTask("t")
+
+        assertEquals(list, read?.checklist)
     }
 }
