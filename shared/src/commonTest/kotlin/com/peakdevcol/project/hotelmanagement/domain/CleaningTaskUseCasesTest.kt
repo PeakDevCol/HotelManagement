@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -161,6 +162,8 @@ class CleaningTaskUseCasesTest {
         assertTrue((lastStep() as TaskStep.Start).retry)
         assertEquals(TaskState.IN_PROGRESS, task("c1").state)
         assertNull(task("c1").notDoneReason)
+        // Decision 4A of the fourth PR of M15: its time counts from here.
+        assertNotNull(task("c1").restartedAt)
     }
 
     @Test

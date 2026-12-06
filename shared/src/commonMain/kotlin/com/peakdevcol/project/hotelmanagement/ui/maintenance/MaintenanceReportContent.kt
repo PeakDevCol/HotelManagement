@@ -13,12 +13,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.peakdevcol.project.hotelmanagement.domain.model.MaintenanceReport
 import com.peakdevcol.project.hotelmanagement.domain.model.OpenTasksOfPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
-import com.peakdevcol.project.hotelmanagement.domain.model.formatMonth
 import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
 import com.peakdevcol.project.hotelmanagement.domain.model.formatShortMonth
 import com.peakdevcol.project.hotelmanagement.resources.Res
@@ -30,8 +28,6 @@ import com.peakdevcol.project.hotelmanagement.resources.report_costs_help
 import com.peakdevcol.project.hotelmanagement.resources.report_costs_title
 import com.peakdevcol.project.hotelmanagement.resources.report_error
 import com.peakdevcol.project.hotelmanagement.resources.report_month_cost
-import com.peakdevcol.project.hotelmanagement.resources.report_month_next
-import com.peakdevcol.project.hotelmanagement.resources.report_month_previous
 import com.peakdevcol.project.hotelmanagement.resources.report_on_time_none
 import com.peakdevcol.project.hotelmanagement.resources.report_on_time_percent
 import com.peakdevcol.project.hotelmanagement.resources.report_on_time_title
@@ -48,7 +44,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AmountR
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerTone
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.EmptyState
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticIconButton
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MonthSwitcher
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SectionCard
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StatTileData
@@ -79,7 +75,14 @@ fun MaintenanceReportContent(state: MaintenanceReportState, onIntent: (Maintenan
         verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space4),
     ) {
         val content = Modifier.widthIn(max = MajesticSizes.content).fillMaxWidth()
-        MonthHeader(state = state, onIntent = onIntent, modifier = content)
+        MonthSwitcher(
+            month = state.month,
+            canGoForward = state.canGoForward,
+            onPrevious = { onIntent(MaintenanceReportIntent.PreviousMonth) },
+            onNext = { onIntent(MaintenanceReportIntent.NextMonth) },
+            note = if (state.isLoading && state.report != null) stringResource(Res.string.report_updating) else null,
+            modifier = content,
+        )
         when {
             state.loadFailed -> Banner(
                 tone = BannerTone.Danger,
@@ -96,47 +99,6 @@ fun MaintenanceReportContent(state: MaintenanceReportState, onIntent: (Maintenan
                 modifier = content,
             )
             else -> ReportSections(report = report, modifier = content)
-        }
-    }
-}
-
-@Composable
-private fun MonthHeader(state: MaintenanceReportState, onIntent: (MaintenanceReportIntent) -> Unit, modifier: Modifier) {
-    val month = state.month
-    Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MajesticIconButton(
-                icon = MajesticIcons.chevronLeft,
-                contentDescription = stringResource(Res.string.report_month_previous),
-                onClick = { onIntent(MaintenanceReportIntent.PreviousMonth) },
-                tint = MajesticTheme.colors.ink,
-                enabled = month != null,
-            )
-            Text(
-                text = month?.let { formatMonth(it.year, it.month) }.orEmpty(),
-                style = MajesticTheme.typography.title,
-                color = MajesticTheme.colors.ink,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            MajesticIconButton(
-                icon = MajesticIcons.chevronRight,
-                contentDescription = stringResource(Res.string.report_month_next),
-                onClick = { onIntent(MaintenanceReportIntent.NextMonth) },
-                tint = MajesticTheme.colors.ink,
-                enabled = state.canGoForward,
-            )
-        }
-        if (state.isLoading && state.report != null) {
-            Text(
-                text = stringResource(Res.string.report_updating),
-                style = MajesticTheme.typography.caption,
-                color = MajesticTheme.colors.inkMuted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 }

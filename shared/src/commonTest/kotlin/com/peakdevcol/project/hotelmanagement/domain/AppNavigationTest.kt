@@ -87,6 +87,7 @@ class AppNavigationTest {
                 AppSection.SCHEDULES,
                 AppSection.ATTENDANCE_REVIEW,
                 AppSection.MAINTENANCE,
+                AppSection.CLEANING_REPORTS,
                 AppSection.INVENTORY,
                 AppSection.EMPLOYEES,
                 AppSection.SETTINGS,

@@ -10,6 +10,7 @@ import com.peakdevcol.project.hotelmanagement.resources.nav_cash
 import com.peakdevcol.project.hotelmanagement.resources.nav_attendance
 import com.peakdevcol.project.hotelmanagement.resources.nav_attendance_review
 import com.peakdevcol.project.hotelmanagement.resources.nav_maintenance
+import com.peakdevcol.project.hotelmanagement.resources.nav_cleaning_reports
 import com.peakdevcol.project.hotelmanagement.resources.nav_lost_items
 import com.peakdevcol.project.hotelmanagement.resources.nav_cash_and_balance
 import com.peakdevcol.project.hotelmanagement.resources.nav_group_administration
@@ -35,6 +36,7 @@ fun AppSection.title(): StringResource = when (this) {
     AppSection.SCHEDULES -> Res.string.nav_schedules
     AppSection.ATTENDANCE_REVIEW -> Res.string.nav_attendance_review
     AppSection.MAINTENANCE -> Res.string.nav_maintenance
+    AppSection.CLEANING_REPORTS -> Res.string.nav_cleaning_reports
     AppSection.INVENTORY -> Res.string.menu_inventory
     AppSection.EMPLOYEES -> Res.string.menu_employees
     AppSection.SETTINGS -> Res.string.menu_settings
@@ -57,6 +59,7 @@ fun AppSection.icon(): DrawableResource = when (this) {
     AppSection.SCHEDULES -> MajesticIcons.calendar
     AppSection.ATTENDANCE_REVIEW -> MajesticIcons.editNote
     AppSection.MAINTENANCE -> MajesticIcons.timelapse
+    AppSection.CLEANING_REPORTS -> MajesticIcons.cleaning
     AppSection.INVENTORY -> MajesticIcons.inventory
     AppSection.EMPLOYEES -> MajesticIcons.employees
     AppSection.SETTINGS -> MajesticIcons.settings
@@ -73,6 +76,7 @@ fun AppSection.selectedIcon(): DrawableResource = when (this) {
     AppSection.SCHEDULES -> MajesticIcons.calendar
     AppSection.ATTENDANCE_REVIEW -> MajesticIcons.editNote
     AppSection.MAINTENANCE -> MajesticIcons.timelapse
+    AppSection.CLEANING_REPORTS -> MajesticIcons.cleaning
     AppSection.INVENTORY -> MajesticIcons.inventoryFilled
     AppSection.EMPLOYEES -> MajesticIcons.employeesFilled
     AppSection.SETTINGS -> MajesticIcons.settingsFilled

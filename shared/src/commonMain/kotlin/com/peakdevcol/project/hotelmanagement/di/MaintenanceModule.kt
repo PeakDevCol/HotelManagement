@@ -10,6 +10,8 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDuePreventive
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CurrentReportMonthUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadFreeDaysUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadMaintenanceReportUseCase
+import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.CleaningReportViewModel
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCleaningReportUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadRoomHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveMaintenancePlansUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomsUseCase
@@ -52,4 +54,14 @@ internal val maintenanceModule = module {
     viewModelOf(::MaintenanceViewModel)
     viewModelOf(::RoomHistoryViewModel)
     viewModelOf(::MaintenanceReportViewModel)
+    factory {
+        LoadCleaningReportUseCase(
+            taskReportRepository = get(),
+            roomTaskRepository = get(),
+            roomRepository = get(),
+            userRepository = get(),
+            settingsRepository = get(),
+        )
+    }
+    viewModelOf(::CleaningReportViewModel)
 }

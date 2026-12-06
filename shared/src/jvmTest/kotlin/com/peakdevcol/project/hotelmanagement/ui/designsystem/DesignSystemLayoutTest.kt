@@ -89,6 +89,8 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.PhotoTh
 import androidx.compose.runtime.remember
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.LostItemStateBadge
 import com.peakdevcol.project.hotelmanagement.domain.model.LostItemState
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MonthSwitcher
+import com.peakdevcol.project.hotelmanagement.domain.model.ReportMonth
 import kotlin.test.Test
 
 /**
@@ -318,6 +320,15 @@ class DesignSystemLayoutTest {
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun monthSwitcher() = checkEveryFrame("selector de mes") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MonthSwitcher(month = ReportMonth(2026, 9), canGoForward = true, onPrevious = {}, onNext = {})
+            MonthSwitcher(month = ReportMonth(2026, 12), canGoForward = false, onPrevious = {}, onNext = {}, note = "Actualizando el reporte del mes con los datos más recientes del servidor")
+            MonthSwitcher(month = null, canGoForward = false, onPrevious = {}, onNext = {})
         }
     }
 
