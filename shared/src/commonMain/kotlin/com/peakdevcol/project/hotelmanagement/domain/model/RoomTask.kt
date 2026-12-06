@@ -128,6 +128,8 @@ data class RoomTask(
     /** RF-LIM-05: why it was not done, and when, the server time. */
     val notDoneReason: NotDoneReason? = null,
     val notDoneAt: Instant? = null,
+    /** RF-LIM-04: the list of a cleaning, as its kind had it when it was created. */
+    val checklist: List<TaskChecklistItem> = emptyList(),
     /**
      * Decision 3A of the third PR of M14: the days someone wanted to block when other stays held
      * them. Reception sees it, moves the guests and blocks.
@@ -276,6 +278,9 @@ sealed class TaskError(message: String) : Exception(message) {
 
     /** Decision 1A of the third PR of M14. */
     data object InvalidBlockDates : TaskError("A block has from 1 to $MAX_BLOCK_NIGHTS nights and starts today or later")
+
+    /** RF-LIM-04: the required points of the list are marked before finishing. */
+    data object ChecklistIncomplete : TaskError("The required points of the list are not checked")
 
     /** Decision 3A of the third PR of M14: other stays hold these nights. [requested] when the block was left pending for reception. */
     data class NightsTaken(val nights: List<TakenNight>, val requested: Boolean) : TaskError("Other stays hold some of those nights")

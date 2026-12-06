@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
@@ -63,7 +64,7 @@ class CheckOutTest {
 
     private fun preparer(userId: String) = CheckInPreparer(FakeAuthRepository(userId), users, FakeGuestRepository())
 
-    private fun checkOut(userId: String = "reception") = CheckOutUseCase(preparer(userId), settings, checkOuts, DepartureCleaningPlanner(roomTasks), clock)
+    private fun checkOut(userId: String = "reception") = CheckOutUseCase(preparer(userId), settings, checkOuts, DepartureCleaningPlanner(roomTasks, FakeChecklistTemplateRepository()), clock)
 
     private fun refund(userId: String = "admin") = RegisterRefundUseCase(preparer(userId), stayPayments, clock)
 

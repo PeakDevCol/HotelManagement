@@ -181,6 +181,7 @@ internal class FirestoreRoomTaskRepository(
             HOUSEKEEPING_CHANGED_AT_FIELD to FieldValue.serverTimestamp,
             HOUSEKEEPING_TASK_FIELD to taskId,
             change.deepCleanedOn?.let { DEEP_CLEANING_SINCE_FIELD to it.isoText },
+            change.sheetsChangedOn?.let { SHEETS_CHANGED_ON_FIELD to it.isoText },
         )
         update(rooms.document(change.roomId), fields.toTypedArray())
     }

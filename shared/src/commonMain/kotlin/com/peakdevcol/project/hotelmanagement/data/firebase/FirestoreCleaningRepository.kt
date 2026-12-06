@@ -55,7 +55,13 @@ internal class FirestoreCleaningRepository(
                 val mark = days.document(day.date.isoText)
                 if (get(mark).exists) return@runTransaction Result.success(0)
                 day.tasks.forEach { task -> set(tasks.document(task.id), task.toNewDailyCleaningDto()) }
-                day.roomsStartingToCount.forEach { roomId -> update(rooms.document(roomId), DEEP_CLEANING_SINCE_FIELD to day.date.isoText) }
+                day.startingToCount.forEach { start ->
+                    val fields = listOfNotNull(
+                        (DEEP_CLEANING_SINCE_FIELD to day.date.isoText).takeIf { start.deepCleaning },
+                        (SHEETS_CHANGED_ON_FIELD to day.date.isoText).takeIf { start.sheets },
+                    )
+                    update(rooms.document(start.roomId), *fields.toTypedArray())
+                }
                 set(mark, CleaningDayDto(createdBy = day.createdBy, createdAt = Timestamp.ServerTimestamp))
                 Result.success(day.tasks.size)
             }

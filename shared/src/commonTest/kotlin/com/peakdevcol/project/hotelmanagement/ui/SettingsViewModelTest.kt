@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCleaningSettingsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.model.BackupError
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
 import com.peakdevcol.project.hotelmanagement.domain.model.SettingsError
@@ -38,6 +39,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
         SaveAttendanceRulesUseCase(auth, settings),
         SaveMaintenanceTimesUseCase(auth, settings),
         SavePhotoSettingsUseCase(auth, settings),
+        SaveCleaningSettingsUseCase(auth, settings),
         ExportBackupUseCase(backups),
     )
 
@@ -239,5 +241,31 @@ class SettingsViewModelTest : MainDispatcherTest() {
 
         assertTrue(viewModel.state.value.showPhotoError)
         assertEquals(200, settings.settings.value.maxPhotoKilobytes)
+    }
+
+    @Test
+    fun showsAndSavesTheParametersOfTheCleaningAndOpensTheLists() = runTest {
+        val viewModel = viewModel()
+        assertEquals(listOf("3", "30", "2", "90"), viewModel.state.value.let { listOf(it.sheetNightsText, it.deepDaysText, it.doNotDisturbHoursText, it.lostItemDaysText) })
+
+        viewModel.onIntent(SettingsIntent.DailyStayoverChange(false))
+        viewModel.onIntent(SettingsIntent.SheetNightsChange("4 noches"))
+        viewModel.onIntent(SettingsIntent.SaveCleaningSettings)
+
+        assertEquals(SettingsEffect.Saved, viewModel.effects.first())
+        assertEquals(false to 4, settings.settings.value.let { it.dailyStayover to it.sheetChangeEveryNights })
+        viewModel.onIntent(SettingsIntent.OpenChecklists)
+        assertEquals(SettingsEffect.NavigateToChecklists, viewModel.effects.first())
+    }
+
+    @Test
+    fun cleaningParametersOutOfRangeShowTheirError() {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(SettingsIntent.DeepDaysChange("5"))
+        viewModel.onIntent(SettingsIntent.SaveCleaningSettings)
+
+        assertTrue(viewModel.state.value.showCleaningError)
+        assertEquals(30, settings.settings.value.deepCleaningEveryDays)
     }
 }

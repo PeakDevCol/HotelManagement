@@ -3,8 +3,16 @@ package com.peakdevcol.project.hotelmanagement.domain.model
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
-/** RF-LIM-03: the housekeeping a step of a cleaning leaves its room in, and the day of a deep cleaning that ends. */
-data class HousekeepingChange(val roomId: String, val housekeeping: Housekeeping, val deepCleanedOn: CalendarDate? = null)
+/**
+ * RF-LIM-03: the housekeeping a step of a cleaning leaves its room in, the day of a deep cleaning
+ * that ends, and the day its sheets were changed (decision 3A of the second PR of M15).
+ */
+data class HousekeepingChange(
+    val roomId: String,
+    val housekeeping: Housekeeping,
+    val deepCleanedOn: CalendarDate? = null,
+    val sheetsChangedOn: CalendarDate? = null,
+)
 
 /** Section 8: the fixed id of a task of the day, so the same one is never created twice (RF-LIM-01). */
 fun dailyCleaningTaskId(roomId: String, date: CalendarDate, type: TaskType): String = "${roomId}_${date.isoText}_${type.name.lowercase()}"
@@ -24,6 +32,7 @@ fun cleaningTask(
     dueDate: CalendarDate? = null,
     reservationId: String? = null,
     sourceTaskId: String? = null,
+    checklist: List<TaskChecklistItem> = emptyList(),
 ) = RoomTask(
     id = id,
     roomId = roomId,
@@ -36,14 +45,18 @@ fun cleaningTask(
     dueDate = dueDate,
     reservationId = reservationId,
     sourceTaskId = sourceTaskId,
+    checklist = checklist,
 )
 
 /** Decision 8A of M15: when a cleaning left for "no molestar" shows again. */
 fun RoomTask.showsAgainAt(settings: HotelSettings): Instant? =
     notDoneAt?.takeIf { isWaitingToRetry }?.plus(settings.doNotDisturbHours.hours)
 
-/** What the first device of the operational day creates, in the name of [createdBy]: its cleanings and the rooms that start counting for the deep one. */
-data class DailyCleaning(val date: CalendarDate, val createdBy: String, val tasks: List<RoomTask>, val roomsStartingToCount: List<String>)
+/** A room that starts counting the days of its deep cleaning, the nights of its sheets, or both. */
+data class CountingStart(val roomId: String, val deepCleaning: Boolean, val sheets: Boolean)
+
+/** What the first device of the operational day creates, in the name of [createdBy]: its cleanings and the rooms that start counting. */
+data class DailyCleaning(val date: CalendarDate, val createdBy: String, val tasks: List<RoomTask>, val startingToCount: List<CountingStart>)
 
 /**
  * RF-LIM-01 with decisions 4A and 5A of M15 and 2A of its first PR. A stayover for each occupied
@@ -57,11 +70,16 @@ fun dailyCleaningOf(
     openTasks: List<RoomTask>,
     heldTonight: Set<String>,
     settings: HotelSettings,
+    templates: ChecklistTemplates,
     createdBy: String,
 ): DailyCleaning {
     val active = rooms.filter { it.active }
     val open = openTasks.filter { it.kind == TaskKind.CLEANING && it.isOpen }.map { it.roomId to it.type }.toSet()
-    fun newTask(room: Room, type: TaskType) = cleaningTask(dailyCleaningTaskId(room.id, today, type), room.id, type, createdBy, dueDate = today)
+    // Decision 3A of the second PR of M15: the stayover of a room whose sheets are due changes them too.
+    fun newTask(room: Room, type: TaskType): RoomTask {
+        val sheets = if (type == TaskType.STAYOVER && room.needsSheetChange(today, settings)) listOf(SHEET_CHANGE_ITEM) else emptyList()
+        return cleaningTask(dailyCleaningTaskId(room.id, today, type), room.id, type, createdBy, dueDate = today, checklist = templates.forNewTask(type, sheets))
+    }
     val stayovers = active
         .filter { settings.dailyStayover && it.occupancy == Occupancy.OCCUPIED && it.expectedCheckOutDate != today }
         .filter { (it.id to TaskType.STAYOVER) !in open }
@@ -70,7 +88,10 @@ fun dailyCleaningOf(
         .filter { room -> room.deepCleaningSince?.let { today >= it.plusDays(settings.deepCleaningEveryDays.toLong()) } == true }
         .filter { it.occupancy == Occupancy.VACANT && it.id !in heldTonight && (it.id to TaskType.DEEP) !in open }
         .map { newTask(it, TaskType.DEEP) }
-    return DailyCleaning(today, createdBy, stayovers + deep, active.filter { it.deepCleaningSince == null }.map { it.id })
+    val starting = active
+        .filter { it.deepCleaningSince == null || it.sheetsChangedOn == null }
+        .map { CountingStart(it.id, deepCleaning = it.deepCleaningSince == null, sheets = it.sheetsChangedOn == null) }
+    return DailyCleaning(today, createdBy, stayovers + deep, starting)
 }
 
 /**
@@ -79,10 +100,23 @@ fun dailyCleaningOf(
  */
 data class DepartureCleaning(val departure: RoomTask, val closedStayover: RoomTask?, val closingEvent: TaskEvent?)
 
-fun departureCleaningOf(roomId: String, reservationId: String, openTasks: List<RoomTask>, by: String): DepartureCleaning {
+fun departureCleaningOf(
+    roomId: String,
+    reservationId: String,
+    openTasks: List<RoomTask>,
+    by: String,
+    templates: ChecklistTemplates = ChecklistTemplates(),
+): DepartureCleaning {
     val stayover = openTasks.firstOrNull { it.roomId == roomId && it.type == TaskType.STAYOVER && it.isOpen }
     return DepartureCleaning(
-        departure = cleaningTask(departureTaskId(roomId, reservationId), roomId, TaskType.DEPARTURE, by, reservationId = reservationId),
+        departure = cleaningTask(
+            departureTaskId(roomId, reservationId),
+            roomId,
+            TaskType.DEPARTURE,
+            by,
+            reservationId = reservationId,
+            checklist = templates.forNewTask(TaskType.DEPARTURE),
+        ),
         closedStayover = stayover,
         closingEvent = stayover?.let { TaskEvent(id = newId(), type = TaskEventType.NOT_DONE, by = by, notDoneReason = NotDoneReason.GUEST_LEFT) },
     )

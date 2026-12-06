@@ -93,6 +93,7 @@ import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksScreen
 import com.peakdevcol.project.hotelmanagement.ui.schedules.SchedulesScreen
 import com.peakdevcol.project.hotelmanagement.ui.hotelzone.HotelZoneScreen
 import com.peakdevcol.project.hotelmanagement.ui.settings.SettingsScreen
+import com.peakdevcol.project.hotelmanagement.ui.settings.ChecklistsScreen
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -311,11 +312,13 @@ private fun MainNavHost(
             SettingsScreen(
                 onOpenHotelZone = { navController.navigate(HotelZoneRoute) },
                 onOpenDevices = { navController.navigate(DevicesRoute) },
+                onOpenChecklists = { navController.navigate(ChecklistsRoute) },
                 onBack = backToMore(AppSection.SETTINGS),
             )
         }
         composable<HotelZoneRoute> { HotelZoneScreen(onBack = back) }
         composable<DevicesRoute> { DevicesScreen(onBack = back) }
+        composable<ChecklistsRoute> { ChecklistsScreen(onBack = back) }
         composable<MoreRoute> {
             MoreScreen(
                 state = state,

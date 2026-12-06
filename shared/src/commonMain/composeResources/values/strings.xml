@@ -1366,4 +1366,32 @@
     <string name="task_retry_from">Con “no molestar”: vuelve a aparecer a las %1$s.</string>
     <string name="task_event_not_done">No realizada por %1$s: %2$s</string>
     <string name="task_event_prioritized">Marcada urgente por %1$s</string>
+    <!-- M15, segundo PR: listas de chequeo y parámetros de limpieza -->
+    <string name="task_error_checklist">Marca los puntos obligatorios de la lista para terminar.</string>
+    <string name="task_checklist">Lista · %1$d de %2$d</string>
+    <string name="task_checklist_required">Obligatorio</string>
+    <string name="task_checklist_pending">Marca los puntos obligatorios de la lista para terminar.</string>
+    <string name="task_checklist_start_hint">Inicia la limpieza para marcar la lista.</string>
+    <string name="settings_cleaning_title">Limpieza</string>
+    <string name="settings_cleaning_hint">Los repasos, el cambio de sábanas, la limpieza profunda, el “no molestar” y los objetos olvidados.</string>
+    <string name="settings_daily_stayover">Repaso diario de las ocupadas</string>
+    <string name="settings_daily_stayover_help">Cada día se crea un repaso para cada habitación ocupada que no sale ese día.</string>
+    <string name="settings_sheet_nights">Sábanas cada (noches)</string>
+    <string name="settings_deep_days">Profunda cada (días)</string>
+    <string name="settings_dnd_hours">No molestar (horas)</string>
+    <string name="settings_lost_item_days">Objetos olvidados (días)</string>
+    <string name="settings_cleaning_error">Sábanas de 1 a 14 noches, profunda de 7 a 180 días, “no molestar” de 1 a 12 horas y objetos olvidados de 30 a 365 días.</string>
+    <string name="settings_checklists">Listas de chequeo</string>
+    <string name="checklists_title">Listas de chequeo</string>
+    <string name="checklists_hint">Los cambios aplican a las limpiezas que se creen desde ahora. Los puntos obligatorios se marcan para poder terminar.</string>
+    <string name="checklists_item">Punto %1$d</string>
+    <string name="checklists_required">Obligatorio</string>
+    <string name="checklists_move_up">Subir</string>
+    <string name="checklists_move_down">Bajar</string>
+    <string name="checklists_remove">Quitar</string>
+    <string name="checklists_add">Agregar punto</string>
+    <string name="checklists_discard">Descartar</string>
+    <string name="checklists_saved">Se guardó la lista</string>
+    <string name="checklists_error">Cada punto necesita un texto, y una lista tiene como máximo 30.</string>
+    <string name="checklists_load_error">No se pudieron cargar las listas</string>
 </resources>

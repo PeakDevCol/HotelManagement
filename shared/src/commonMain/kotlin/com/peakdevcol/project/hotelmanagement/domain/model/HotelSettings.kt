@@ -35,8 +35,11 @@ data class HotelSettings(
      * room gets a deep cleaning, and after how many hours a room with "no molestar" shows again.
      */
     val dailyStayover: Boolean = true,
+    val sheetChangeEveryNights: Int = DEFAULT_SHEET_CHANGE_EVERY_NIGHTS,
     val deepCleaningEveryDays: Int = DEFAULT_DEEP_CLEANING_EVERY_DAYS,
     val doNotDisturbHours: Int = DEFAULT_DO_NOT_DISTURB_HOURS,
+    /** RF-LIM-07: the days a forgotten object is kept before it can be discarded. */
+    val lostItemDays: Int = DEFAULT_LOST_ITEM_DAYS,
     /** Who made the last change and when. Both are null while nobody has changed the defaults. */
     val updatedBy: String? = null,
     val updatedAt: Instant? = null,
@@ -69,6 +72,14 @@ data class HotelSettings(
         val PHOTO_RETENTION_DAYS_RANGE = 30..365
         const val DEFAULT_DEEP_CLEANING_EVERY_DAYS = 30
         const val DEFAULT_DO_NOT_DISTURB_HOURS = 2
+        const val DEFAULT_SHEET_CHANGE_EVERY_NIGHTS = 3
+        const val DEFAULT_LOST_ITEM_DAYS = 90
+
+        // Decision 10A of M15.
+        val SHEET_CHANGE_NIGHTS_RANGE = 1..14
+        val DEEP_CLEANING_DAYS_RANGE = 7..180
+        val DO_NOT_DISTURB_HOURS_RANGE = 1..12
+        val LOST_ITEM_DAYS_RANGE = 30..365
     }
 }
 
@@ -84,6 +95,8 @@ sealed class SettingsError(message: String) : Exception(message) {
     data object InvalidZone : SettingsError("The location, radius or accuracy are out of range")
     data object InvalidPhotoSettings : SettingsError("The size or the days of the photos are out of range")
     data object InvalidMaintenanceTimes : SettingsError("The hours or the days to start a maintenance are out of range")
+    data object InvalidCleaningSettings : SettingsError("The nights, days or hours of the cleaning are out of range")
+    data object InvalidChecklist : SettingsError("Each point needs a text, and a list has at most $MAX_CHECKLIST_ITEMS")
     data object NoSession : SettingsError("There is no logged-in employee")
     data object NotAllowed : SettingsError("Only an administrator changes the settings")
     data object Network : SettingsError("The server could not be reached")

@@ -20,6 +20,13 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.formatBogotaDateTime
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.task_checklist_start_hint
+import com.peakdevcol.project.hotelmanagement.resources.task_checklist_pending
+import com.peakdevcol.project.hotelmanagement.resources.task_checklist_required
+import com.peakdevcol.project.hotelmanagement.resources.task_checklist
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FieldLabel
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticCheckRow
+import com.peakdevcol.project.hotelmanagement.domain.model.hasRequiredPending
 import com.peakdevcol.project.hotelmanagement.resources.task_not_done_help
 import com.peakdevcol.project.hotelmanagement.resources.task_not_done_dnd_help
 import com.peakdevcol.project.hotelmanagement.resources.task_not_done_title
@@ -192,6 +199,7 @@ fun TaskDetailFields(listing: TaskListing, state: TasksState, onIntent: (TasksIn
         }
     }
     if (task.type == TaskType.PREVENTIVE) PreventiveFreeDays(load = state.freeDays?.takeIf { it.taskId == task.id }, onIntent = onIntent)
+    if (task.checklist.isNotEmpty()) TaskChecklist(listing = listing, state = state, onIntent = onIntent)
     TaskPhoto(listing = listing, state = state, onIntent = onIntent)
     TaskActions(listing = listing, state = state, onIntent = onIntent)
     // RF-LIM-06: a damage found while cleaning is reported with the room already chosen.
@@ -204,6 +212,31 @@ fun TaskDetailFields(listing: TaskListing, state: TasksState, onIntent: (TasksIn
         )
     }
     TaskHistoryList(state)
+}
+
+/**
+ * RF-LIM-04 with decision 4A of the second PR of M15: the list of the cleaning. Who has it checks
+ * its points while it is in progress; the rest see how it goes.
+ */
+@Composable
+private fun TaskChecklist(listing: TaskListing, state: TasksState, onIntent: (TasksIntent) -> Unit) {
+    val task = listing.task
+    val canCheck = task.state == TaskState.IN_PROGRESS && task.assignedTo == state.board.user?.id
+    Column {
+        FieldLabel(text = stringResource(Res.string.task_checklist, task.checklist.count { it.done }, task.checklist.size))
+        if (!canCheck && task.isOpen && task.assignedTo == state.board.user?.id) {
+            Text(text = stringResource(Res.string.task_checklist_start_hint), style = MajesticTheme.typography.caption, color = MajesticTheme.colors.inkMuted)
+        }
+        task.checklist.forEachIndexed { index, item ->
+            MajesticCheckRow(
+                title = item.text,
+                help = if (item.required) stringResource(Res.string.task_checklist_required) else null,
+                checked = item.done,
+                onCheckedChange = { onIntent(TasksIntent.ToggleChecklistItem(task.id, index)) },
+                enabled = canCheck,
+            )
+        }
+    }
 }
 
 /**
@@ -238,7 +271,20 @@ private fun TaskActions(listing: TaskListing, state: TasksState, onIntent: (Task
                 Text(text = stringResource(Res.string.task_take_hint), style = typography.caption, color = colors.inkMuted)
             }
             TaskAction.START -> MainActionButton(stringResource(Res.string.task_start), MajesticIcons.timelapse, working) { onIntent(TasksIntent.Start(taskId)) }
-            TaskAction.FINISH -> MainActionButton(stringResource(Res.string.task_finish), MajesticIcons.checkCircle, working) { onIntent(TasksIntent.OpenFinish(taskId)) }
+            // RF-LIM-04: a cleaning finishes once its required points are checked.
+            TaskAction.FINISH -> Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+                val pending = listing.task.hasRequiredPending
+                MajesticButton(
+                    text = stringResource(Res.string.task_finish),
+                    onClick = { onIntent(TasksIntent.OpenFinish(taskId)) },
+                    size = ButtonSize.Large,
+                    icon = MajesticIcons.checkCircle,
+                    loading = working,
+                    enabled = !working && !pending,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (pending) Text(text = stringResource(Res.string.task_checklist_pending), style = typography.caption, color = colors.inkMuted)
+            }
             TaskAction.NOT_DONE -> MajesticButton(
                 text = stringResource(Res.string.task_not_done),
                 onClick = { onIntent(TasksIntent.OpenNotDone(taskId)) },

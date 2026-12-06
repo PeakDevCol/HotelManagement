@@ -1,6 +1,11 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
+import com.peakdevcol.project.hotelmanagement.domain.model.ChecklistTemplates
 import com.peakdevcol.project.hotelmanagement.domain.model.DepartureCleaning
+import com.peakdevcol.project.hotelmanagement.domain.model.changesSheets
+import com.peakdevcol.project.hotelmanagement.domain.model.hasRequiredPending
+import com.peakdevcol.project.hotelmanagement.domain.repository.ChecklistProgressRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.ChecklistTemplateRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.HousekeepingChange
 import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
@@ -22,8 +27,10 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.SettingsReposito
 import kotlinx.coroutines.flow.first
 
 /**
- * RF-LIM-03 with decision 3A of the first PR of M15: finishing a cleaning is one touch and leaves
- * its room clean; a deep one restarts its days (5A of M15). It works without connection (RNF-04).
+ * RF-LIM-03 with decision 3A of the first PR of M15: finishing a cleaning is one touch, once the
+ * required points of its list are checked (RF-LIM-04), and leaves its room clean. A deep one
+ * restarts its days (5A of M15), and the ones that change the sheets restart their nights (3A of
+ * the second PR). It works without connection (RNF-04).
  */
 class FinishCleaningUseCase(
     private val stepRunner: TaskStepRunner,
@@ -31,8 +38,14 @@ class FinishCleaningUseCase(
 ) {
     suspend operator fun invoke(task: RoomTask): Result<Unit> {
         if (task.kind != TaskKind.CLEANING) return Result.failure(TaskError.Changed)
-        val deepCleanedOn = if (task.type == TaskType.DEEP) hotelToday.date() else null
-        val room = HousekeepingChange(task.roomId, Housekeeping.CLEAN, deepCleanedOn)
+        if (task.hasRequiredPending) return Result.failure(TaskError.ChecklistIncomplete)
+        val today = hotelToday.date()
+        val room = HousekeepingChange(
+            roomId = task.roomId,
+            housekeeping = Housekeeping.CLEAN,
+            deepCleanedOn = today.takeIf { task.type == TaskType.DEEP },
+            sheetsChangedOn = today.takeIf { task.changesSheets },
+        )
         return stepRunner.run(task, TaskAction.FINISH) { event -> TaskStep.Finish(event, resolution = null, photoId = task.photoId, room = room) }
     }
 }
@@ -46,6 +59,24 @@ class MarkNotDoneUseCase(private val stepRunner: TaskStepRunner) {
         if (reason == NotDoneReason.GUEST_LEFT) return Result.failure(TaskError.NotAllowed)
         val room = task.housekeepingChange(Housekeeping.DIRTY)?.takeIf { task.state == TaskState.IN_PROGRESS }
         return stepRunner.run(task, TaskAction.NOT_DONE) { event -> TaskStep.NotDone(event.copy(notDoneReason = reason), reason, room) }
+    }
+}
+
+/**
+ * RF-LIM-04 with decision 4A of the second PR of M15: who has the cleaning in progress checks or
+ * unchecks a point of its list, saved at once and also without connection. It is not a change of
+ * the cleaning, so it leaves no event in its history.
+ */
+class CheckItemUseCase(
+    private val stepRunner: TaskStepRunner,
+    private val checklistProgressRepository: ChecklistProgressRepository,
+) {
+    suspend operator fun invoke(task: RoomTask, index: Int): Result<Unit> {
+        val user = stepRunner.currentEmployee().getOrElse { return Result.failure(it) }
+        val item = task.checklist.getOrNull(index) ?: return Result.failure(TaskError.Changed)
+        if (task.kind != TaskKind.CLEANING || task.state != TaskState.IN_PROGRESS || task.assignedTo != user.id) return Result.failure(TaskError.Changed)
+        val checklist = task.checklist.toMutableList().apply { set(index, item.copy(done = !item.done)) }
+        return checklistProgressRepository.saveChecklist(task.id, checklist)
     }
 }
 
@@ -66,6 +97,7 @@ class CreateDailyCleaningTasksUseCase(
     private val roomTaskRepository: RoomTaskRepository,
     private val roomNightRepository: RoomNightRepository,
     private val settingsRepository: SettingsRepository,
+    private val checklistTemplateRepository: ChecklistTemplateRepository,
     private val hotelToday: HotelToday,
 ) {
     suspend operator fun invoke(): Result<Int> {
@@ -80,6 +112,7 @@ class CreateDailyCleaningTasksUseCase(
                 openTasks = roomTaskRepository.observeOpenTasks().first(),
                 heldTonight = heldTonight,
                 settings = settingsRepository.observeSettings().first(),
+                templates = ChecklistTemplates(checklistTemplateRepository.observeTemplates().first()),
                 createdBy = userId,
             )
         }.getOrElse { return Result.failure(TaskError.NoConnection) }
@@ -88,8 +121,15 @@ class CreateDailyCleaningTasksUseCase(
 }
 
 /** RF-LIM-01 with decision 6A of M15: the cleaning of a room that a stay leaves, from the open tasks of the device. */
-class DepartureCleaningPlanner(private val roomTaskRepository: RoomTaskRepository) {
-    // Without the open tasks the departure is still created; only its stayover stays open.
-    suspend fun forRoomLeft(roomId: String, reservationId: String, by: String): DepartureCleaning =
-        departureCleaningOf(roomId, reservationId, runCatching { roomTaskRepository.observeOpenTasks().first() }.getOrDefault(emptyList()), by)
+class DepartureCleaningPlanner(
+    private val roomTaskRepository: RoomTaskRepository,
+    private val checklistTemplateRepository: ChecklistTemplateRepository,
+) {
+    // Without the open tasks the departure is still created and only its stayover stays open;
+    // without the saved lists it takes the basic one.
+    suspend fun forRoomLeft(roomId: String, reservationId: String, by: String): DepartureCleaning {
+        val openTasks = runCatching { roomTaskRepository.observeOpenTasks().first() }.getOrDefault(emptyList())
+        val templates = ChecklistTemplates(runCatching { checklistTemplateRepository.observeTemplates().first() }.getOrDefault(emptyMap()))
+        return departureCleaningOf(roomId, reservationId, openTasks, by, templates)
+    }
 }

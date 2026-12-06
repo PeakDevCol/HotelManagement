@@ -17,6 +17,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDailyCleaningTasksUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckItemUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishCleaningUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNotDoneUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.PrioritizeTaskUseCase
@@ -81,6 +82,7 @@ class TasksViewModel(
     private val markNotDone: MarkNotDoneUseCase,
     private val prioritizeTask: PrioritizeTaskUseCase,
     createDailyCleaningTasks: CreateDailyCleaningTasksUseCase,
+    private val checkItem: CheckItemUseCase,
     minuteTicks: Flow<Instant> = everyMinute(),
     private val clock: Clock = Clock.System,
 ) : ViewModel() {
@@ -146,6 +148,7 @@ class TasksViewModel(
             is TasksIntent.SelectNotDoneReason -> editForm { (it as? TaskForm.NotDone)?.copy(reason = intent.reason, error = null) }
             is TasksIntent.Prioritize -> act(intent.taskId, TaskAction.PRIORITIZE) { prioritizeTask(it) }
             is TasksIntent.SelectKind -> _state.update { it.copy(kindFilter = intent.kind) }
+            is TasksIntent.ToggleChecklistItem -> toggleItem(intent.taskId, intent.index)
             TasksIntent.SubmitForm -> submitForm()
             TasksIntent.DismissForm -> closeForm()
             is TasksIntent.ReportDamage -> if (_state.value.canReport) {
@@ -255,6 +258,14 @@ class TasksViewModel(
             val error = attachPhoto(listing.task, jpeg).exceptionOrNull()?.let { it as? TaskError ?: TaskError.Unknown }
             _state.update { it.copy(isPreparingPhoto = false) }
             _effects.send(if (error == null) TasksEffect.Done(TaskAction.ATTACH_PHOTO, listing.roomNumber) else TasksEffect.Failed(error))
+        }
+    }
+
+    // Decision 4A of the second PR of M15: saved at once and silently; the list shows it from the task itself.
+    private fun toggleItem(taskId: String, index: Int) {
+        val task = _state.value.board.listingOf(taskId)?.task ?: return
+        viewModelScope.launch {
+            checkItem(task, index).onFailure { error -> _effects.send(TasksEffect.Failed(error as? TaskError ?: TaskError.Unknown)) }
         }
     }
 

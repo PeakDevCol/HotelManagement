@@ -24,4 +24,5 @@ internal object FirestorePaths {
     const val PHOTOS = "Photos"
     const val MAINTENANCE_PLANS = "MaintenancePlans"
     const val CLEANING_DAYS = "CleaningDays"
+    const val CHECKLIST_TEMPLATES = "ChecklistTemplates"
 }

@@ -194,6 +194,9 @@ sealed interface TasksIntent {
     /** RF-LIM-02 with decision 7A of M15. */
     data class Prioritize(val taskId: String) : TasksIntent
     data class SelectKind(val kind: TaskKind?) : TasksIntent
+
+    /** RF-LIM-04: checks or unchecks a point of the list of a cleaning in progress. */
+    data class ToggleChecklistItem(val taskId: String, val index: Int) : TasksIntent
     data object SubmitForm : TasksIntent
     data object DismissForm : TasksIntent
     /** RF-MAN-01, or RF-LIM-06 from a cleaning, with its room already chosen. */

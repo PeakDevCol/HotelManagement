@@ -26,6 +26,17 @@ import com.peakdevcol.project.hotelmanagement.domain.model.formatBogotaDateTime
 import com.peakdevcol.project.hotelmanagement.domain.model.formatThousands
 import com.peakdevcol.project.hotelmanagement.domain.model.formatTimeOfDay
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.checklists_error
+import com.peakdevcol.project.hotelmanagement.resources.settings_checklists
+import com.peakdevcol.project.hotelmanagement.resources.settings_cleaning_error
+import com.peakdevcol.project.hotelmanagement.resources.settings_lost_item_days
+import com.peakdevcol.project.hotelmanagement.resources.settings_dnd_hours
+import com.peakdevcol.project.hotelmanagement.resources.settings_deep_days
+import com.peakdevcol.project.hotelmanagement.resources.settings_sheet_nights
+import com.peakdevcol.project.hotelmanagement.resources.settings_daily_stayover_help
+import com.peakdevcol.project.hotelmanagement.resources.settings_daily_stayover
+import com.peakdevcol.project.hotelmanagement.resources.settings_cleaning_hint
+import com.peakdevcol.project.hotelmanagement.resources.settings_cleaning_title
 import com.peakdevcol.project.hotelmanagement.resources.devices_title
 import com.peakdevcol.project.hotelmanagement.resources.employee_error_network
 import com.peakdevcol.project.hotelmanagement.resources.employee_error_unknown
@@ -84,6 +95,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListDiv
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListGroup
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticSwitchRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticIcon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTextField
@@ -106,6 +118,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun SettingsScreen(
     onOpenHotelZone: () -> Unit,
     onOpenDevices: () -> Unit,
+    onOpenChecklists: () -> Unit,
     onBack: (() -> Unit)? = null,
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
@@ -117,6 +130,7 @@ fun SettingsScreen(
             when (effect) {
                 SettingsEffect.NavigateToHotelZone -> onOpenHotelZone()
                 SettingsEffect.NavigateToDevices -> onOpenDevices()
+                SettingsEffect.NavigateToChecklists -> onOpenChecklists()
                 else -> effect.message()?.let { messages.show(it) }
             }
         }
@@ -154,6 +168,7 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, on
                     AttendanceRules(state = state, onIntent = onIntent)
                     MaintenanceTimes(state = state, onIntent = onIntent)
                     PhotoSettings(state = state, onIntent = onIntent)
+                    CleaningSettings(state = state, onIntent = onIntent)
                     MarkingPlaces(state = state, onIntent = onIntent)
                     Backup(state = state, onIntent = onIntent)
                 }
@@ -324,6 +339,44 @@ private fun PhotoSettings(state: SettingsState, onIntent: (SettingsIntent) -> Un
     }
 }
 
+/** Decision 10A of M15: the parameters of the cleaning, and the lists of each kind (RF-LIM-04). */
+@Composable
+private fun CleaningSettings(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
+    SectionCard(title = stringResource(Res.string.settings_cleaning_title), help = stringResource(Res.string.settings_cleaning_hint)) {
+        MajesticSwitchRow(
+            title = stringResource(Res.string.settings_daily_stayover),
+            help = stringResource(Res.string.settings_daily_stayover_help),
+            checked = state.dailyStayover,
+            onCheckedChange = { onIntent(SettingsIntent.DailyStayoverChange(it)) },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3)) {
+            NumberField(state.sheetNightsText, stringResource(Res.string.settings_sheet_nights), { onIntent(SettingsIntent.SheetNightsChange(it)) }, state.showCleaningError, Modifier.weight(1f))
+            NumberField(state.deepDaysText, stringResource(Res.string.settings_deep_days), { onIntent(SettingsIntent.DeepDaysChange(it)) }, state.showCleaningError, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3)) {
+            NumberField(state.doNotDisturbHoursText, stringResource(Res.string.settings_dnd_hours), { onIntent(SettingsIntent.DoNotDisturbHoursChange(it)) }, state.showCleaningError, Modifier.weight(1f))
+            NumberField(state.lostItemDaysText, stringResource(Res.string.settings_lost_item_days), { onIntent(SettingsIntent.LostItemDaysChange(it)) }, state.showCleaningError, Modifier.weight(1f))
+        }
+        if (state.showCleaningError) {
+            Text(text = stringResource(Res.string.settings_cleaning_error), style = MajesticTheme.typography.caption, color = MajesticTheme.colors.danger)
+        }
+        MajesticButton(
+            text = stringResource(Res.string.save),
+            onClick = { onIntent(SettingsIntent.SaveCleaningSettings) },
+            enabled = !state.isWorking,
+            loading = state.isSavingCleaning,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        MajesticButton(
+            text = stringResource(Res.string.settings_checklists),
+            onClick = { onIntent(SettingsIntent.OpenChecklists) },
+            style = ButtonStyle.Outline,
+            icon = MajesticIcons.checkCircle,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
 /** RF-ASI-10 and RF-ASI-11: where the attendance is marked, each in its own screen. */
 @Composable
 private fun MarkingPlaces(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
@@ -396,7 +449,7 @@ private fun Backup(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
 private const val BACKUP_DATE_EXAMPLE = "2026-11-01"
 
 private suspend fun SettingsEffect.message(): String? = when (this) {
-    SettingsEffect.NavigateToHotelZone, SettingsEffect.NavigateToDevices -> null
+    SettingsEffect.NavigateToHotelZone, SettingsEffect.NavigateToDevices, SettingsEffect.NavigateToChecklists -> null
     SettingsEffect.Saved -> getString(Res.string.settings_saved)
     is SettingsEffect.SaveFailed -> getString(
         when (error) {
@@ -404,6 +457,8 @@ private suspend fun SettingsEffect.message(): String? = when (this) {
             SettingsError.InvalidAttendanceRules -> Res.string.settings_attendance_error
             SettingsError.InvalidMaintenanceTimes -> Res.string.settings_maintenance_error
             SettingsError.InvalidPhotoSettings -> Res.string.settings_photos_error
+            SettingsError.InvalidCleaningSettings -> Res.string.settings_cleaning_error
+            SettingsError.InvalidChecklist -> Res.string.checklists_error
             SettingsError.InvalidZone -> Res.string.hotel_zone_error
             SettingsError.NoSession -> Res.string.order_error_no_session
             SettingsError.NotAllowed -> Res.string.settings_not_allowed
