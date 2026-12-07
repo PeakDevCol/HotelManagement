@@ -9,7 +9,7 @@
 
 > **Cómo leer este documento.**
 > El alcance de la app quedó cerrado el 2026-11-02 y se construye en cuatro fases ([sección 5](#5-alcance-por-fase)).
-> El hotel recibe la app una sola vez, con las cuatro fases terminadas: la versión 1.0.0 (M16, [sección 10](#10-hoja-de-ruta)). Cómo se valida antes de entregarla, con un piloto u otras pruebas, se planea cuando estén hechos todos los requisitos (decisión del 2026-12-02).
+> El hotel recibe la app una sola vez, con las cuatro fases terminadas: la versión 1.0.0 (M16, [sección 10](#10-hoja-de-ruta)). Se valida con un piloto de dos semanas en todo el hotel, según el plan de M16 (decisiones 1A a 8A de M16 y `docs/PILOT.md`).
 > Lo que sale del código actual se escribe como hecho. Lo demás es el diseño acordado.
 > Los valores marcados como **por defecto** los puede cambiar el administrador ([P33](#12-preguntas-abiertas), RF-EMP-06).
 > Lo que todavía hay que comprobar técnicamente está en la [sección 12](#12-preguntas-abiertas) como validaciones (V1 a V8), cada una con el hito en que se resuelve.
@@ -190,7 +190,7 @@ Alcance cerrado el 2026-11-02. Las fases ordenan la construcción, y el hotel la
 | Cargo de consumos a la habitación | | | | | ✅ (P16) |
 | Notas en el pedido (por ejemplo, "sin hielo") | | | | | ✅ |
 
-La distribución en Android y escritorio, las pruebas en dispositivos reales y el piloto se hacen una sola vez, en M16, con las cuatro fases terminadas. Su forma se define en un plan al terminar M15 (decisión del 2026-12-02).
+La distribución en Android y escritorio, las pruebas en dispositivos reales y el piloto se hacen una sola vez, en M16, con las cuatro fases terminadas. Su forma la define el plan de M16 del 2026-12-07 (decisiones 1A a 8A de M16), con la guía `docs/PILOT.md`.
 
 ## 6. Requisitos funcionales
 
@@ -641,7 +641,7 @@ Como no hay datos productivos ([P9](#12-preguntas-abiertas)), el modelo objetivo
 ## 10. Hoja de ruta
 
 Cada hito sale de `develop` en su propia rama y vuelve con un PR, y empieza resolviendo sus validaciones de la [sección 12](#12-preguntas-abiertas).
-Las fases ordenan la construcción. El hotel no recibe la app hasta M16, que la entrega completa como la versión 1.0.0 (decisión del 2026-11-17). M16 no se planea todavía: primero se terminan todos los requisitos, y al terminar M15 se hace un plan de validación (decisión del 2026-12-02).
+Las fases ordenan la construcción. El hotel no recibe la app hasta M16, que la entrega completa como la versión 1.0.0 (decisión del 2026-11-17). Con todos los requisitos terminados, M16 se planeó el 2026-12-07 (decisiones 1A a 8A de M16, y la guía `docs/PILOT.md`).
 
 | Hito | Fase | Rama | Contenido | Depende de |
 |---|---|---|---|---|
@@ -661,12 +661,12 @@ Las fases ordenan la construcción. El hotel no recibe la app hasta M16, que la 
 | M13 | — | — | Era la salida de la fase 3 con un piloto en recepción. Se unió a M16. | — |
 | M14 | 4 | `feature/maintenance-1` a `-5` | RF-TAR-01 a RF-TAR-09 y RF-MAN-01 a RF-MAN-06, en cinco PR (decisión 1A de M14): reportar un daño, la lista, tomar, iniciar, devolver, terminar sin bloqueo, sin conexión y cancelar (RF-MAN-01, RF-TAR-01, 03, 05 y 06); asignar, proveedor externo, avisos de urgencia y tiempos objetivo (RF-TAR-02, RF-MAN-02 y 04); bloqueos y el estado de la habitación (RF-MAN-03, RF-TAR-04 y RF-MAN-05); fotos (RF-TAR-07); y preventivo, historial por habitación y reportes (RF-MAN-06, RF-TAR-08 y RF-TAR-09). Validación V7, resuelta. | M11 |
 | M15 | 4 | `feature/housekeeping-1` a `-4` | RF-LIM-01 a RF-LIM-07 y los reportes de limpieza de RF-TAR-09, en cuatro PR (decisión 1A de M15): tareas de limpieza y su ciclo (RF-LIM-01, 02, 03, 05 y 06); listas de chequeo y parámetros (RF-LIM-04); objetos olvidados (RF-LIM-07); y reportes de limpieza (RF-TAR-09). | M12 y M14 |
-| M16 | Todas | `release/1.0.0` | Validación y salida a producción de la versión 1.0.0, con las cuatro fases. **Se planea al terminar M15** (decisión del 2026-12-02): el plan define cómo y dónde se hace el piloto, qué flujos se prueban u optimizan y cómo se sale a producción. Lo que sigue son insumos para ese plan, no compromisos: pruebas en dispositivos reales (Android, Windows e iOS con sesión iniciada), S4, APK firmado con la llave de producción, instalador `.msi` generado en Windows con los módulos de Java que necesitan Firebase y la app, versión visible en el menú, guía del piloto en `docs/`, piloto de 1 a 2 semanas, distribución en Android y escritorio (P10 y P22), etiqueta `v1.0.0` y merge a `main`. Validaciones V4 y V5 (precisión del GPS en el hotel). | M5, M8 y M15 |
+| M16 | Todas | `feature/release-prep` y `release/1.0.0` | Validación y salida a producción de la versión 1.0.0, con las cuatro fases, según el plan del 2026-12-07 (decisiones 1A a 8A de M16) y la guía `docs/PILOT.md`. Primero, un PR de preparación hacia `develop`: la versión visible en "Más" y en la navegación lateral, el APK firmado con la llave de producción, el instalador `.msi` con los módulos de Java que necesita Firebase y su flujo de GitHub Actions, la guía del piloto y la estimación de lecturas (V4). Después, el piloto de dos semanas en todo el hotel, en la rama `release/1.0.0` con versiones 0.9.N, y la salida a producción con la etiqueta `v1.0.0` y el merge a `main`. Validaciones V4 y V5 (precisión del GPS en el hotel), que se miden durante el piloto. | M5, M8 y M15 |
 | M17 | 1 | `feature/design-system-1` y `-2` | Sistema de diseño Majestic (RNF-18). Primer PR: colores claro y oscuro, letra Manrope, íconos, componentes y pruebas de diseño. Segundo PR: navegación por rol y área, y las pantallas de la fase 1 con el diseño nuevo, con cobro desde En curso y propina sugerida (RF-CUR-05, RF-AUTH-05 y RF-EMP-05). | M6 |
 
-**Estado al 2026-12-06:** las fases 1 a 3 están terminadas y fusionadas en `develop`, y M17, el diseño nuevo, también: son 77 de los 99 requisitos vigentes de la sección 6. La fase 1 (M1 a M6) se cerró el 2026-11-17 y M17 el 2026-11-20; la fase 2, con M8 (asistencia, tres PR), el 2026-11-21; y la fase 3, con M10 (habitaciones), M11 (reservas, tres PR) y M12 (estadías, cuatro PR, el último fusionado el 2026-12-01). Faltan los 22 requisitos de la fase 4: M14 (RF-TAR-01 a 09 y RF-MAN-01 a 06) y M15 (RF-LIM-01 a 07). M14 empezó el 2026-12-02, en cinco PR; el primero (RF-MAN-01, RF-TAR-01, 03, 05 y 06) lleva el total a 82; el segundo (RF-TAR-02, RF-MAN-02 y RF-MAN-04), a 85; el tercero (RF-MAN-03, RF-TAR-04 y RF-MAN-05), a 88; el cuarto (RF-TAR-07), a 89, y el quinto (RF-MAN-06, RF-TAR-08 y los reportes de mantenimiento de RF-TAR-09), a 91. Con él, M14 queda completo; RF-TAR-09 se cierra con los reportes de limpieza de M15 (decisión 8A de M14). M15 empezó el 2026-12-05, en cuatro PR; el primero (RF-LIM-01, 02, 03, 05 y 06) lleva el total a 96, el segundo (RF-LIM-04), a 97, el tercero (RF-LIM-07), a 98, y el cuarto (los reportes de limpieza de RF-TAR-09), a 99. Con él, M15 queda completo y están hechos los 99 requisitos; lo que sigue es planear M16, el piloto.
+**Estado al 2026-12-06:** las fases 1 a 3 están terminadas y fusionadas en `develop`, y M17, el diseño nuevo, también: son 77 de los 99 requisitos vigentes de la sección 6. La fase 1 (M1 a M6) se cerró el 2026-11-17 y M17 el 2026-11-20; la fase 2, con M8 (asistencia, tres PR), el 2026-11-21; y la fase 3, con M10 (habitaciones), M11 (reservas, tres PR) y M12 (estadías, cuatro PR, el último fusionado el 2026-12-01). Faltan los 22 requisitos de la fase 4: M14 (RF-TAR-01 a 09 y RF-MAN-01 a 06) y M15 (RF-LIM-01 a 07). M14 empezó el 2026-12-02, en cinco PR; el primero (RF-MAN-01, RF-TAR-01, 03, 05 y 06) lleva el total a 82; el segundo (RF-TAR-02, RF-MAN-02 y RF-MAN-04), a 85; el tercero (RF-MAN-03, RF-TAR-04 y RF-MAN-05), a 88; el cuarto (RF-TAR-07), a 89, y el quinto (RF-MAN-06, RF-TAR-08 y los reportes de mantenimiento de RF-TAR-09), a 91. Con él, M14 queda completo; RF-TAR-09 se cierra con los reportes de limpieza de M15 (decisión 8A de M14). M15 empezó el 2026-12-05, en cuatro PR; el primero (RF-LIM-01, 02, 03, 05 y 06) lleva el total a 96, el segundo (RF-LIM-04), a 97, el tercero (RF-LIM-07), a 98, y el cuarto (los reportes de limpieza de RF-TAR-09), a 99. Con él, M15 queda completo y están hechos los 99 requisitos. M16 empezó el 2026-12-07 con su plan (decisiones 1A a 8A de M16) y la guía del piloto en `docs/PILOT.md`; faltan las fechas del piloto (P38).
 
-Pendientes que no son código, como insumos del plan de M16 (no se trabajan antes de terminar M15):
+Pendientes que no son código, antes del piloto. La guía `docs/PILOT.md` (sección 1) dice cómo se hace cada uno:
 - Probar en iOS con sesión iniciada: hasta ahora solo se comprobó que compila y arranca.
 - Revisar las pantallas en modo claro y oscuro en dispositivos reales (definición de terminado, sección 11).
 - Cambiar la contraseña del primer administrador y borrar de Firestore los datos de las pruebas: las colecciones `Orders`, `Payments` y `CashClosings`, y los perfiles, productos e impuestos marcados como "PRUEBA".
@@ -694,12 +694,12 @@ Un hito está terminado cuando:
 
 ## 12. Preguntas abiertas
 
-Queda una pregunta de negocio abierta, que se responde en el plan de M16. Las validaciones técnicas se resuelven al empezar el hito indicado.
+Queda una pregunta de negocio abierta en parte: las fechas del piloto. Las validaciones técnicas se resuelven al empezar el hito indicado.
 
 ### Preguntas de negocio abiertas
 | # | Pregunta | Para cuándo |
 |---|---|---|
-| P38 | ¿En qué área del hotel y en qué fechas se hace el piloto? | En el plan de M16, al terminar M15 |
+| P38 | ¿En qué área del hotel y en qué fechas se hace el piloto? **El área, respondida el 2026-12-07:** todo el hotel a la vez, por dos semanas (decisiones 1A y 2A de M16). Faltan las fechas. | Antes de empezar el piloto |
 
 ### Validaciones técnicas
 | # | Qué hay que comprobar | Si no se cumple | Afecta | Hito |
@@ -1036,6 +1036,15 @@ Las decisiones anteriores al 2026-11-17 llaman v1.0 a v1.3 a lo que hoy son las 
 | 2026-12-06 | Los pendientes al cierre van en una fila por día del mes, hasta hoy, con las limpiezas sin terminar al cierre del día operativo, incluidas las que venían de antes; al tocar un día se ven sus habitaciones y el tipo de cada limpieza | Decisión 5A del cuarto PR de M15 (RF-TAR-09) |
 | 2026-12-06 | Cuarto PR de M15, decisiones técnicas: el reporte lee las limpiezas creadas en el mes y la semana anterior, con el índice de `kind` y `createdAt` que ya existía, más las abiertas ahora; una creada antes de esa semana y terminada en el mes no cuenta. Una limpieza en "no molestar" cuenta como pendiente hasta el cierre de su día; las que el huésped rechazó o cerró su salida dejan de estar pendientes en ese momento, y una cancelada, al cancelarse (su último cambio, `updatedAt`). Las no realizadas por la salida del huésped cuentan por tipo, no por persona. El día de hoy sale "hasta ahora" y no entra en el promedio por día. El selector de mes pasó al sistema de diseño (`MonthSwitcher`) y lo usan los reportes de mantenimiento, de limpieza y los objetos olvidados. Las reglas pasaron 202 de 202 casos en el emulador local, con los 197 del tercer PR. | Cuarto PR de M15 |
 | 2026-12-07 | Las reglas del cuarto PR de M15 se comprobaron con peticiones reales después de publicarlas: 10 de 10 casos. Un retoque ya iniciado queda por "no molestar" y se retoma guardando cuándo, con su primer inicio intacto; se niega retomarlo sin decir cuándo, con otra hora o cambiando su primer inicio. El administrador lee las limpiezas del mes con el índice que ya existía. Quedan datos de prueba con el prefijo `rules-test-m15d-7e8d9b`, terminados, que salen en los reportes de diciembre hasta que se borren. | Comprobación del cuarto PR de M15 |
+| 2026-12-07 | El piloto es en todo el hotel a la vez: recepción, restaurante y bar, caja, limpieza, mantenimiento y asistencia | Decisión 1A de M16 (P38) |
+| 2026-12-07 | El piloto dura dos semanas | Decisión 2A de M16 (P38) |
+| 2026-12-07 | Durante el piloto siguen las comandas y los registros en papel, y en varios turnos se comparan con la app | Decisión 3A de M16 (O1) |
+| 2026-12-07 | El piloto se hace en el proyecto de Firebase de producción: antes de empezar se borran los datos de prueba y se cargan los reales, y lo que se registre queda | Decisión 4A de M16 |
+| 2026-12-07 | Los instaladores del piloto son las versiones 0.9.1, 0.9.2 y siguientes, cada una instalada encima de la anterior, y producción es la 1.0.0. El `.msi` solo acepta versiones de números | Decisión 5A de M16 |
+| 2026-12-07 | El instalador `.msi` lo genera un flujo de GitHub Actions en Windows, con la configuración de Firebase de escritorio como secretos del repositorio que agrega una persona | Decisión 6A de M16 |
+| 2026-12-07 | Las fallas del piloto se anotan en una hoja compartida, "Fallas del piloto", que la persona a cargo revisa cada día | Decisión 7A de M16 |
+| 2026-12-07 | Se sale a producción cuando no hay fallas abiertas que impidan trabajar, en los turnos comparados el 100 % de las comandas en papel están en la app (O1) y las lecturas diarias de Firestore quedaron por debajo del 70 % de la cuota gratuita (V4) | Decisión 8A de M16 |
+| 2026-12-07 | Preparación del piloto, decisiones técnicas: la versión sale de `gradle.properties` (`app.versionName` y `app.versionCode`) para Android, el `.msi` y la app, que la muestra al final de "Más" y al pie de la navegación lateral. El APK de producción se firma con `androidApp/keystore.properties`, fuera del repositorio; sin él sale sin firmar. El escritorio solo genera `.msi`, con los módulos de Java que pide `suggestRuntimeModules`, un `upgradeUuid` fijo para instalar encima, menú y acceso directo; la imagen de Mac lleva 1.0.0 porque macOS no acepta versiones que empiezan en 0. El flujo `windows-installer.yml` corre en cada push a `release/**` y con el botón, y en un PR que cambia el empaque solo comprueba que el `.msi` se genera. La app empaquetada se probó en Mac: arrancó con la sesión guardada y siguió 40 segundos sin errores de Java. V4: la estimación de `docs/PILOT.md` da entre 26.000 y 40.000 lecturas en un día con 25 habitaciones, 20 empleados, 8 dispositivos y 120 pedidos; el riesgo está en los reportes de un mes y en volver a abrir la app. Se mide cada día del piloto en la consola. | Primer PR de M16 |
 
 ## 14. Riesgos
 
@@ -1496,7 +1505,7 @@ flowchart LR
         M15["M15 · Limpieza"]
     end
 
-    M16["M16 · Versión 1.0.0<br/>validación y salida a producción<br/>se planea al terminar M15"]
+    M16["M16 · Versión 1.0.0<br/>piloto de dos semanas en todo el hotel<br/>y salida a producción"]
 
     M0 --> M1 --> M2
     M2 --> M3 & M4 & M6
