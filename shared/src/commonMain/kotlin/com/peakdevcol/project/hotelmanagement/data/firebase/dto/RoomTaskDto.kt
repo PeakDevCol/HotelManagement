@@ -136,6 +136,7 @@ internal data class RoomTaskDto(
     val provider: TaskProviderDto? = null,
     val takenAt: BaseTimestamp? = null,
     val startedAt: BaseTimestamp? = null,
+    val restartedAt: BaseTimestamp? = null,
     val finishedAt: BaseTimestamp? = null,
     val notes: String? = null,
     val resolution: TaskResolutionDto? = null,
@@ -152,6 +153,7 @@ internal data class RoomTaskDto(
     val checklist: List<TaskChecklistItemDto> = emptyList(),
     val createdBy: String = "",
     val createdAt: BaseTimestamp? = null,
+    val updatedAt: BaseTimestamp? = null,
 )
 
 /** Decision 3A of the third PR of M14: the days asked for a block, of Colombia, written as `2026-12-03`. */
@@ -257,7 +259,9 @@ internal fun RoomTaskDto.toRoomTask(id: String, isPendingToSend: Boolean = false
         provider = provider?.let { TaskProvider(name = it.name, phone = it.phone) },
         takenAt = (takenAt as? Timestamp)?.toInstant(),
         startedAt = (startedAt as? Timestamp)?.toInstant(),
+        restartedAt = (restartedAt as? Timestamp)?.toInstant(),
         finishedAt = (finishedAt as? Timestamp)?.toInstant(),
+        cancelledAt = (updatedAt as? Timestamp)?.toInstant()?.takeIf { state == TaskState.CANCELLED.code() },
         notes = notes,
         resolution = resolution?.let { TaskResolution(work = it.work, materials = it.materials, cost = it.cost, minutes = it.minutes) },
         cancelReason = cancelReason,

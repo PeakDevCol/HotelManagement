@@ -54,6 +54,9 @@ enum class AppSection(val group: SectionGroup, val access: SectionAccess) {
 
     /** RF-MAN-06, RF-TAR-08 and RF-TAR-09 with decision 1A of the fifth PR of M14: plans, history and reports (P37). */
     MAINTENANCE(SectionGroup.ADMINISTRATION, SectionAccess.ADMINISTRATORS),
+
+    /** RF-TAR-09 for cleaning with decision 1A of the fourth PR of M15 (P37). */
+    CLEANING_REPORTS(SectionGroup.ADMINISTRATION, SectionAccess.ADMINISTRATORS),
     INVENTORY(SectionGroup.ADMINISTRATION, SectionAccess.ADMINISTRATORS),
     EMPLOYEES(SectionGroup.ADMINISTRATION, SectionAccess.ADMINISTRATORS),
     SETTINGS(SectionGroup.ADMINISTRATION, SectionAccess.ADMINISTRATORS),

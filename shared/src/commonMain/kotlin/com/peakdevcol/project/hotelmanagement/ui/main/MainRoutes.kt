@@ -66,6 +66,10 @@ data object AttendanceReviewRoute
 @Serializable
 data object MaintenanceRoute
 
+/** RF-TAR-09 for cleaning (decision 1A of the fourth PR of M15). */
+@Serializable
+data object CleaningReportsRoute
+
 /** RF-TAR-08: the history of one room, from the board or from "Mantenimiento". */
 @Serializable
 data class RoomHistoryRoute(val roomId: String)
@@ -128,6 +132,7 @@ fun AppSection.route(): Any = when (this) {
     AppSection.SCHEDULES -> SchedulesRoute
     AppSection.ATTENDANCE_REVIEW -> AttendanceReviewRoute
     AppSection.MAINTENANCE -> MaintenanceRoute
+    AppSection.CLEANING_REPORTS -> CleaningReportsRoute
     AppSection.INVENTORY -> InventoryRoute
     AppSection.EMPLOYEES -> EmployeesRoute
     AppSection.SETTINGS -> SettingsRoute
@@ -147,6 +152,7 @@ fun NavDestination.section(): AppSection? = when {
     hasRoute(SchedulesRoute::class) -> AppSection.SCHEDULES
     hasRoute(AttendanceReviewRoute::class) || hasRoute(EmployeeAttendanceRoute::class) -> AppSection.ATTENDANCE_REVIEW
     hasRoute(MaintenanceRoute::class) || hasRoute(RoomHistoryRoute::class) -> AppSection.MAINTENANCE
+    hasRoute(CleaningReportsRoute::class) -> AppSection.CLEANING_REPORTS
     hasRoute(InventoryRoute::class) || hasRoute(ProductFormRoute::class) ||
         hasRoute(CategoriesRoute::class) || hasRoute(TaxesRoute::class) -> AppSection.INVENTORY
     hasRoute(EmployeesRoute::class) || hasRoute(EmployeeFormRoute::class) -> AppSection.EMPLOYEES
@@ -158,5 +164,5 @@ fun NavDestination.section(): AppSection? = when {
 fun NavDestination.isSectionStart(): Boolean =
     hasRoute(OrdersRoute::class) || hasRoute(RoomsRoute::class) || hasRoute(ReservationsRoute::class) ||
         hasRoute(TasksRoute::class) || hasRoute(LostItemsRoute::class) || hasRoute(AttendanceRoute::class) || hasRoute(BalanceRoute::class) ||
-        hasRoute(SchedulesRoute::class) || hasRoute(AttendanceReviewRoute::class) || hasRoute(MaintenanceRoute::class) || hasRoute(InventoryRoute::class) ||
+        hasRoute(SchedulesRoute::class) || hasRoute(AttendanceReviewRoute::class) || hasRoute(MaintenanceRoute::class) || hasRoute(CleaningReportsRoute::class) || hasRoute(InventoryRoute::class) ||
         hasRoute(EmployeesRoute::class) || hasRoute(SettingsRoute::class) || hasRoute(MoreRoute::class)

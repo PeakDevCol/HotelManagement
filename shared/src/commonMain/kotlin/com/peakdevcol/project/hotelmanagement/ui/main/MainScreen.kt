@@ -77,6 +77,7 @@ import com.peakdevcol.project.hotelmanagement.ui.employees.EmployeesScreen
 import com.peakdevcol.project.hotelmanagement.ui.employees.label
 import com.peakdevcol.project.hotelmanagement.ui.maintenance.MaintenanceScreen
 import com.peakdevcol.project.hotelmanagement.ui.lostitems.LostItemsScreen
+import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.CleaningReportScreen
 import com.peakdevcol.project.hotelmanagement.ui.maintenance.RoomHistoryScreen
 import com.peakdevcol.project.hotelmanagement.ui.inventory.CategoriesScreen
 import com.peakdevcol.project.hotelmanagement.ui.inventory.InventoryScreen
@@ -278,6 +279,7 @@ private fun MainNavHost(
         composable<MaintenanceRoute> {
             MaintenanceScreen(onBack = backToMore(AppSection.MAINTENANCE))
         }
+        composable<CleaningReportsRoute> { CleaningReportScreen(onBack = backToMore(AppSection.CLEANING_REPORTS)) }
         composable<RoomHistoryRoute> { entry -> RoomHistoryScreen(roomId = entry.toRoute<RoomHistoryRoute>().roomId, onBack = back) }
         composable<EmployeeAttendanceRoute> { entry ->
             // The detail uses the view model of the list, so it reads nothing again and a correction shows on both.
