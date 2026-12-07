@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -13,6 +14,15 @@ if (firebaseConfigured) {
     apply(plugin = libs.plugins.googleGmsGoogleServices.get().pluginId)
 }
 
+/*
+ * Decision of 2026-11-17: the production APK is signed with a key a person creates, with its own
+ * password, kept out of the repo. androidApp/keystore.properties (gitignored, see the .example)
+ * says where it is. Without the file the release APK is built unsigned, as in CI.
+ */
+val keystoreProperties = file("keystore.properties").takeIf { it.exists() }?.let { file ->
+    Properties().apply { file.inputStream().use { load(it) } }
+}
+
 android {
     namespace = "com.peakdevcol.project.hotelmanagement.android"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -22,8 +32,8 @@ android {
         applicationId = "com.peakdevcol.project.hotelmanagement"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("app.versionCode").get().toInt()
+        versionName = providers.gradleProperty("app.versionName").get()
         buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseConfigured.toString())
     }
     buildFeatures {
@@ -34,9 +44,23 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+    signingConfigs {
+        keystoreProperties?.let { properties ->
+            create("production") {
+                fun required(name: String): String =
+                    properties.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: throw GradleException("androidApp/keystore.properties: '$name' is missing")
+                storeFile = file(required("storeFile"))
+                storePassword = required("storePassword")
+                keyAlias = required("keyAlias")
+                keyPassword = required("keyPassword")
+            }
+        }
+    }
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("production")
         }
     }
     compileOptions {
