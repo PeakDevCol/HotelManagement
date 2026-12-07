@@ -262,7 +262,7 @@ data class NavigationSection<T>(val title: String, val destinations: List<Naviga
 /**
  * All the sections of the role on desktop and tablets, on the brand color. When the window is
  * short, the sections scroll and the footer with the employee stays at the bottom. [compact] shows
- * only icons with a short label, for widths between 600 and 839 dp.
+ * only icons with a short label, for widths between 600 and 839 dp. [version] goes last, small.
  */
 @Composable
 fun <T> SideNavigation(
@@ -274,6 +274,7 @@ fun <T> SideNavigation(
     onLogOut: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    version: String? = null,
 ) {
     val colors = MajesticTheme.colors
     val typography = MajesticTheme.typography
@@ -334,6 +335,16 @@ fun <T> SideNavigation(
                 }
             }
             MajesticIconButton(icon = MajesticIcons.logOut, contentDescription = stringResource(Res.string.logout), onClick = onLogOut, tint = colors.onBrandMuted)
+        }
+        version?.let {
+            Text(
+                text = it,
+                style = typography.caption,
+                color = colors.onBrandMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = MajesticSpacing.space2, top = MajesticSpacing.space2),
+            )
         }
     }
 }
