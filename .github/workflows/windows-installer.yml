@@ -1,0 +1,73 @@
+# Decision 6A of M16: the Windows installer (.msi) of the desktop app is built here, on Windows.
+# It needs the Firebase configuration of the desktop app as repository secrets, which a person adds
+# (docs/PILOT.md): FIREBASE_DESKTOP_APP_ID, FIREBASE_DESKTOP_API_KEY, FIREBASE_DESKTOP_PROJECT_ID
+# and FIREBASE_DESKTOP_STORAGE_BUCKET. Every push to a release branch, or the "Run workflow" button,
+# leaves the .msi among the artifacts of the run. A pull request that changes the packaging only
+# checks that the installer builds, and without the secrets it builds it with Firebase disabled.
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/**']
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/windows-installer.yml'
+      - 'desktopApp/build.gradle.kts'
+      - 'gradle.properties'
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  msi:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Firebase configuration
+        shell: bash
+        env:
+          APP_ID: ${{ secrets.FIREBASE_DESKTOP_APP_ID }}
+          API_KEY: ${{ secrets.FIREBASE_DESKTOP_API_KEY }}
+          PROJECT_ID: ${{ secrets.FIREBASE_DESKTOP_PROJECT_ID }}
+          STORAGE_BUCKET: ${{ secrets.FIREBASE_DESKTOP_STORAGE_BUCKET }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -z "$APP_ID" ] || [ -z "$API_KEY" ] || [ -z "$PROJECT_ID" ]; then
+            if [ "$EVENT" = "pull_request" ]; then
+              echo "::warning::Sin los secretos de Firebase: el instalador de prueba se genera con Firebase desactivado."
+              exit 0
+            fi
+            echo "::error::Faltan los secretos FIREBASE_DESKTOP_* del repositorio (docs/PILOT.md)."
+            exit 1
+          fi
+          printf 'applicationId=%s\napiKey=%s\nprojectId=%s\nstorageBucket=%s\n' "$APP_ID" "$API_KEY" "$PROJECT_ID" "$STORAGE_BUCKET" > desktopApp/firebase.properties
+
+      - name: Build the installer
+        run: .\gradlew.bat :desktopApp:packageMsi
+
+      - name: Keep the installer
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: HotelManagement-msi
+          path: desktopApp/build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error
+          retention-days: 30

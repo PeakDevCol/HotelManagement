@@ -1478,4 +1478,6 @@
         <item quantity="one">%1$d pendiente</item>
         <item quantity="other">%1$d pendientes</item>
     </plurals>
+    <!-- M16: preparación del piloto -->
+    <string name="app_version">Versión %1$s</string>
 </resources>

@@ -37,6 +37,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PendingAddition
 import com.peakdevcol.project.hotelmanagement.domain.model.SectionGroup
 import com.peakdevcol.project.hotelmanagement.domain.model.User
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.app_version
 import com.peakdevcol.project.hotelmanagement.resources.cancel
 import com.peakdevcol.project.hotelmanagement.resources.logout
 import com.peakdevcol.project.hotelmanagement.resources.logout_confirm_title
@@ -145,6 +146,7 @@ private fun MainLayout(state: MainState, employee: User, navigation: AppNavigati
                         employeeArea = stringResource(employee.area.label()),
                         onLogOut = { onIntent(MainIntent.LogOutClick) },
                         compact = compactSideNavigation,
+                        version = if (compactSideNavigation) APP_VERSION_NAME else stringResource(Res.string.app_version, APP_VERSION_NAME),
                     )
                 }
                 ScreensWithBottomBar(

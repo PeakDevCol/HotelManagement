@@ -450,8 +450,8 @@ class DesignSystemLayoutTest {
                     ),
                 ),
             )
-            SideNavigation(sections = sections, selected = "orders", onSelect = {}, employeeName = "Laura Méndez Restrepo de la Cruz", employeeArea = "Administración", onLogOut = {}, modifier = Modifier.height(420.dp))
-            SideNavigation(sections = sections, selected = "cash", onSelect = {}, employeeName = "Laura Méndez", employeeArea = "Administración", onLogOut = {}, modifier = Modifier.height(420.dp), compact = true)
+            SideNavigation(sections = sections, selected = "orders", onSelect = {}, employeeName = "Laura Méndez Restrepo de la Cruz", employeeArea = "Administración", onLogOut = {}, modifier = Modifier.height(420.dp), version = "Versión 10.99.999")
+            SideNavigation(sections = sections, selected = "cash", onSelect = {}, employeeName = "Laura Méndez", employeeArea = "Administración", onLogOut = {}, modifier = Modifier.height(420.dp), compact = true, version = "10.99.999")
         }
     }
 
