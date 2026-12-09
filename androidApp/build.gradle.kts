@@ -58,8 +58,12 @@ android {
         }
     }
     buildTypes {
+        // Decision 4A of 2026-12-09: the tests use this APK too. R8 shrinks and optimizes the code,
+        // which Compose needs to run smoothly on a modest phone; a debug APK runs without it.
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("production")
         }
     }

@@ -667,6 +667,7 @@ Las fases ordenan la construcción. El hotel no recibe la app hasta M16, que la 
 **Estado al 2026-12-08:** las fases 1 a 3 están terminadas y fusionadas en `develop`, y M17, el diseño nuevo, también: son 77 de los 99 requisitos vigentes de la sección 6. La fase 1 (M1 a M6) se cerró el 2026-11-17 y M17 el 2026-11-20; la fase 2, con M8 (asistencia, tres PR), el 2026-11-21; y la fase 3, con M10 (habitaciones), M11 (reservas, tres PR) y M12 (estadías, cuatro PR, el último fusionado el 2026-12-01). Faltan los 22 requisitos de la fase 4: M14 (RF-TAR-01 a 09 y RF-MAN-01 a 06) y M15 (RF-LIM-01 a 07). M14 empezó el 2026-12-02, en cinco PR; el primero (RF-MAN-01, RF-TAR-01, 03, 05 y 06) lleva el total a 82; el segundo (RF-TAR-02, RF-MAN-02 y RF-MAN-04), a 85; el tercero (RF-MAN-03, RF-TAR-04 y RF-MAN-05), a 88; el cuarto (RF-TAR-07), a 89, y el quinto (RF-MAN-06, RF-TAR-08 y los reportes de mantenimiento de RF-TAR-09), a 91. Con él, M14 queda completo; RF-TAR-09 se cierra con los reportes de limpieza de M15 (decisión 8A de M14). M15 empezó el 2026-12-05, en cuatro PR; el primero (RF-LIM-01, 02, 03, 05 y 06) lleva el total a 96, el segundo (RF-LIM-04), a 97, el tercero (RF-LIM-07), a 98, y el cuarto (los reportes de limpieza de RF-TAR-09), a 99. Con él, M15 queda completo y están hechos los 99 requisitos. M16 empezó el 2026-12-07. Su preparación se fusionó el 2026-12-08 (la versión en la app, el APK firmado y el instalador `.msi`), y ese día el piloto se cambió por una fase de pruebas con un grupo pequeño (decisiones del 2026-12-08). Firestore quedó limpio, con los usuarios admin y edwin para las pruebas.
 
 Pendientes que no son código. Para la fase de pruebas:
+- Crear la llave de producción del APK con los comandos de `androidApp/keystore.properties.example`, guardar una copia fuera del computador y agregar su SHA-1 en Firebase y en la restricción de la key de Android. Sin eso, el APK firmado no puede iniciar sesión (decisión 4A del 2026-12-09). Después, `./gradlew :androidApp:assembleRelease` genera el APK de las pruebas, y cada celular de prueba desinstala una vez la app de debug antes de instalarlo.
 - Agregar en GitHub los cuatro secretos `FIREBASE_DESKTOP_*`, con los valores de `desktopApp/firebase.properties`, para generar el `.msi`.
 - Probar en iOS con sesión iniciada: hasta ahora solo se comprobó que compila y arranca.
 - Revisar las pantallas en modo claro y oscuro en dispositivos reales (definición de terminado, sección 11).
@@ -674,7 +675,6 @@ Pendientes que no son código. Para la fase de pruebas:
 
 Antes de la salida a producción:
 - Borrar de Firestore y de Authentication lo que dejen las pruebas, y cargar los datos reales. Los pagos de prueba entrarían en el primer cierre de caja (RF-BAL-06).
-- Crear la llave de producción del APK, guardar una copia fuera del computador y agregar su SHA-1 en Firebase y en la restricción de la key de Android. Sin eso, el APK firmado no puede iniciar sesión.
 
 M8 y M10 son independientes y pueden avanzar en paralelo, si hay más de una persona en el equipo.
 M14 trae la base de tareas que usa la limpieza, por eso va antes que M15.
