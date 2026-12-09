@@ -90,7 +90,7 @@ fun MoreScreen(state: MainState, onOpenSection: (AppSection) -> Unit, onIntent: 
                 icon = MajesticIcons.logOut,
                 modifier = Modifier.fillMaxWidth(),
             )
-            // Decision of 2026-11-17: during the pilot, which version each device has.
+            // Decision of 2026-11-17: during the tests, which version each device has.
             Text(
                 text = stringResource(Res.string.app_version, APP_VERSION_NAME),
                 style = MajesticTheme.typography.caption,

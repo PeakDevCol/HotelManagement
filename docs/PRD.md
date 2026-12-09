@@ -9,7 +9,7 @@
 
 > **Cómo leer este documento.**
 > El alcance de la app quedó cerrado el 2026-11-02 y se construye en cuatro fases ([sección 5](#5-alcance-por-fase)).
-> El hotel recibe la app una sola vez, con las cuatro fases terminadas: la versión 1.0.0 (M16, [sección 10](#10-hoja-de-ruta)). Se valida con un piloto de dos semanas en todo el hotel, según el plan de M16 (decisiones 1A a 8A de M16 y `docs/PILOT.md`).
+> El hotel recibe la app una sola vez, con las cuatro fases terminadas: la versión 1.0.0 (M16, [sección 10](#10-hoja-de-ruta)). Antes, un grupo pequeño la prueba para validar que las funciones sirven, mejorar flujos y corregir detalles: la fase de pruebas de M16 (decisiones del 2026-12-08).
 > Lo que sale del código actual se escribe como hecho. Lo demás es el diseño acordado.
 > Los valores marcados como **por defecto** los puede cambiar el administrador ([P33](#12-preguntas-abiertas), RF-EMP-06).
 > Lo que todavía hay que comprobar técnicamente está en la [sección 12](#12-preguntas-abiertas) como validaciones (V1 a V8), cada una con el hito en que se resuelve.
@@ -43,17 +43,17 @@ Las reservas, la asistencia, la limpieza y el mantenimiento tienen el mismo prob
 ### Objetivos
 | # | Objetivo | Métrica de éxito | Cómo se mide | Fase |
 |---|---|---|---|---|
-| O1 | Registrar todos los pedidos en la app | El 100 % de los pedidos del turno quedan en Firestore | Durante el piloto (M16), comparar en varios turnos las comandas en papel con los pedidos de la app | 1 |
+| O1 | Registrar todos los pedidos en la app | El 100 % de los pedidos del turno quedan en Firestore | En las primeras semanas de producción (M16), comparar en varios turnos las comandas en papel con los pedidos de la app | 1 |
 | O2 | Saber en todo momento qué está pendiente | Cualquier empleado ve los pedidos en curso en tiempo real | Prueba con dos dispositivos: un cambio en uno se ve en el otro en menos de 5 s (RNF-05) | 1 |
 | O3 | Cuadrar la caja | El balance coincide con el dinero recibido | La diferencia de cada cierre de caja (RF-BAL-06) es $0 o queda justificada en la nota | 1 |
-| O4 | Tomar un pedido rápido | Crear un pedido de 3 productos toma menos de 1 minuto | Cronometrar a 3 empleados durante el piloto | 1 |
+| O4 | Tomar un pedido rápido | Crear un pedido de 3 productos toma menos de 1 minuto | Cronometrar a 3 empleados en la fase de pruebas (M16) | 1 |
 | O5 | Registrar la asistencia | El 100 % de los turnos tienen entrada y salida | Reporte de horas (RF-ASI-08): turnos sin marcación o corregidos por el administrador | 2 |
-| O6 | No reservar dos veces la misma habitación | Cero noches con dos reservas | Imposible por diseño (RF-RES-03), y revisado en el calendario durante el piloto | 3 |
+| O6 | No reservar dos veces la misma habitación | Cero noches con dos reservas | Imposible por diseño (RF-RES-03), y revisado en el calendario en la fase de pruebas y en producción | 3 |
 | O7 | Saber la ocupación en todo momento | Recepción ve el estado de cada habitación | Tablero en tiempo real (RF-HAB-04) | 3 |
 | O8 | Entregar siempre habitaciones limpias | Cero check-ins en habitaciones sin limpiar | La app lo impide (RF-EST-03), y cada excepción queda con motivo | 4 |
 | O9 | Atender los daños a tiempo | Las tareas de mantenimiento empiezan dentro del tiempo objetivo de su prioridad | Reporte de tareas (RF-TAR-09) | 4 |
 
-Antes del piloto conviene medir cuánto tarda hoy tomar un pedido en papel y cuántas diferencias de caja hay, para tener con qué comparar.
+Antes de la salida a producción conviene medir cuánto tarda hoy tomar un pedido en papel y cuántas diferencias de caja hay, para tener con qué comparar.
 
 ### Fuera de alcance
 - Facturación electrónica ante la DIAN.
@@ -103,7 +103,7 @@ Las cuentas las crea solo un administrador, y el primer administrador se crea a 
 > Desde M2 la app no tiene registro (RF-AUTH-02), y una cuenta sin perfil activo no lee ni escribe nada, aunque se cree por la API REST (RF-AUTH-07). Se comprobó contra las reglas publicadas el 2026-11-14.
 
 ### Escenarios de uso
-Sirven para revisar que los requisitos cubren el trabajo diario y para guiar el piloto.
+Sirven para revisar que los requisitos cubren el trabajo diario y para guiar la fase de pruebas.
 
 1. **Pedido en la piscina.** Un mesero se acerca a una mesa de la piscina, agrega productos y confirma: el pedido queda En curso. Más tarde agrega otra ronda al mismo pedido. Si no hay señal, los productos quedan "pendientes de enviar" y se envían solos al volver la conexión.
 2. **Servicio a la habitación.** Recepción recibe la llamada de la habitación 204 y crea el pedido con ese destino.
@@ -190,7 +190,7 @@ Alcance cerrado el 2026-11-02. Las fases ordenan la construcción, y el hotel la
 | Cargo de consumos a la habitación | | | | | ✅ (P16) |
 | Notas en el pedido (por ejemplo, "sin hielo") | | | | | ✅ |
 
-La distribución en Android y escritorio, las pruebas en dispositivos reales y el piloto se hacen una sola vez, en M16, con las cuatro fases terminadas. Su forma la define el plan de M16 del 2026-12-07 (decisiones 1A a 8A de M16), con la guía `docs/PILOT.md`.
+La distribución en Android y escritorio, las pruebas en dispositivos reales y la salida a producción se hacen una sola vez, en M16, con las cuatro fases terminadas: primero una fase de pruebas con un grupo pequeño y después la versión 1.0.0 (decisiones del 2026-12-08).
 
 ## 6. Requisitos funcionales
 
@@ -504,10 +504,10 @@ El check-out, el repaso del día y el fin de un mantenimiento dejan la habitaci�
 | RNF-06 | Calidad | El dominio y los ViewModels tienen tests en `commonTest`. Cada PR pasa `./gradlew :shared:allTests :shared:testAndroidHostTest :desktopApp:test`. |
 | RNF-07 | CI | Una GitHub Action en cada PR hacia `develop` corre los tests y compila Android y escritorio. |
 | RNF-08 | Accesibilidad | Los íconos tienen descripción, los botones miden al menos 48 dp y hay modo claro y oscuro. Las pantallas de tareas se usan con una mano y con botones grandes. |
-| RNF-09 | Compatibilidad de datos | Ya no aplica al legacy: no hay datos productivos ([P9](#12-preguntas-abiertas)) y el legacy se eliminó en M1. Desde el piloto (M16), todo cambio de esquema incluye su migración. |
+| RNF-09 | Compatibilidad de datos | Ya no aplica al legacy: no hay datos productivos ([P9](#12-preguntas-abiertas)) y el legacy se eliminó en M1. Desde la salida a producción (M16), todo cambio de esquema incluye su migración; los datos de la fase de pruebas se borran antes. |
 | RNF-10 | Fechas y zona horaria | Las fechas se guardan con la hora del servidor y se muestran y agrupan en hora de Colombia (`America/Bogota`, UTC−5) en cualquier dispositivo, por día operativo. |
 | RNF-11 | Auditoría | Pedidos, pagos, reservas, marcaciones y tareas no se borran. Cada cambio guarda quién y cuándo, y una anulación o corrección conserva el motivo. |
-| RNF-12 | Costos | Todo el alcance funciona en el plan gratuito Spark ([P34](#12-preguntas-abiertas)), según la tabla de abajo. Los listeners en tiempo real se limitan a lo abierto, y los reportes consultan solo el rango elegido. El uso real se mide en el piloto (V4). |
+| RNF-12 | Costos | Todo el alcance funciona en el plan gratuito Spark ([P34](#12-preguntas-abiertas)), según la tabla de abajo. Los listeners en tiempo real se limitan a lo abierto, y los reportes consultan solo el rango elegido. El uso real se mide en la fase de pruebas y en las primeras semanas de producción (V4). |
 | RNF-13 | Índices | Los índices compuestos que necesiten las consultas (por ejemplo `state` + `dateOrder`) se versionan en `firestore.indexes.json`, junto a las reglas. |
 | RNF-14 | Datos personales | Con la fase 2 se usa la ubicación de los empleados, solo al marcar y sin guardar coordenadas (RF-ASI-10). Con la fase 3 se guardan datos de huéspedes, incluido su documento de identidad, que solo leen recepción y administración, con la autorización de tratamiento de datos registrada. Todo se trata según la Ley 1581 de 2012, y el hotel define por cuánto tiempo conserva los datos de huéspedes. |
 | RNF-15 | Respaldo | Respaldo manual en JSON desde la app de escritorio (RF-EMP-07). Los respaldos automáticos de Firestore exigen el plan Blaze y quedan para después. |
@@ -517,8 +517,8 @@ El check-out, el repaso del día y el fin de un mantenimiento dejan la habitaci�
 
 ### Firebase en el plan gratuito ([P34](#12-preguntas-abiertas))
 La cuota gratuita de Firestore es de 50.000 lecturas, 20.000 escrituras y 20.000 borrados por día, 1 GiB guardado y 10 GiB de salida al mes.
-Con unas 30 habitaciones y unos 15 usuarios, el uso esperado está por debajo de esa cuota, pero hay que medirlo en el piloto (V4).
-En Spark, si un día se pasa la cuota, Firestore deja de responder hasta que se reinicia; por eso se vigila el consumo en la consola durante el piloto.
+Con unas 30 habitaciones y unos 15 usuarios, el uso esperado está por debajo de esa cuota, pero hay que medirlo (V4).
+En Spark, si un día se pasa la cuota, Firestore deja de responder hasta que se reinicia; por eso se vigila el consumo en la consola durante la fase de pruebas y las primeras semanas de producción.
 
 | Necesidad | ¿Exige Blaze? | Cómo se resuelve en Spark | Qué se pierde |
 |---|---|---|---|
@@ -629,7 +629,7 @@ Como no hay datos productivos ([P9](#12-preguntas-abiertas)), el modelo objetivo
 | S1 | El legacy guarda contraseñas en texto plano en `Users` | Como no hay datos productivos, una persona borra todos los datos de prueba de Firestore antes de publicar este PRD, porque el repo es público. Al eliminar el legacy (M1) se revisa que no queden. | M0 ✅ |
 | S2 | La API key de `google-services.json` está en el historial público del repo | Se decidió mitigar sin reescribir el historial: reglas de Firestore estrictas y una key por plataforma. La de Android (la expuesta) se restringe al paquete y a la SHA-1, y la de iOS, al bundle id. Escritorio se registra como app Web con su propia key, limitada por API, que se lee de `desktopApp/firebase.properties` (fuera del repo). Como la key de escritorio se puede extraer del instalador y con ella se pueden crear cuentas de Auth por la API REST, RF-AUTH-07 es obligatorio. Las keys quedaron restringidas y las reglas publicadas el 2026-11-14. | M2 ✅ |
 | S3 | Las reglas de Firestore no se sabe si están desplegadas | Versionar las reglas en el repo (`firestore.rules`) y desplegarlas. Versionadas y publicadas el 2026-11-14 para `Users` y `Orders`. | M2 ✅ |
-| S4 | Protección adicional | Secret scanning y push protection en GitHub: activos, comprobado el 2026-11-17. Falta que una persona cierre la alerta #1, la key antigua de Android en el historial, como "Won't fix" (S2). App Check no se usa en la versión 1.0.0 (V3). | M16 |
+| S4 | Protección adicional | Secret scanning y push protection en GitHub: activos, comprobado el 2026-11-17. La alerta #1, la key antigua de Android en el historial, quedó cerrada como "Won't fix" (S2), comprobado el 2026-12-08. App Check no se usa en la versión 1.0.0 (V3). | M16 ✅ |
 | S5 | Módulo legacy `app` duplicado | Eliminarlo en M1: ya no quedan pantallas por migrar desde ahí ni usuarios que lo usen | M1 ✅ |
 | S6 | Primer administrador | Crearlo a mano en Firebase Auth y en `Users/{uid}` (P1). Creado el 2026-11-14. | M2 ✅ |
 | S7 | Las reglas nuevas pueden bloquear a todos o dejar huecos | ~~Tests de las reglas en el emulador de Firebase~~: descartados el 2026-11-14 (sección 13). En su lugar, antes de publicar las reglas se revisan a mano, por rol y por cada cambio de estado, con el simulador de reglas de la consola de Firebase, y se despliegan en un horario de poca operación. Las de M2 se comprobaron el 2026-11-14 con peticiones reales después de publicarlas: sin sesión, cuenta sin perfil y administrador. | M2 ✅ |
@@ -641,7 +641,7 @@ Como no hay datos productivos ([P9](#12-preguntas-abiertas)), el modelo objetivo
 ## 10. Hoja de ruta
 
 Cada hito sale de `develop` en su propia rama y vuelve con un PR, y empieza resolviendo sus validaciones de la [sección 12](#12-preguntas-abiertas).
-Las fases ordenan la construcción. El hotel no recibe la app hasta M16, que la entrega completa como la versión 1.0.0 (decisión del 2026-11-17). Con todos los requisitos terminados, M16 se planeó el 2026-12-07 (decisiones 1A a 8A de M16, y la guía `docs/PILOT.md`).
+Las fases ordenan la construcción. El hotel no recibe la app hasta M16, que la entrega completa como la versión 1.0.0 (decisión del 2026-11-17). Con todos los requisitos terminados, M16 se planeó el 2026-12-07 con un piloto (decisiones 1A a 8A de M16) y se replanteó el 2026-12-08: en vez del piloto, una fase de pruebas con un grupo pequeño.
 
 | Hito | Fase | Rama | Contenido | Depende de |
 |---|---|---|---|---|
@@ -661,18 +661,20 @@ Las fases ordenan la construcción. El hotel no recibe la app hasta M16, que la 
 | M13 | — | — | Era la salida de la fase 3 con un piloto en recepción. Se unió a M16. | — |
 | M14 | 4 | `feature/maintenance-1` a `-5` | RF-TAR-01 a RF-TAR-09 y RF-MAN-01 a RF-MAN-06, en cinco PR (decisión 1A de M14): reportar un daño, la lista, tomar, iniciar, devolver, terminar sin bloqueo, sin conexión y cancelar (RF-MAN-01, RF-TAR-01, 03, 05 y 06); asignar, proveedor externo, avisos de urgencia y tiempos objetivo (RF-TAR-02, RF-MAN-02 y 04); bloqueos y el estado de la habitación (RF-MAN-03, RF-TAR-04 y RF-MAN-05); fotos (RF-TAR-07); y preventivo, historial por habitación y reportes (RF-MAN-06, RF-TAR-08 y RF-TAR-09). Validación V7, resuelta. | M11 |
 | M15 | 4 | `feature/housekeeping-1` a `-4` | RF-LIM-01 a RF-LIM-07 y los reportes de limpieza de RF-TAR-09, en cuatro PR (decisión 1A de M15): tareas de limpieza y su ciclo (RF-LIM-01, 02, 03, 05 y 06); listas de chequeo y parámetros (RF-LIM-04); objetos olvidados (RF-LIM-07); y reportes de limpieza (RF-TAR-09). | M12 y M14 |
-| M16 | Todas | `feature/release-prep` y `release/1.0.0` | Validación y salida a producción de la versión 1.0.0, con las cuatro fases, según el plan del 2026-12-07 (decisiones 1A a 8A de M16) y la guía `docs/PILOT.md`. Primero, un PR de preparación hacia `develop`: la versión visible en "Más" y en la navegación lateral, el APK firmado con la llave de producción, el instalador `.msi` con los módulos de Java que necesita Firebase y su flujo de GitHub Actions, la guía del piloto y la estimación de lecturas (V4). Después, el piloto de dos semanas en todo el hotel, en la rama `release/1.0.0` con versiones 0.9.N, y la salida a producción con la etiqueta `v1.0.0` y el merge a `main`. Validaciones V4 y V5 (precisión del GPS en el hotel), que se miden durante el piloto. | M5, M8 y M15 |
+| M16 | Todas | `feature/release-prep`, `task/testing-phase` y `release/1.0.0` | Pruebas y salida a producción de la versión 1.0.0, con las cuatro fases (decisiones del 2026-12-08). Primero, la preparación, fusionada el 2026-12-08: la versión visible en "Más" y en la navegación lateral, el APK firmado con la llave de producción cuando exista, el instalador `.msi` con los módulos de Java que necesita Firebase y su flujo de GitHub Actions, y la estimación de lecturas (V4). Después, la fase de pruebas: un grupo pequeño usa la app, sin duración fija, en el proyecto de Firebase de producción, para validar que las funciones sirven, mejorar flujos y corregir detalles. Los hallazgos se anotan en la hoja "Hallazgos de pruebas" y cada mejora es un PR hacia `develop`, con versiones 0.9.N. Al final, se borran los datos de las pruebas, se cargan los reales y se sale a producción con la rama `release/1.0.0`, la etiqueta `v1.0.0` y el merge a `main`. Validaciones V4 (consumo de Firestore) y V5 (precisión del GPS en el hotel). | M5, M8 y M15 |
 | M17 | 1 | `feature/design-system-1` y `-2` | Sistema de diseño Majestic (RNF-18). Primer PR: colores claro y oscuro, letra Manrope, íconos, componentes y pruebas de diseño. Segundo PR: navegación por rol y área, y las pantallas de la fase 1 con el diseño nuevo, con cobro desde En curso y propina sugerida (RF-CUR-05, RF-AUTH-05 y RF-EMP-05). | M6 |
 
-**Estado al 2026-12-06:** las fases 1 a 3 están terminadas y fusionadas en `develop`, y M17, el diseño nuevo, también: son 77 de los 99 requisitos vigentes de la sección 6. La fase 1 (M1 a M6) se cerró el 2026-11-17 y M17 el 2026-11-20; la fase 2, con M8 (asistencia, tres PR), el 2026-11-21; y la fase 3, con M10 (habitaciones), M11 (reservas, tres PR) y M12 (estadías, cuatro PR, el último fusionado el 2026-12-01). Faltan los 22 requisitos de la fase 4: M14 (RF-TAR-01 a 09 y RF-MAN-01 a 06) y M15 (RF-LIM-01 a 07). M14 empezó el 2026-12-02, en cinco PR; el primero (RF-MAN-01, RF-TAR-01, 03, 05 y 06) lleva el total a 82; el segundo (RF-TAR-02, RF-MAN-02 y RF-MAN-04), a 85; el tercero (RF-MAN-03, RF-TAR-04 y RF-MAN-05), a 88; el cuarto (RF-TAR-07), a 89, y el quinto (RF-MAN-06, RF-TAR-08 y los reportes de mantenimiento de RF-TAR-09), a 91. Con él, M14 queda completo; RF-TAR-09 se cierra con los reportes de limpieza de M15 (decisión 8A de M14). M15 empezó el 2026-12-05, en cuatro PR; el primero (RF-LIM-01, 02, 03, 05 y 06) lleva el total a 96, el segundo (RF-LIM-04), a 97, el tercero (RF-LIM-07), a 98, y el cuarto (los reportes de limpieza de RF-TAR-09), a 99. Con él, M15 queda completo y están hechos los 99 requisitos. M16 empezó el 2026-12-07 con su plan (decisiones 1A a 8A de M16) y la guía del piloto en `docs/PILOT.md`; faltan las fechas del piloto (P38).
+**Estado al 2026-12-08:** las fases 1 a 3 están terminadas y fusionadas en `develop`, y M17, el diseño nuevo, también: son 77 de los 99 requisitos vigentes de la sección 6. La fase 1 (M1 a M6) se cerró el 2026-11-17 y M17 el 2026-11-20; la fase 2, con M8 (asistencia, tres PR), el 2026-11-21; y la fase 3, con M10 (habitaciones), M11 (reservas, tres PR) y M12 (estadías, cuatro PR, el último fusionado el 2026-12-01). Faltan los 22 requisitos de la fase 4: M14 (RF-TAR-01 a 09 y RF-MAN-01 a 06) y M15 (RF-LIM-01 a 07). M14 empezó el 2026-12-02, en cinco PR; el primero (RF-MAN-01, RF-TAR-01, 03, 05 y 06) lleva el total a 82; el segundo (RF-TAR-02, RF-MAN-02 y RF-MAN-04), a 85; el tercero (RF-MAN-03, RF-TAR-04 y RF-MAN-05), a 88; el cuarto (RF-TAR-07), a 89, y el quinto (RF-MAN-06, RF-TAR-08 y los reportes de mantenimiento de RF-TAR-09), a 91. Con él, M14 queda completo; RF-TAR-09 se cierra con los reportes de limpieza de M15 (decisión 8A de M14). M15 empezó el 2026-12-05, en cuatro PR; el primero (RF-LIM-01, 02, 03, 05 y 06) lleva el total a 96, el segundo (RF-LIM-04), a 97, el tercero (RF-LIM-07), a 98, y el cuarto (los reportes de limpieza de RF-TAR-09), a 99. Con él, M15 queda completo y están hechos los 99 requisitos. M16 empezó el 2026-12-07. Su preparación se fusionó el 2026-12-08 (la versión en la app, el APK firmado y el instalador `.msi`), y ese día el piloto se cambió por una fase de pruebas con un grupo pequeño (decisiones del 2026-12-08). Firestore quedó limpio, con los usuarios admin y edwin para las pruebas.
 
-Pendientes que no son código, antes del piloto. La guía `docs/PILOT.md` (sección 1) dice cómo se hace cada uno:
+Pendientes que no son código. Para la fase de pruebas:
+- Agregar en GitHub los cuatro secretos `FIREBASE_DESKTOP_*`, con los valores de `desktopApp/firebase.properties`, para generar el `.msi`.
 - Probar en iOS con sesión iniciada: hasta ahora solo se comprobó que compila y arranca.
 - Revisar las pantallas en modo claro y oscuro en dispositivos reales (definición de terminado, sección 11).
-- Cambiar la contraseña del primer administrador y borrar de Firestore los datos de las pruebas: las colecciones `Orders`, `Payments` y `CashClosings`, y los perfiles, productos e impuestos marcados como "PRUEBA".
-- S4: cerrar la alerta #1 de secret scanning como "Won't fix", citando S2.
+- Cambiar la contraseña del primer administrador.
+
+Antes de la salida a producción:
+- Borrar de Firestore y de Authentication lo que dejen las pruebas, y cargar los datos reales. Los pagos de prueba entrarían en el primer cierre de caja (RF-BAL-06).
 - Crear la llave de producción del APK, guardar una copia fuera del computador y agregar su SHA-1 en Firebase y en la restricción de la key de Android. Sin eso, el APK firmado no puede iniciar sesión.
-- Definir el área y las fechas del piloto (P38).
 
 M8 y M10 son independientes y pueden avanzar en paralelo, si hay más de una persona en el equipo.
 M14 trae la base de tareas que usa la limpieza, por eso va antes que M15.
@@ -694,12 +696,7 @@ Un hito está terminado cuando:
 
 ## 12. Preguntas abiertas
 
-Queda una pregunta de negocio abierta en parte: las fechas del piloto. Las validaciones técnicas se resuelven al empezar el hito indicado.
-
-### Preguntas de negocio abiertas
-| # | Pregunta | Para cuándo |
-|---|---|---|
-| P38 | ¿En qué área del hotel y en qué fechas se hace el piloto? **El área, respondida el 2026-12-07:** todo el hotel a la vez, por dos semanas (decisiones 1A y 2A de M16). Faltan las fechas. | Antes de empezar el piloto |
+No quedan preguntas de negocio abiertas. Las validaciones técnicas se resuelven al empezar el hito indicado.
 
 ### Validaciones técnicas
 | # | Qué hay que comprobar | Si no se cumple | Afecta | Hito |
@@ -707,8 +704,8 @@ Queda una pregunta de negocio abierta en parte: las fechas del piloto. Las valid
 | V1 | Crear cuentas sin cerrar la sesión actual: con una segunda instancia de Firebase en GitLive, o con la API REST de Firebase Auth **Resuelta el 2026-11-17:** se cumple con una segunda instancia de Firebase, probada en escritorio: la cuenta se crea ahí y la sesión del administrador no cambia, ni tras reiniciar. En escritorio la librería no envía el correo de contraseña, así que se pide por la API REST. | Usar la otra opción; las dos funcionan en Spark | RF-EMP-04, RF-ASI-11 | M6 |
 | V2 | Que los pedidos guardados sin conexión se conserven al cerrar y abrir la app, en Android y en escritorio. **Resuelta en escritorio el 2026-11-14:** se cumple, una vez que la base local sale de la carpeta temporal (sección 13). En Android se probó a mano el 2026-11-15 en modo avión, cerrando y abriendo la app: se cumple. | En escritorio, guardar los pendientes en un archivo local propio | RF-ORD-09 | M3 |
 | V3 | Que App Check no tiene proveedor para la app de escritorio (JVM). **Resuelta el 2026-11-17:** no lo tiene. Firebase trae proveedores para Android (Play Integrity), Apple (DeviceCheck y App Attest) y web (reCAPTCHA); uno propio necesita un servidor, es decir, Blaze. GitLive tampoco tiene un módulo de App Check. App Check no se usa en la versión 1.0.0 (sección 13). | Si lo tuviera, exigirlo; si no, dejarlo en modo de monitoreo | S4, R12 | M16 |
-| V4 | Uso real de Firestore durante el piloto, contra la cuota diaria de Spark | Reducir listeners y lecturas. Pasar a Blaze solo con una decisión nueva. | RNF-12 | M16 |
-| V5 | Precisión del GPS dentro del hotel y detección de ubicaciones simuladas. **La detección, resuelta el 2026-11-20** (sección 13): Android e iOS la marcan y la app la rechaza. Falta medir la precisión dentro del hotel. | Ajustar el radio y la precisión; siempre queda el computador de recepción | RF-ASI-10 | M8 (detección de ubicaciones simuladas) y M16 (precisión en el hotel) |
+| V4 | Uso real de Firestore contra la cuota diaria de Spark, en la fase de pruebas y en las primeras semanas de producción | Reducir listeners y lecturas. Pasar a Blaze solo con una decisión nueva. | RNF-12 | M16 |
+| V5 | Precisión del GPS dentro del hotel y detección de ubicaciones simuladas. **La detección, resuelta el 2026-11-20** (sección 13): Android e iOS la marcan y la app la rechaza. Falta medir la precisión dentro del hotel, en la fase de pruebas. | Ajustar el radio y la precisión; siempre queda el computador de recepción | RF-ASI-10 | M8 (detección de ubicaciones simuladas) y M16 (precisión en el hotel) |
 | V6 | Que agregar productos sin conexión desde dos dispositivos no pise líneas ni el total (`arrayUnion` e `increment`). Y que, si otro dispositivo cerró el pedido mientras tanto, la app detecte que el servidor rechazó esos productos y avise, aunque se haya cerrado y abierto la app. **Resuelta el 2026-11-16:** se cumple con `arrayUnion` y sin `increment` (sección 13). Dos dispositivos sin conexión agregaron líneas al mismo pedido y el servidor conservó las de ambos; con el pedido cerrado mientras tanto, el servidor rechazó las líneas y la app lo detectó después de reiniciar. | Permitir agregar productos solo con conexión | RF-CUR-13 | M3 |
 | V7 | Tamaño de las fotos comprimidas, y que solo se lean al abrir el detalle. **Resuelta el 2026-12-02** (sección 13): reduciendo el lado mayor a 1.600 px y bajando la calidad JPEG hasta que quepa, todas las pruebas quedaron por debajo de 200 KB, incluida una foto de 12 MP llena de ruido (170 KB). En el cuarto PR de M14 la compresión quedó en cada plataforma; en escritorio, una prueba automática comprime una foto de 12 MP llena de ruido a 1.600 px y menos de 200 KB. Falta comprobarla con fotos de la cámara de Android e iOS, en un dispositivo. | Bajar la calidad o quitar las fotos | RF-TAR-07 | M14 |
 | V8 | Si GitLive permite consultas de suma y conteo en Firestore para el balance. **Resuelta el 2026-11-17:** GitLive 2.7.0 tiene `count()` y `sum()` en Android, escritorio e iOS (revisado en el código de la librería, no con una petición real), solo contra el servidor y con la suma como decimal. No se usan: solo dan totales de una consulta y no sirven para el desglose por producto (sección 13). | Sumar en el cliente, consultando solo el rango elegido | RF-BAL-01 | M5 |
@@ -755,6 +752,7 @@ Las respuestas anteriores al 2026-11-17 llaman v1.0 a v1.3 a lo que hoy son las 
 | P35 | ¿Cómo se paga una reserva de varias habitaciones? | No es una función: cada habitación es su propia reserva, aunque sea del mismo huésped y las mismas fechas |
 | P36 | ¿Quién mueve el estado de una tarea a cargo de un proveedor externo? | Recepción o administración: inician, devuelven y terminan la tarea |
 | P37 | ¿Quién ve el reporte de horas, los reportes de limpieza y mantenimiento y el historial por habitación? | Por ahora, solo el administrador |
+| P38 | ¿En qué área del hotel y en qué fechas se hace el piloto? | Ya no hay piloto. El 2026-12-07 se respondió el área: todo el hotel a la vez, por dos semanas. El 2026-12-08 el piloto se cambió por una fase de pruebas con un grupo pequeño, sin fechas ni duración fijas (decisiones del 2026-12-08). |
 | P39 | ¿Qué pasa con una entrada que lleva abierta más horas de las del parámetro? | Queda como salida pendiente para el administrador, y la siguiente marcación del empleado es una entrada nueva (2026-11-21) |
 
 ## 13. Registro de decisiones
@@ -1036,26 +1034,33 @@ Las decisiones anteriores al 2026-11-17 llaman v1.0 a v1.3 a lo que hoy son las 
 | 2026-12-06 | Los pendientes al cierre van en una fila por día del mes, hasta hoy, con las limpiezas sin terminar al cierre del día operativo, incluidas las que venían de antes; al tocar un día se ven sus habitaciones y el tipo de cada limpieza | Decisión 5A del cuarto PR de M15 (RF-TAR-09) |
 | 2026-12-06 | Cuarto PR de M15, decisiones técnicas: el reporte lee las limpiezas creadas en el mes y la semana anterior, con el índice de `kind` y `createdAt` que ya existía, más las abiertas ahora; una creada antes de esa semana y terminada en el mes no cuenta. Una limpieza en "no molestar" cuenta como pendiente hasta el cierre de su día; las que el huésped rechazó o cerró su salida dejan de estar pendientes en ese momento, y una cancelada, al cancelarse (su último cambio, `updatedAt`). Las no realizadas por la salida del huésped cuentan por tipo, no por persona. El día de hoy sale "hasta ahora" y no entra en el promedio por día. El selector de mes pasó al sistema de diseño (`MonthSwitcher`) y lo usan los reportes de mantenimiento, de limpieza y los objetos olvidados. Las reglas pasaron 202 de 202 casos en el emulador local, con los 197 del tercer PR. | Cuarto PR de M15 |
 | 2026-12-07 | Las reglas del cuarto PR de M15 se comprobaron con peticiones reales después de publicarlas: 10 de 10 casos. Un retoque ya iniciado queda por "no molestar" y se retoma guardando cuándo, con su primer inicio intacto; se niega retomarlo sin decir cuándo, con otra hora o cambiando su primer inicio. El administrador lee las limpiezas del mes con el índice que ya existía. Quedan datos de prueba con el prefijo `rules-test-m15d-7e8d9b`, terminados, que salen en los reportes de diciembre hasta que se borren. | Comprobación del cuarto PR de M15 |
-| 2026-12-07 | El piloto es en todo el hotel a la vez: recepción, restaurante y bar, caja, limpieza, mantenimiento y asistencia | Decisión 1A de M16 (P38) |
-| 2026-12-07 | El piloto dura dos semanas | Decisión 2A de M16 (P38) |
-| 2026-12-07 | Durante el piloto siguen las comandas y los registros en papel, y en varios turnos se comparan con la app | Decisión 3A de M16 (O1) |
-| 2026-12-07 | El piloto se hace en el proyecto de Firebase de producción: antes de empezar se borran los datos de prueba y se cargan los reales, y lo que se registre queda | Decisión 4A de M16 |
-| 2026-12-07 | Los instaladores del piloto son las versiones 0.9.1, 0.9.2 y siguientes, cada una instalada encima de la anterior, y producción es la 1.0.0. El `.msi` solo acepta versiones de números | Decisión 5A de M16 |
-| 2026-12-07 | El instalador `.msi` lo genera un flujo de GitHub Actions en Windows, con la configuración de Firebase de escritorio como secretos del repositorio que agrega una persona | Decisión 6A de M16 |
-| 2026-12-07 | Las fallas del piloto se anotan en una hoja compartida, "Fallas del piloto", que la persona a cargo revisa cada día | Decisión 7A de M16 |
-| 2026-12-07 | Se sale a producción cuando no hay fallas abiertas que impidan trabajar, en los turnos comparados el 100 % de las comandas en papel están en la app (O1) y las lecturas diarias de Firestore quedaron por debajo del 70 % de la cuota gratuita (V4) | Decisión 8A de M16 |
+| 2026-12-07 | El piloto es en todo el hotel a la vez: recepción, restaurante y bar, caja, limpieza, mantenimiento y asistencia | Decisión 1A de M16 (P38). Reemplazada el 2026-12-08 por la fase de pruebas con un grupo pequeño. |
+| 2026-12-07 | El piloto dura dos semanas | Decisión 2A de M16 (P38). Reemplazada el 2026-12-08: las pruebas no tienen duración fija. |
+| 2026-12-07 | Durante el piloto siguen las comandas y los registros en papel, y en varios turnos se comparan con la app | Decisión 3A de M16 (O1). Ya no aplica desde el 2026-12-08: el hotel sigue con el papel hasta la salida a producción. |
+| 2026-12-07 | El piloto se hace en el proyecto de Firebase de producción: antes de empezar se borran los datos de prueba y se cargan los reales, y lo que se registre queda | Decisión 4A de M16. Cambiada el 2026-12-08: las pruebas también son en producción, pero lo que dejen se borra antes de salir. |
+| 2026-12-07 | Los instaladores del piloto son las versiones 0.9.1, 0.9.2 y siguientes, cada una instalada encima de la anterior, y producción es la 1.0.0. El `.msi` solo acepta versiones de números | Decisión 5A de M16. Sigue vigente en la fase de pruebas. |
+| 2026-12-07 | El instalador `.msi` lo genera un flujo de GitHub Actions en Windows, con la configuración de Firebase de escritorio como secretos del repositorio que agrega una persona | Decisión 6A de M16. Sigue vigente en la fase de pruebas. |
+| 2026-12-07 | Las fallas del piloto se anotan en una hoja compartida, "Fallas del piloto", que la persona a cargo revisa cada día | Decisión 7A de M16. Reemplazada el 2026-12-08 por la hoja "Hallazgos de pruebas". |
+| 2026-12-07 | Se sale a producción cuando no hay fallas abiertas que impidan trabajar, en los turnos comparados el 100 % de las comandas en papel están en la app (O1) y las lecturas diarias de Firestore quedaron por debajo del 70 % de la cuota gratuita (V4) | Decisión 8A de M16. Reemplazada el 2026-12-08: se sale cuando el negocio lo decide, sin fallas abiertas que impidan trabajar. |
 | 2026-12-07 | Preparación del piloto, decisiones técnicas: la versión sale de `gradle.properties` (`app.versionName` y `app.versionCode`) para Android, el `.msi` y la app, que la muestra al final de "Más" y al pie de la navegación lateral. El APK de producción se firma con `androidApp/keystore.properties`, fuera del repositorio; sin él sale sin firmar. El escritorio solo genera `.msi`, con los módulos de Java que pide `suggestRuntimeModules`, un `upgradeUuid` fijo para instalar encima, menú y acceso directo; la imagen de Mac lleva 1.0.0 porque macOS no acepta versiones que empiezan en 0. El flujo `windows-installer.yml` corre en cada push a `release/**` y con el botón, y en un PR que cambia el empaque solo comprueba que el `.msi` se genera. La app empaquetada se probó en Mac: arrancó con la sesión guardada y siguió 40 segundos sin errores de Java. V4: la estimación de `docs/PILOT.md` da entre 26.000 y 40.000 lecturas en un día con 25 habitaciones, 20 empleados, 8 dispositivos y 120 pedidos; el riesgo está en los reportes de un mes y en volver a abrir la app. Se mide cada día del piloto en la consola. | Primer PR de M16 |
+| 2026-12-08 | En vez del piloto, M16 tiene una fase de pruebas: un grupo pequeño usa la app para validar que las funciones sirven como se espera, ver qué flujos se pueden mejorar y corregir detalles. El hotel sigue trabajando como hoy hasta la salida a producción. `docs/PILOT.md` se retira; las guías que hagan falta se piden aparte. | Decisión del negocio |
+| 2026-12-08 | La fase de pruebas no tiene duración fija: termina cuando el negocio lo decide, sin fallas abiertas que impidan trabajar | Decisión 1A del replanteo de M16 |
+| 2026-12-08 | Las pruebas se hacen en el proyecto de Firebase de producción, que quedó limpio con los usuarios admin y edwin. Antes de salir a producción se borra lo que dejen las pruebas y se cargan los datos reales | Decisión 2A del replanteo de M16. Un solo proyecto, sin duplicar la configuración ni las reglas; los pagos de prueba entrarían en el primer cierre de caja (RF-BAL-06) |
+| 2026-12-08 | Las mejoras de la fase de pruebas salen como hasta ahora, en ramas hacia `develop`. `release/1.0.0` se crea solo para la salida a producción | Decisión 3 del replanteo de M16. Una rama `release` es solo para corregir errores, y las pruebas pueden cambiar flujos |
+| 2026-12-08 | En la fase de pruebas, Android usa el APK de debug, compilado en el computador cuya SHA-1 está en la restricción de la key de Android. La llave de producción se crea antes de salir a producción, y en cada celular de prueba se desinstala la app de debug antes de instalar la 1.0.0 | Decisión 4B del replanteo de M16. Android no instala una app encima de otra firmada con una llave distinta |
+| 2026-12-08 | En la fase de pruebas, el escritorio usa el `.msi` del flujo de GitHub Actions, lanzado desde `develop` con "Run workflow". Para eso una persona agrega los cuatro secretos `FIREBASE_DESKTOP_*` | Decisión 5A del replanteo de M16 |
+| 2026-12-08 | Los hallazgos de la fase de pruebas (fallas, mejoras de flujo y detalles) se anotan en una hoja compartida, "Hallazgos de pruebas" | Decisión 6A del replanteo de M16 |
 
 ## 14. Riesgos
 
 | # | Riesgo | Impacto | Mitigación |
 |---|---|---|---|
-| R1 | Los empleados siguen anotando en papel y la app queda incompleta | Alto: el balance no cuadra (O1 y O3) | Piloto en un área, capacitación corta y O4 (pedido en menos de 1 minuto) como prioridad de diseño |
+| R1 | Los empleados siguen anotando en papel y la app queda incompleta | Alto: el balance no cuadra (O1 y O3) | Fase de pruebas con un grupo pequeño, capacitación corta y O4 (pedido en menos de 1 minuto) como prioridad de diseño |
 | R2 | Varios empleados comparten una sola cuenta en el computador de la caja | Medio: no se sabe quién cobró | Cerrar sesión rápido en escritorio, y un usuario por empleado como regla del hotel |
 | R3 | Las reglas nuevas bloquean a todos o dejan huecos | Alto | S6, S8 y la revisión manual de S7. Sin tests automáticos, un error puede aparecer solo después de publicar. |
-| R4 | Con un solo piloto al final, el hotel tarda más en usar la app, y los problemas de uso aparecen tarde y todos a la vez | Medio | Alcance cerrado, cada hito con sus tests y su revisión por PR, y un piloto de 1 a 2 semanas antes de la salida (M16). La fase 1 ya está terminada, por si el negocio decide adelantar su uso. |
+| R4 | Con una sola entrega al final, el hotel tarda más en usar la app, y los problemas de uso aparecen tarde y todos a la vez | Medio | Alcance cerrado, cada hito con sus tests y su revisión por PR, y una fase de pruebas con un grupo pequeño antes de la salida (M16). La fase 1 ya está terminada, por si el negocio decide adelantar su uso. |
 | R5 | Pedidos guardados sin conexión que nunca se envían (celular perdido o sesión cerrada) | Medio | RF-ORD-09 y RF-AUTH-03: aviso visible, y no se cierra sesión con pedidos pendientes |
-| R6 | Un día se pasa la cuota gratuita y Firestore deja de responder | Alto si pasa en plena operación | Listeners limitados, medición en el piloto (V4) y Blaze como plan B con una decisión nueva |
+| R6 | Un día se pasa la cuota gratuita y Firestore deja de responder | Alto si pasa en plena operación | Listeners limitados, medición en la fase de pruebas y en las primeras semanas de producción (V4) y Blaze como plan B con una decisión nueva |
 | R7 | GitLive `firebase-kotlin-sdk` es una librería de terceros y puede quedarse atrás de los SDK oficiales | Medio | Mantener Firebase dentro de la capa de datos de `shared`, para poder cambiar de librería sin tocar el dominio ni la UI |
 | R8 | El comportamiento sin conexión puede no ser igual en Android, iOS y escritorio | Medio | V2, y probar RF-ORD-09, RF-ASI-05 y RF-TAR-05 en cada plataforma |
 | R9 | Dos reservas, o una reserva y un bloqueo, en la misma habitación y noche | Alto | `RoomNights` en una transacción, y reservas y bloqueos solo con conexión |
@@ -1064,7 +1069,7 @@ Las decisiones anteriores al 2026-11-17 llaman v1.0 a v1.3 a lo que hoy son las 
 | R12 | Marcaciones con ubicación falsa | Medio | RF-ASI-10 (rechaza ubicaciones simuladas) y revisión del administrador. Las reglas no pueden comprobar la ubicación, y App Check no se usa (V3). |
 | R13 | El GPS es impreciso dentro del edificio y un empleado no logra marcar | Medio | Radio y precisión configurables (V5), y siempre la alternativa del computador de recepción |
 | R14 | Sin servidor, las tareas del día no se crean si nadie abre la app | Bajo | Se crean al abrir cualquier pantalla de tareas, con ids fijos |
-| R15 | El personal de limpieza o mantenimiento no usa la app | Alto para O8 y O9 | Pantallas simples con botones grandes (RNF-08), tareas que se pueden tomar sin esperar asignación y un piloto que incluya limpieza y mantenimiento (M16) |
+| R15 | El personal de limpieza o mantenimiento no usa la app | Alto para O8 y O9 | Pantallas simples con botones grandes (RNF-08), tareas que se pueden tomar sin esperar asignación y probar limpieza y mantenimiento en la fase de pruebas (M16) |
 | R16 | Las fotos llenan el almacenamiento gratuito | Bajo | Compresión y borrado automático según los parámetros (RF-TAR-07) |
 
 ## 15. Glosario
@@ -1103,7 +1108,7 @@ Las decisiones anteriores al 2026-11-17 llaman v1.0 a v1.3 a lo que hoy son las 
 | Legacy | El módulo `app`, la app Android original en XML y Hilt, que se eliminó en M1. |
 | Fase | Cada una de las cuatro partes en que se construye el alcance (sección 5). En las decisiones anteriores al 2026-11-17 se llamaban v1.0 a v1.3. |
 | Versión 1.0.0 | La primera versión que se instala en el hotel, con las cuatro fases (M16) |
-| Piloto | Uso real de la app en el hotel antes de la salida a producción (M16). El área, la duración y lo que se prueba los define el plan de M16. |
+| Fase de pruebas | Uso de la app por un grupo pequeño antes de la salida a producción, para validar que las funciones sirven, mejorar flujos y corregir detalles (M16). Reemplazó al piloto el 2026-12-08. |
 | Sistema de diseño | Los colores, la letra, los espacios y los componentes con que se arman todas las pantallas (Majestic, RNF-18) |
 
 ## 16. Diagramas
@@ -1505,7 +1510,7 @@ flowchart LR
         M15["M15 · Limpieza"]
     end
 
-    M16["M16 · Versión 1.0.0<br/>piloto de dos semanas en todo el hotel<br/>y salida a producción"]
+    M16["M16 · Versión 1.0.0<br/>fase de pruebas con un grupo pequeño<br/>y salida a producción"]
 
     M0 --> M1 --> M2
     M2 --> M3 & M4 & M6
