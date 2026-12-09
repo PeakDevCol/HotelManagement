@@ -1444,7 +1444,7 @@ class ScreensLayoutTest {
 
     @Test
     fun roomsOfAnEmployee() = checkEveryFrame("habitaciones de un empleado") {
-        RoomsContent(state = RoomsState(isLoading = false, board = roomBoard.copy(inactiveRooms = emptyList(), canManage = false), filter = RoomStatus.OCCUPIED), onIntent = {})
+        RoomsContent(state = RoomsState(isLoading = false, board = roomBoard.copy(inactiveRooms = emptyList(), canManage = false, canReceiveGuests = false), filter = RoomStatus.OCCUPIED), onIntent = {})
     }
 
     @Test

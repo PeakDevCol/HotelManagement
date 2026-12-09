@@ -24,7 +24,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDestination
@@ -92,6 +96,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.LostItemState
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MonthSwitcher
 import com.peakdevcol.project.hotelmanagement.domain.model.ReportMonth
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /**
  * RNF-18: every component of the design system, at the narrowest phone (320 dp), a common phone
@@ -250,10 +255,45 @@ class DesignSystemLayoutTest {
                         onClick = {},
                         detail = if (occupied) "Sale el dom 22 nov" else null,
                         guest = if (occupied) "Ana María Rojas Restrepo de la Cruz" else null,
+                        showsGuests = true,
                     )
                 }
-                item { RoomTile(number = 101, typeName = "Doble", status = RoomStatus.AVAILABLE, onClick = {}, inactive = true) }
+                item { RoomTile(number = 101, typeName = "Doble", status = RoomStatus.AVAILABLE, onClick = {}, inactive = true, showsGuests = true) }
             }
+        }
+    }
+
+    // Decision 3A of 2026-12-09: in a row of the board, a free room is as tall as an occupied one
+    // with its departure, and for reception, with its guest too.
+    @Test
+    fun roomTilesAreAsTallInEveryState() = runDesktopComposeUiTest(width = 1024, height = 800) {
+        setContent {
+            LayoutFrameBox(LayoutFrame(360.dp, 1.3f)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    listOf(true, false).forEach { showsGuests ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            val tile = Modifier.weight(1f)
+                            RoomTile(204, "Doble", RoomStatus.AVAILABLE, onClick = {}, modifier = tile.testTag("free-$showsGuests"), showsGuests = showsGuests)
+                            RoomTile(
+                                305,
+                                "Doble",
+                                RoomStatus.OCCUPIED,
+                                onClick = {},
+                                modifier = tile.testTag("occupied-$showsGuests"),
+                                detail = "Sale el dom 22 nov",
+                                guest = "Ana María Rojas".takeIf { showsGuests },
+                                showsGuests = showsGuests,
+                            )
+                            RoomTile(101, "Doble", RoomStatus.AVAILABLE, onClick = {}, modifier = tile.testTag("inactive-$showsGuests"), inactive = true, showsGuests = showsGuests)
+                        }
+                    }
+                }
+            }
+        }
+        listOf(true, false).forEach { showsGuests ->
+            val free = onNodeWithTag("free-$showsGuests").getBoundsInRoot().let { it.bottom - it.top }
+            assertEquals(free, onNodeWithTag("occupied-$showsGuests").getBoundsInRoot().let { it.bottom - it.top }, "con huéspedes: $showsGuests")
+            assertEquals(free, onNodeWithTag("inactive-$showsGuests").getBoundsInRoot().let { it.bottom - it.top }, "con huéspedes: $showsGuests")
         }
     }
 
