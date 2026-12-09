@@ -187,7 +187,7 @@ private fun LazyGridScope.activeRooms(state: RoomsState, onIntent: (RoomsIntent)
     // Prefixed, so a room id never takes the key of a heading.
     floors.forEach { floor ->
         wholeRow("floor-${floor.floor}") { FloorTitle(stringResource(Res.string.rooms_floor, floor.floor)) }
-        items(floor.rooms, key = { "room-${it.room.id}" }) { room -> BoardRoomTile(room = room, onIntent = onIntent) }
+        items(floor.rooms, key = { "room-${it.room.id}" }) { room -> BoardRoomTile(room = room, showsGuests = state.board.canReceiveGuests, onIntent = onIntent) }
     }
 }
 
@@ -196,7 +196,7 @@ private fun LazyGridScope.inactiveRooms(state: RoomsState, onIntent: (RoomsInten
     val inactive = state.board.inactiveRooms
     if (inactive.isEmpty() || state.filter != null) return
     wholeRow("inactive") { FloorTitle(stringResource(Res.string.rooms_inactive_title)) }
-    items(inactive, key = { "inactive-${it.room.id}" }) { room -> BoardRoomTile(room = room, onIntent = onIntent) }
+    items(inactive, key = { "inactive-${it.room.id}" }) { room -> BoardRoomTile(room = room, showsGuests = state.board.canReceiveGuests, onIntent = onIntent) }
 }
 
 @Composable
@@ -205,7 +205,7 @@ private fun FloorTitle(text: String) {
 }
 
 @Composable
-private fun BoardRoomTile(room: BoardRoom, onIntent: (RoomsIntent) -> Unit) {
+private fun BoardRoomTile(room: BoardRoom, showsGuests: Boolean, onIntent: (RoomsIntent) -> Unit) {
     RoomTile(
         number = room.room.number,
         typeName = room.typeName(),
@@ -213,6 +213,7 @@ private fun BoardRoomTile(room: BoardRoom, onIntent: (RoomsIntent) -> Unit) {
         detail = room.checkOutLabel(),
         inactive = !room.room.active,
         guest = room.stay?.guestName,
+        showsGuests = showsGuests,
         onClick = { onIntent(RoomsIntent.OpenRoom(room.room.id)) },
     )
 }

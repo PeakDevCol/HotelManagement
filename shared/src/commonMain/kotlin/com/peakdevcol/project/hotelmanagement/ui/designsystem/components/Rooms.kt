@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -50,6 +52,10 @@ fun RoomStatusBadge(status: RoomStatus, modifier: Modifier = Modifier) {
  * administrator looks, and, when there is one, a [detail] like the expected check-out. An
  * [inactive] room, which only administrators see, shows that instead of its state. The number
  * shrinks before it is cut.
+ *
+ * Decision 3A of 2026-12-09: every tile has the same lines whatever its state, so the rows of the
+ * board are even. The [detail] line is always there, and the [guest] line when [showsGuests], for
+ * whoever may see the guests; a line without text stays empty.
  */
 @Composable
 fun RoomTile(
@@ -61,6 +67,7 @@ fun RoomTile(
     detail: String? = null,
     inactive: Boolean = false,
     guest: String? = null,
+    showsGuests: Boolean = false,
 ) {
     val colors = MajesticTheme.colors
     val typography = MajesticTheme.typography
@@ -74,10 +81,16 @@ fun RoomTile(
         border = BorderStroke(1.dp, colors.line),
     ) {
         Column(
-            modifier = Modifier.heightIn(min = ROOM_TILE_MIN_HEIGHT).padding(MajesticSpacing.space3),
+            modifier = Modifier.padding(MajesticSpacing.space3),
             verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+            // A number that shrinks to fit keeps the height of the full one.
+            val numberHeight = with(LocalDensity.current) { typography.headline.lineHeight.toDp() }
+            Row(
+                modifier = Modifier.heightIn(min = numberHeight),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2),
+            ) {
                 AutoSizeText(
                     text = number.toString(),
                     style = typography.headline.copy(fontFeatureSettings = "tnum"),
@@ -89,18 +102,25 @@ fun RoomTile(
             }
             Text(text = stringResource(look.label), style = typography.label, color = look.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(text = typeName, style = typography.caption, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (guest != null) {
-                Text(text = guest, style = typography.caption, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (detail != null) {
-                Text(text = detail, style = typography.caption, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            if (showsGuests) TileLine(text = guest, color = colors.ink)
+            TileLine(text = detail, color = colors.inkMuted)
         }
     }
 }
 
-// Room for the number, the state and the type: rooms without a detail line keep the same height.
-private val ROOM_TILE_MIN_HEIGHT = 112.dp
+/** A line of a [RoomTile] that keeps its height without text, hidden from screen readers then. */
+@Composable
+private fun TileLine(text: String?, color: Color) {
+    Text(
+        text = text.orEmpty(),
+        style = MajesticTheme.typography.caption,
+        color = color,
+        maxLines = 1,
+        minLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = if (text.isNullOrEmpty()) Modifier.clearAndSetSemantics {} else Modifier,
+    )
+}
 
 private data class RoomLook(val label: StringResource, val icon: DrawableResource, val container: Color, val content: Color)
 
