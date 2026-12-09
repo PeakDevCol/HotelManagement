@@ -110,14 +110,14 @@ class EmployeeViewModelsTest : MainDispatcherTest() {
         val viewModel = form(employeeId = null)
         viewModel.onIntent(EmployeeFormIntent.NameChange("Luis Pérez"))
         viewModel.onIntent(EmployeeFormIntent.EmailChange(" luis@hotel.co "))
-        viewModel.onIntent(EmployeeFormIntent.TypeSelect(UserType.RECEPTION))
+        viewModel.onIntent(EmployeeFormIntent.TypeSelect(UserType.ADMIN))
         viewModel.onIntent(EmployeeFormIntent.AreaSelect(UserArea.RECEPTION))
 
         viewModel.onIntent(EmployeeFormIntent.Save)
 
         assertEquals(EmployeeFormEffect.Created(EmployeeCreation.INVITED), viewModel.effects.first())
         assertEquals(listOf("luis@hotel.co"), auth.passwordEmails)
-        assertEquals(UserType.RECEPTION, stored(accounts.accounts.getValue("luis@hotel.co")).type)
+        assertEquals(UserType.ADMIN, stored(accounts.accounts.getValue("luis@hotel.co")).type)
     }
 
     @Test

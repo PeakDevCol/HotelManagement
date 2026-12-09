@@ -20,12 +20,10 @@ import com.peakdevcol.project.hotelmanagement.resources.error_email
 import com.peakdevcol.project.hotelmanagement.resources.order_error_no_session
 import com.peakdevcol.project.hotelmanagement.resources.role_admin
 import com.peakdevcol.project.hotelmanagement.resources.role_basic
-import com.peakdevcol.project.hotelmanagement.resources.role_reception
 import org.jetbrains.compose.resources.StringResource
 
 fun UserType.label(): StringResource = when (this) {
     UserType.BASIC -> Res.string.role_basic
-    UserType.RECEPTION -> Res.string.role_reception
     UserType.ADMIN -> Res.string.role_admin
 }
 

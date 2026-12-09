@@ -93,7 +93,7 @@ class TasksViewModelTest : MainDispatcherTest() {
         technician("carlos", "Carlos Pérez"),
         technician("mario", "Mario Díaz"),
         housekeeper("lina", "Lina Torres"),
-        employee("rita", "Rita Gómez", UserType.RECEPTION).copy(area = UserArea.RECEPTION),
+        employee("rita", "Rita Gómez", area = UserArea.RECEPTION),
         employee("admin", "Laura Méndez", UserType.ADMIN).copy(area = UserArea.MANAGEMENT),
     )
     private val rooms = FakeRoomRepository(room("r-305", 305), room("r-204", 204))

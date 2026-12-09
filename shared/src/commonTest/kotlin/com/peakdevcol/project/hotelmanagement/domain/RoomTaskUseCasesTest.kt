@@ -54,7 +54,7 @@ class RoomTaskUseCasesTest {
         employee("ana", "Ana Rojas"),
         technician("carlos", "Carlos Pérez"),
         technician("mario", "Mario Díaz"),
-        employee("rita", "Rita Gómez", UserType.RECEPTION).copy(area = UserArea.RECEPTION),
+        employee("rita", "Rita Gómez", area = UserArea.RECEPTION),
         employee("admin", "Laura Méndez", UserType.ADMIN).copy(area = UserArea.MANAGEMENT),
         employee("gone", "Pedro Ruiz").copy(active = false),
     )

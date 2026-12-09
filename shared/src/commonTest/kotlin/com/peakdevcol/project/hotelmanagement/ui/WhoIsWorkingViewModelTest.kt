@@ -1,6 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
-import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveWhoIsWorkingUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAttendanceRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
@@ -29,7 +29,7 @@ class WhoIsWorkingViewModelTest : MainDispatcherTest() {
     }
     private val minuteTicks = MutableStateFlow(now)
     private val users = FakeUserRepository(
-        employee("recepcion", "Rosa Díaz", UserType.RECEPTION),
+        employee("recepcion", "Rosa Díaz", area = UserArea.RECEPTION),
         employee("ana", "Ana Rojas"),
         employee("luis", "Luis Pérez"),
     )

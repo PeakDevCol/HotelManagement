@@ -169,6 +169,7 @@
     <string name="employee_name">Nombre completo</string>
     <string name="employee_role">Rol</string>
     <string name="employee_area">Área</string>
+    <string name="employee_area_hint">Define qué secciones ve y qué tareas hace. Recepción, además, maneja las reservas y los huéspedes y asigna las tareas.</string>
     <string name="employee_active">Activo</string>
     <string name="employee_active_hint">Un empleado inactivo no puede usar la aplicación.</string>
     <string name="employee_own_access_hint">No puedes cambiar tu propio rol ni desactivarte. Así siempre queda un administrador.</string>
@@ -176,7 +177,6 @@
     <string name="employee_send_password_email">Enviar correo de contraseña</string>
     <string name="employee_not_found">Este empleado ya no existe.</string>
     <string name="role_basic">Empleado</string>
-    <string name="role_reception">Recepción</string>
     <string name="role_admin">Administrador</string>
     <string name="area_service">Servicio</string>
     <string name="area_reception">Recepción</string>

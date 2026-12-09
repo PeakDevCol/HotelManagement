@@ -45,12 +45,12 @@ class EmployeeUseCasesTest {
 
     @Test
     fun createsTheAccountTheProfileAndSendsThePasswordEmail() = runTest {
-        val result = create(" Luis Pérez ", " Luis@Hotel.co ", UserType.RECEPTION, UserArea.RECEPTION)
+        val result = create(" Luis Pérez ", " Luis@Hotel.co ", UserType.BASIC, UserArea.RECEPTION)
 
         assertEquals(EmployeeCreation.INVITED, result.getOrNull())
         val created = stored(accounts.accounts.getValue("luis@hotel.co"))
         assertEquals("Luis Pérez" to "luis@hotel.co", created.fullName to created.email)
-        assertEquals(UserType.RECEPTION to UserArea.RECEPTION, created.type to created.area)
+        assertEquals(UserType.BASIC to UserArea.RECEPTION, created.type to created.area)
         assertTrue(created.active)
         assertEquals("admin", users.creators[created.id])
         assertEquals(listOf("luis@hotel.co"), auth.passwordEmails)

@@ -28,8 +28,9 @@ class AppNavigationTest {
 
     @Test
     fun receptionOpensOnTheRoomsWithTheReservationsAndTheTasksBesideThem() {
-        val navigation = navigationFor(waiter.copy(type = UserType.RECEPTION, area = UserArea.RECEPTION))
+        val navigation = navigationFor(waiter.copy(area = UserArea.RECEPTION))
 
+        assertEquals(receptionSections, navigation.sections)
         assertEquals(listOf(AppSection.ROOMS, AppSection.RESERVATIONS, AppSection.TASKS, AppSection.ORDERS), navigation.mainSections)
         assertEquals(AppSection.ROOMS, navigation.startSection)
         // Decision 2A of the third PR of M15: the forgotten objects go in "Más".
@@ -56,18 +57,11 @@ class AppNavigationTest {
     }
 
     @Test
-    fun aBasicEmployeeOfReceptionDoesNotSeeTheGuests() {
-        val navigation = navigationFor(waiter.copy(area = UserArea.RECEPTION))
-
-        assertEquals(everyEmployeeSection, navigation.sections)
-        assertEquals(listOf(AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE), navigation.mainSections)
-    }
-
-    @Test
-    fun theReceptionRoleHasTheReservationsInAnyArea() {
-        UserArea.entries.forEach { area ->
-            val navigation = navigationFor(waiter.copy(type = UserType.RECEPTION, area = area))
-            assertEquals(receptionSections, navigation.sections, "$area")
+    fun onlyTheAreaOfReceptionGivesTheGuestsToAnEmployee() {
+        // Decision 1A of 2026-12-09: reception is an area, not a role.
+        (UserArea.entries - UserArea.RECEPTION).forEach { area ->
+            val sections = navigationFor(waiter.copy(area = area)).sections
+            assertTrue(AppSection.RESERVATIONS !in sections && AppSection.LOST_ITEMS !in sections, "$area")
         }
     }
 
@@ -105,7 +99,7 @@ class AppNavigationTest {
     }
 
     @Test
-    fun theAreaNeverGivesPermissionsTheRoleDoesNotHave() {
+    fun theAreaOfAdministrationDoesNotMakeAnAdministrator() {
         val navigation = navigationFor(waiter.copy(area = UserArea.MANAGEMENT))
 
         assertEquals(everyEmployeeSection, navigation.sections)

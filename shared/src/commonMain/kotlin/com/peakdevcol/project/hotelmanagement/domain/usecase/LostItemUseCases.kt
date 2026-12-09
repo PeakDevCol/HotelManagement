@@ -15,7 +15,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PhotoOwner
 import com.peakdevcol.project.hotelmanagement.domain.model.ReportMonth
 import com.peakdevcol.project.hotelmanagement.domain.model.Room
 import com.peakdevcol.project.hotelmanagement.domain.model.User
-import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.model.isReceptionOrAdmin
 import com.peakdevcol.project.hotelmanagement.domain.model.isDueToDiscard
 import com.peakdevcol.project.hotelmanagement.domain.model.newId
 import com.peakdevcol.project.hotelmanagement.domain.model.startOfOperationalDay
@@ -43,7 +43,7 @@ class LostItemEmployee(
     /** Section 3: only reception and the administrators return or discard objects. */
     suspend fun closer(): Result<User> {
         val user = current().getOrElse { return Result.failure(it) }
-        return if (user.type == UserType.RECEPTION || user.type == UserType.ADMIN) Result.success(user) else Result.failure(LostItemError.NotAllowed)
+        return if (user.isReceptionOrAdmin) Result.success(user) else Result.failure(LostItemError.NotAllowed)
     }
 }
 

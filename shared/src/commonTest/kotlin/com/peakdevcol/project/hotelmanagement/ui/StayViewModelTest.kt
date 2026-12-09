@@ -9,6 +9,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeRoomUseCase
@@ -56,7 +57,7 @@ import kotlin.test.assertTrue
 class StayViewModelTest : MainDispatcherTest() {
     private val clock = clockAt("2026-11-22T15:00:00Z")
     private val settings = FakeSettingsRepository()
-    private val users = FakeUserRepository(employee("admin", "Laura Méndez", UserType.ADMIN), employee("reception", "Carlos Gómez", UserType.RECEPTION))
+    private val users = FakeUserRepository(employee("admin", "Laura Méndez", UserType.ADMIN), employee("reception", "Carlos Gómez", area = UserArea.RECEPTION))
 
     // Pedro arrived yesterday for two nights at $100.000 and leaves tomorrow.
     private val pedro = reservation("pedro", roomId = "r-101", checkIn = "2026-11-21", checkOut = "2026-11-23", roomNumber = 101, guestName = "Pedro Ruiz", rate = 100_000)

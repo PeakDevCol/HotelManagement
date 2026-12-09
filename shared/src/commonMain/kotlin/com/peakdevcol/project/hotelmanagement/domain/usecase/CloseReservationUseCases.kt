@@ -6,7 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
-import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.model.isReceptionOrAdmin
 import com.peakdevcol.project.hotelmanagement.domain.model.isOverdue
 import com.peakdevcol.project.hotelmanagement.domain.model.newId
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
@@ -19,7 +19,7 @@ import kotlin.time.Clock
 /** Who closes a reservation: reception or an administrator, with a session (diagram 16.3). */
 private suspend fun AuthRepository.receptionist(userRepository: UserRepository): Result<String> {
     val user = currentUserId()?.let { userRepository.observeUser(it).first() } ?: return Result.failure(ReservationError.NoSession)
-    return if (user.type == UserType.BASIC) Result.failure(ReservationError.NotAllowed) else Result.success(user.id)
+    return if (!user.isReceptionOrAdmin) Result.failure(ReservationError.NotAllowed) else Result.success(user.id)
 }
 
 /** RF-RES-06: cancels a confirmed reservation with its reason, which stays in the history, and releases its nights. */

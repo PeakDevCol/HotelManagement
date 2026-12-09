@@ -602,7 +602,7 @@ class ScreensLayoutTest {
         EmployeesContent(
             state = EmployeesState(
                 isLoading = false,
-                employees = listOf(admin, admin.copy(id = "old", fullName = employeeName, type = UserType.RECEPTION, area = UserArea.HOUSEKEEPING, active = false)),
+                employees = listOf(admin, admin.copy(id = "old", fullName = employeeName, type = UserType.BASIC, area = UserArea.HOUSEKEEPING, active = false)),
                 openEmployee = OpenEmployee("admin"),
             ),
             onIntent = {},
@@ -919,7 +919,7 @@ class ScreensLayoutTest {
     // ---- Tareas (RF-TAR-01 to RF-TAR-06, RF-MAN-01 and RF-MAN-05), long on purpose
 
     private val technicianUser = User("carlos", "Carlos Andrés Pérez Restrepo de la Cruz", "carlos@hoteljuanmajestic.com", UserType.BASIC, UserArea.MAINTENANCE, active = true)
-    private val receptionUser = User("rita", "Rita Gómez", "rita@hoteljuanmajestic.com", UserType.RECEPTION, UserArea.RECEPTION, active = true)
+    private val receptionUser = User("rita", "Rita Gómez", "rita@hoteljuanmajestic.com", UserType.BASIC, UserArea.RECEPTION, active = true)
     private val longDamage = "El aire acondicionado gotea sobre la cama, hace un ruido muy fuerte cuando se enciende de noche y el control remoto no responde"
     private val longNote = "Falta un repuesto del compresor, que llega el lunes por la mañana desde Bogotá con el proveedor de siempre"
 

@@ -13,6 +13,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.model.checkOutBlockerOf
 import com.peakdevcol.project.hotelmanagement.domain.model.departingOn
@@ -51,7 +52,7 @@ class CheckOutTest {
     // 10:00 a. m. of Nov 22 in Colombia.
     private val clock = clockAt("2026-11-22T15:00:00Z")
     private val settings = FakeSettingsRepository()
-    private val users = FakeUserRepository(employee("admin", "Laura Méndez", UserType.ADMIN), employee("reception", "Carlos Gómez", UserType.RECEPTION))
+    private val users = FakeUserRepository(employee("admin", "Laura Méndez", UserType.ADMIN), employee("reception", "Carlos Gómez", area = UserArea.RECEPTION))
     private val roomTasks = FakeRoomTaskRepository()
 
     /** Three nights of $119.000 with 19 % included, from today. */

@@ -38,7 +38,6 @@ class OrderActionTest {
     @Test
     fun onlyAnAdministratorIsOfferedTheCancellation() {
         assertEquals(listOf(OrderAction.CLOSE, OrderAction.PAY), OrderState.IN_PROGRESS.actionsFor(UserType.BASIC))
-        assertEquals(listOf(OrderAction.CLOSE, OrderAction.PAY), OrderState.IN_PROGRESS.actionsFor(UserType.RECEPTION))
         assertEquals(
             listOf(OrderAction.CLOSE, OrderAction.PAY, OrderAction.CANCEL),
             OrderState.IN_PROGRESS.actionsFor(UserType.ADMIN),
