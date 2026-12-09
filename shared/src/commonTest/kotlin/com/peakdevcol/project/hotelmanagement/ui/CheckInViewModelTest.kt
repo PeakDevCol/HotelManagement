@@ -4,6 +4,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.DocumentType
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInUseCase
@@ -53,7 +54,7 @@ class CheckInViewModelTest : MainDispatcherTest() {
         guest("guest-ana", "Ana Rojas").copy(documentType = DocumentType.CC, documentNumber = "52111222"),
         guest("guest-luis", "Luis Pérez").copy(documentType = DocumentType.CC, documentNumber = "79111222"),
     )
-    private val users = FakeUserRepository(employee("admin", "Laura Méndez", UserType.ADMIN), employee("reception", "Carlos Gómez", UserType.RECEPTION))
+    private val users = FakeUserRepository(employee("admin", "Laura Méndez", UserType.ADMIN), employee("reception", "Carlos Gómez", area = UserArea.RECEPTION))
 
     private fun viewModel(reservationId: String, userId: String = "reception"): CheckInViewModel {
         val preparer = CheckInPreparer(FakeAuthRepository(userId), users, guests)

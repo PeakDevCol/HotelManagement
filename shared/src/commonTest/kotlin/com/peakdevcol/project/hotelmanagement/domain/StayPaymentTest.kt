@@ -12,7 +12,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PaymentSource
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
-import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStayPaymentUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
@@ -39,7 +39,7 @@ class StayPaymentTest {
         .copy(taxAmount = 38_000, state = ReservationState.CHECKED_IN)
     private val reservations = FakeReservationRepository(stay)
     private val payments = FakeStayPaymentRepository(reservations)
-    private val users = FakeUserRepository(employee("reception", "Carlos Gómez", UserType.RECEPTION), employee("waiter", "Pedro Ruiz"))
+    private val users = FakeUserRepository(employee("reception", "Carlos Gómez", area = UserArea.RECEPTION), employee("waiter", "Pedro Ruiz"))
 
     private fun pay(userId: String = "reception") =
         RegisterStayPaymentUseCase(CheckInPreparer(FakeAuthRepository(userId), users, FakeGuestRepository()), payments, clockAt("2026-11-22T15:00:00Z"))

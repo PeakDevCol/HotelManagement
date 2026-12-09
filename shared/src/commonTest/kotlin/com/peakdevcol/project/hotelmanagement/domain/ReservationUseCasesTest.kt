@@ -9,6 +9,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.Tax
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateReservationUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
@@ -59,7 +60,7 @@ class ReservationUseCasesTest {
     private val reservations = FakeReservationRepository(reservation("held", roomId = "r-101", checkIn = "2026-11-23", checkOut = "2026-11-25", roomNumber = 101))
     private val users = FakeUserRepository(
         employee("admin", "Laura Méndez", UserType.ADMIN),
-        employee("reception", "Carlos Gómez", UserType.RECEPTION),
+        employee("reception", "Carlos Gómez", area = UserArea.RECEPTION),
         employee("ana", "Ana Rojas"),
     )
     private val ana = guest("g-ana", "Ana María Rojas")

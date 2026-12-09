@@ -3,6 +3,7 @@ package com.peakdevcol.project.hotelmanagement.ui
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomError
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkHousekeepingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomBoardUseCase
@@ -196,7 +197,7 @@ class RoomsViewModelTest : MainDispatcherTest() {
 
     @Test
     fun receptionSeesTheGuestAndOpensTheStayFromTheBoard() = runTest {
-        users.save(employee("reception", "Carlos Gómez", UserType.RECEPTION))
+        users.save(employee("reception", "Carlos Gómez", area = UserArea.RECEPTION))
         rooms.rooms.value = rooms.rooms.value.map { if (it.id == "r-101") it.copy(occupancy = Occupancy.OCCUPIED, stayReservationId = "pedro") else it }
         reservations.reservations.value += reservation("pedro", roomId = "r-101", checkIn = "2026-11-21", checkOut = "2026-11-23", roomNumber = 101, guestName = "Pedro Ruiz")
             .copy(state = ReservationState.CHECKED_IN)

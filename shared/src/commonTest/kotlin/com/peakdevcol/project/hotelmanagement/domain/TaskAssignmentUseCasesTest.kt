@@ -53,7 +53,7 @@ class TaskAssignmentUseCasesTest {
         technician("mario", "Mario Díaz"),
         technician("pedro", "Pedro Ruiz").copy(active = false),
         technician("lina", "Lina Ortiz").copy(area = UserArea.HOUSEKEEPING),
-        employee("rita", "Rita Gómez", UserType.RECEPTION).copy(area = UserArea.RECEPTION),
+        employee("rita", "Rita Gómez", area = UserArea.RECEPTION),
         employee("admin", "Laura Méndez", UserType.ADMIN).copy(area = UserArea.MAINTENANCE),
     )
     private val startedAt = Instant.parse("2026-12-02T14:00:00Z")

@@ -7,6 +7,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationSource
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.Tax
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateReservationUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
@@ -64,7 +65,7 @@ class NewReservationViewModelTest : MainDispatcherTest() {
     private val reservations = FakeReservationRepository()
     private val ana = guest("g-ana", "Ana María Rojas").copy(documentType = DocumentType.CC, documentNumber = "1020304")
     private val guests = FakeGuestRepository(ana)
-    private val users = FakeUserRepository(employee("admin", "Laura Méndez", UserType.ADMIN), employee("reception", "Carlos Gómez", UserType.RECEPTION))
+    private val users = FakeUserRepository(employee("admin", "Laura Méndez", UserType.ADMIN), employee("reception", "Carlos Gómez", area = UserArea.RECEPTION))
 
     // 2026-11-22 and 2026-11-24, as the date picker gives them.
     private val nov22 = day("2026-11-22").epochDay

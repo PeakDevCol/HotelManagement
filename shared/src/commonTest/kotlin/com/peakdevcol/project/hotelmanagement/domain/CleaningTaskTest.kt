@@ -14,7 +14,6 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
-import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.model.actionsFor
 import com.peakdevcol.project.hotelmanagement.domain.model.dailyCleaningOf
 import com.peakdevcol.project.hotelmanagement.domain.model.departureCleaningOf
@@ -38,7 +37,7 @@ import kotlin.time.Instant
 class CleaningTaskTest {
     private val lina = housekeeper("lina", "Lina Torres")
     private val carlos = technician("carlos", "Carlos Pérez")
-    private val rita = employee("rita", "Rita Gómez", UserType.RECEPTION).copy(area = UserArea.RECEPTION)
+    private val rita = employee("rita", "Rita Gómez", area = UserArea.RECEPTION)
     private val today = CalendarDate(2026, 12, 2)
 
     @Test

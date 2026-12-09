@@ -71,11 +71,11 @@ Lo que se dejó para más adelante está en la columna "Después" de la [secció
 
 ## 3. Usuarios y roles
 
-El modelo tiene tres roles, `UserType.BASIC`, `UserType.RECEPTION` ([P23](#12-preguntas-abiertas)) y `UserType.ADMIN` (en `shared/.../domain/model/User.kt`). Desde M2 la app y las reglas exigen un perfil activo (RF-AUTH-07), y desde M6 el menú muestra las secciones según el rol (RF-AUTH-05).
-El **rol** define los permisos. Además, cada empleado tiene un **área** (servicio, recepción, limpieza, mantenimiento o administración), que define qué tareas ve y qué aparece primero en su menú (RF-EMP-05). No hay un rol de supervisión ([P31](#12-preguntas-abiertas)).
+El modelo tiene dos roles, `UserType.BASIC` y `UserType.ADMIN` (en `shared/.../domain/model/User.kt`). Hasta el 2026-12-09 hubo un tercero, `reception` ([P23](#12-preguntas-abiertas)); desde entonces, lo que hace recepción lo da el área Recepción (decisión 1A de la primera ronda de hallazgos). Desde M2 la app y las reglas exigen un perfil activo (RF-AUTH-07), y desde M6 el menú muestra las secciones según el rol (RF-AUTH-05).
+El **rol** define los permisos. Además, cada empleado tiene un **área** (servicio, recepción, limpieza, mantenimiento o administración), que define qué tareas ve y qué aparece primero en su menú (RF-EMP-05). Un empleado del área Recepción tiene además los permisos de recepción de la tabla. No hay un rol de supervisión ([P31](#12-preguntas-abiertas)).
 Las cuentas las crea solo un administrador, y el primer administrador se crea a mano en la consola de Firebase ([P1](#12-preguntas-abiertas)).
 
-| Acción | Empleado (`basic`) | Recepción (`reception`) | Administrador (`admin`) |
+| Acción | Empleado (`basic`) | Empleado de recepción (`basic`, área `reception`) | Administrador (`admin`) |
 |---|:---:|:---:|:---:|
 | Iniciar y cerrar sesión | ✅ | ✅ | ✅ |
 | Crear y editar pedidos | ✅ | ✅ | ✅ |
@@ -204,7 +204,7 @@ Estados: ✅ hecho, 🔄 hecho pero cambia por una decisión nueva, ⬜ pendient
 | RF-AUTH-02 | Quitar el registro abierto ([P1](#12-preguntas-abiertas)) | La pantalla de registro desaparece. Las cuentas se crean desde RF-EMP-04. | ✅ |
 | RF-AUTH-03 | Cerrar sesión | Pide confirmación y vuelve al inicio de sesión. Si hay pedidos pendientes de enviar, avisa y no deja cerrar la sesión (RF-ORD-09). | ✅ |
 | RF-AUTH-04 | Recuperar contraseña | "¿Olvidaste la contraseña?" envía el correo de restablecimiento de Firebase Usa el correo escrito en el inicio de sesión y responde siempre lo mismo, exista o no la cuenta. En escritorio el correo se pide por la API REST de Firebase Auth (V1). | ✅ |
-| RF-AUTH-05 | Roles y áreas | La app muestra u oculta las secciones según `type` (`basic`, `reception` o `admin`) y abre en la primera sección del área, sin menú intermedio. En celular, la barra inferior lleva las secciones del área y "Más" con el resto y con cerrar sesión; en tablet y escritorio, la navegación lateral lleva todas, agrupadas en Operación y Administración. Las reglas de Firestore aplican los mismos permisos. | ✅ |
+| RF-AUTH-05 | Roles y áreas | La app muestra u oculta las secciones según `type` (`basic` o `admin`) y el área, que da los permisos de recepción y abre en la primera sección del área, sin menú intermedio. En celular, la barra inferior lleva las secciones del área y "Más" con el resto y con cerrar sesión; en tablet y escritorio, la navegación lateral lleva todas, agrupadas en Operación y Administración. Las reglas de Firestore aplican los mismos permisos. | ✅ |
 | RF-AUTH-06 | ~~Cuentas nuevas pendientes de aprobación~~ | Descartado por P1: ya no hay registro abierto | — |
 | RF-AUTH-07 | Sin documento, sin acceso | Una cuenta de Firebase Auth sin documento activo en `Users` no lee ni escribe nada, aunque se haya creado por fuera de la app. La app muestra "Tu cuenta no está activa" y solo deja cerrar sesión. | ✅ |
 
@@ -295,7 +295,7 @@ Las fechas se agrupan por **día operativo**, de 6:00 a. m. a 5:59 a. m. en hora
 |---|---|---|---|
 | RF-EMP-01 | Listar empleados | Nombre, correo, rol, área y si está activo | ✅ |
 | RF-EMP-02 | Activar o desactivar | Un empleado inactivo no puede usar la app, y las reglas de Firestore lo impiden también | ✅ |
-| RF-EMP-03 | Cambiar el rol | Entre `basic`, `reception` y `admin`. Siempre tiene que quedar al menos un administrador. Se garantiza porque nadie puede cambiar su propio rol ni desactivarse, ni en la app ni en las reglas. | ✅ |
+| RF-EMP-03 | Cambiar el rol | Entre `basic` y `admin`; los permisos de recepción los da el área (decisión 1A del 2026-12-09). Siempre tiene que quedar al menos un administrador. Se garantiza porque nadie puede cambiar su propio rol ni desactivarse, ni en la app ni en las reglas. | ✅ |
 | RF-EMP-04 | Crear empleados ([P1](#12-preguntas-abiertas)) | El administrador ingresa nombre, correo, rol y área. La cuenta se crea sin cerrar la sesión del administrador (V1), y el empleado recibe el correo de Firebase para crear su contraseña, así nadie más la conoce. Si el perfil no se puede guardar, la cuenta recién creada se elimina. Desde el empleado se puede reenviar el correo. | ✅ |
 | RF-EMP-05 | Área | Cada empleado tiene un área: servicio, recepción, limpieza, mantenimiento o administración. Define qué tareas de habitación ve, en qué sección abre la app y qué secciones van en su barra inferior (RF-AUTH-05). | ✅ La navegación, y las tareas de habitación de cada área: mantenimiento desde M14 y limpieza desde M15, que abre en sus tareas (decisión 2A de M15). |
 | RF-EMP-06 | Parámetros ([P33](#12-preguntas-abiertas)) | El administrador cambia los parámetros de la tabla siguiente desde la app. Cada cambio queda con quién y cuándo, desde Menú → Configuración. | ✅ El parámetro de la fase 1. Los demás llegan con su fase. |
@@ -546,7 +546,7 @@ En Spark, si un día se pasa la cuota, Firestore deja de responder hasta que se 
 | `totalPayAmount` | long | Total en pesos |
 | `taxAmount` | long | Parte del total que es impuesto (RF-INV-07) |
 
-**`Users/{uid}`**, desde M2: `fullName`, `email`, `type` (`basic`, `reception` o `admin`), `area`, `active`, `createdAt` y, desde M6, `createdBy`. Desde M6 el administrador crea y edita los perfiles desde la app (RF-EMP-04).
+**`Users/{uid}`**, desde M2: `fullName`, `email`, `type` (`basic` o `admin`; `reception` hasta el 2026-12-09), `area`, `active`, `createdAt` y, desde M6, `createdBy`. Desde M6 el administrador crea y edita los perfiles desde la app (RF-EMP-04).
 La ruta anterior, `Users/basic/Users/{uid}`, ya no se usa. Sus documentos, con contraseñas en texto plano, se borraron con los datos de prueba (S1).
 
 Como no hay datos productivos ([P9](#12-preguntas-abiertas)), el modelo objetivo reemplaza al actual sin migración. Los datos de prueba se borraron en M0 (S1).
@@ -557,7 +557,7 @@ Como no hay datos productivos ([P9](#12-preguntas-abiertas)), el modelo objetivo
 
 | Colección | Campos principales | Notas | Hito |
 |---|---|---|---|
-| `Users/{uid}` | `fullName`, `email`, `type` (`basic`, `reception` o `admin`), `area` (`service`, `reception`, `housekeeping`, `maintenance` o `management`), `active`, `createdAt`, `createdBy` | Reemplaza a `Users/basic/Users/{uid}` (P9). Sin campos de contraseña. M1 crea la ruta con `fullName`, `email`, `type` y `createdAt`; M2 agrega `area`, `active` y el rol `reception`, y M6, `createdBy`. | M1, M2 y M6 |
+| `Users/{uid}` | `fullName`, `email`, `type` (`basic` o `admin`), `area` (`service`, `reception`, `housekeeping`, `maintenance` o `management`), `active`, `createdAt`, `createdBy` | Reemplaza a `Users/basic/Users/{uid}` (P9). Sin campos de contraseña. M1 crea la ruta con `fullName`, `email`, `type` y `createdAt`; M2 agrega `area`, `active` y el rol `reception`, y M6, `createdBy`. | M1, M2 y M6 |
 | `Orders/{id}` | Los actuales, más `closedAt/By`, `paidAt/By`, `paymentMethod`, `tipAmount`, `taxAmount` y, al cancelar, `cancelReason` y `cancelledAt/By` | `state`: `in_progress`, `closed`, `paid` o `cancelled`. `typeOrder`: `room`, `table`, `pool`, `bar` u `other`. Cada línea tiene su propio id, `taxRate` y `taxAmount`. Cada línea tiene su `lineId` y se agrega con `arrayUnion`, para que dos dispositivos agreguen productos a la vez, incluso sin conexión, sin pisarse (RF-CUR-13, V6). El total no se incrementa al agregar: la app lo calcula de las líneas, y `totalPayAmount` se vuelve a guardar al cerrar la cuenta y al quitar un producto (sección 13). | M3 |
 | `Orders/{id}/events/{id}` | `type`, `by`, `at` y el detalle del cambio | Historial (RF-CUR-11) | M3 |
 | `Payments/{id}` | `amount`, `tipAmount`, `method` (`cash` o `transfer`), `source` (`order` o `reservation`), `sourceId`, `receivedBy`, `receivedAt` y, desde M5, `taxAmount`, `typeOrder`, `typeOrderNumber` y `products` | Un registro por cada pago recibido. El balance y el cierre de caja salen de aquí. El cierre toma los pagos por `receivedAt` entre su `from` y su `to`, así que un pago nunca se edita. Desde M5 el pago de un pedido copia su impuesto, su destino y sus líneas, tal como están en el pedido, y las reglas lo comprueban: así el balance lee un solo documento por venta. Los pagos anteriores no tienen esos campos. Un pago de una estadía (M12) tiene el id `reservation_{reserva}_{evento}`, `source` `reservation`, propina en cero, su parte del impuesto (decisión 8A) y nada de un pedido; se escribe en la misma transacción que suma `paidAmount` y `paidTaxAmount` en la reserva y su evento `payment` en el historial. Una devolución (decisión 10A) es un pago con `amount` y `taxAmount` negativos, que resta en el balance y en el cierre de caja. | M3, M5 y M12 |
@@ -618,7 +618,7 @@ Como no hay datos productivos ([P9](#12-preguntas-abiertas)), el modelo objetivo
 - `RoomTasks`: todos los empleados activos las leen, porque no tienen datos personales; la app muestra a cada uno las de su área (RF-TAR-01). Cualquier empleado activo crea tareas. Un empleado del área toma una tarea sin asignar, poniendo su propio `uid`. Solo el empleado asignado la inicia, la devuelve o la termina; si la tarea está a cargo de un proveedor, lo hacen recepción y administración ([P36](#12-preguntas-abiertas)). Recepción y administración asignan. Solo un administrador cancela.
 - `Photos` y `LostItems`: cualquier empleado activo crea. Solo recepción y administración entregan o descartan objetos, y descartar sin motivo solo pasa después de los días del parámetro. Una foto solo se crea con su tarea o su objeto, y solo se borra cuando otra la reemplaza (las de tareas) o cuando vence (cuarto PR de M14).
 
-**Cómo saber el rol en las reglas:** leer `type`, `area` y `active` del documento del usuario con `get()`. Cada `get()` se cobra como una lectura de Firestore.
+**Cómo saber el rol en las reglas:** leer `type`, `area` y `active` del documento del usuario con `get()`. Recepción es un `admin` o un empleado con `area` `reception`. Cada `get()` se cobra como una lectura de Firestore.
 
 **Límite de las reglas con la ubicación:** la ubicación la reporta el celular, y las reglas no pueden comprobarla. El riesgo se reduce con la detección de ubicaciones simuladas y la revisión del administrador (R12).
 
@@ -737,7 +737,7 @@ Las respuestas anteriores al 2026-11-17 llaman v1.0 a v1.3 a lo que hoy son las 
 | P20 | ¿Quién puede cancelar un pedido? | Solo un administrador, con un motivo |
 | P21 | ¿Qué diferencia a Abierto de En curso? | Son el mismo estado: el mesero se acerca a una mesa, agrega productos y el pedido queda En curso |
 | P22 | ¿Cómo se distribuye en iOS sin tiendas? | Al inicio solo Android y escritorio. iOS queda listo en el código y se hace el procedimiento cuando se necesite. |
-| P23 | ¿Se agrega un rol de recepción? | Sí |
+| P23 | ¿Se agrega un rol de recepción? | Sí. Desde el 2026-12-09 es un área y no un rol (decisión 1A de la primera ronda de hallazgos). |
 | P24 | ¿Qué va primero después de la v1.0? | Asistencia (control de entrada y salida de empleados) en la v1.1, y reservas en la v1.2 |
 | P25 | ¿Se cobran anticipos al reservar? | Por ahora no |
 | P26 | ¿Una reserva puede incluir varias habitaciones? | Un mismo huésped puede tener varias habitaciones, cada una con su reserva (aclarado en P35) |
@@ -1047,10 +1047,14 @@ Las decisiones anteriores al 2026-11-17 llaman v1.0 a v1.3 a lo que hoy son las 
 | 2026-12-08 | La fase de pruebas no tiene duración fija: termina cuando el negocio lo decide, sin fallas abiertas que impidan trabajar | Decisión 1A del replanteo de M16 |
 | 2026-12-08 | Las pruebas se hacen en el proyecto de Firebase de producción, que quedó limpio con los usuarios admin y edwin. Antes de salir a producción se borra lo que dejen las pruebas y se cargan los datos reales | Decisión 2A del replanteo de M16. Un solo proyecto, sin duplicar la configuración ni las reglas; los pagos de prueba entrarían en el primer cierre de caja (RF-BAL-06) |
 | 2026-12-08 | Las mejoras de la fase de pruebas salen como hasta ahora, en ramas hacia `develop`. `release/1.0.0` se crea solo para la salida a producción | Decisión 3 del replanteo de M16. Una rama `release` es solo para corregir errores, y las pruebas pueden cambiar flujos |
-| 2026-12-08 | En la fase de pruebas, Android usa el APK de debug, compilado en el computador cuya SHA-1 está en la restricción de la key de Android. La llave de producción se crea antes de salir a producción, y en cada celular de prueba se desinstala la app de debug antes de instalar la 1.0.0 | Decisión 4B del replanteo de M16. Android no instala una app encima de otra firmada con una llave distinta |
+| 2026-12-08 | En la fase de pruebas, Android usa el APK de debug, compilado en el computador cuya SHA-1 está en la restricción de la key de Android. La llave de producción se crea antes de salir a producción, y en cada celular de prueba se desinstala la app de debug antes de instalar la 1.0.0 | Decisión 4B del replanteo de M16. Android no instala una app encima de otra firmada con una llave distinta. Reemplazada el 2026-12-09 por la decisión 4A de la primera ronda de hallazgos. |
 | 2026-12-08 | En la fase de pruebas, el escritorio usa el `.msi` del flujo de GitHub Actions, lanzado desde `develop` con "Run workflow". Para eso una persona agrega los cuatro secretos `FIREBASE_DESKTOP_*` | Decisión 5A del replanteo de M16 |
 | 2026-12-08 | Los hallazgos de la fase de pruebas (fallas, mejoras de flujo y detalles) se anotan en una hoja compartida, "Hallazgos HotelManagement" | Decisión 6A del replanteo de M16 |
 | 2026-12-08 | V4: en la fase de pruebas se mide cuántas lecturas cuesta cada acción (abrir la app con cada área, pedidos, reservas, check-in y check-out, limpiezas, daños, marcaciones y los reportes). Cada una se hace sola, sin nadie más usando la app ni la consola de Firestore, y se leen sus lecturas en Metrics Explorer de Google Cloud (Firestore Instance, Document Reads) con alineación de 1 minuto. Con las veces al día de cada acción se proyecta un día del hotel. En las primeras semanas de producción se anota el total de cada día de la consola de Firebase (Firestore Database, Uso). Las dos cosas van en la hoja "Hallazgos HotelManagement", pestañas Consumo y Consumo diario, con el límite de alerta en el 70 % de la cuota. App Inspection de Android Studio no sirve para esto: ve un solo dispositivo y no muestra las lecturas de Firestore. | Decisión 7A del replanteo de M16. Con pocas personas, el total del día no se parece a un día real del hotel; el costo de cada acción sí |
+| 2026-12-09 | Hay dos roles, Empleado (`basic`) y Administrador (`admin`). Lo que hacía el rol Recepción lo da el área Recepción: reservas, huéspedes, check-in y check-out, quién está trabajando, ver y asignar todas las tareas, marcar urgente una limpieza, bloquear habitaciones y entregar objetos olvidados. Así no quedan combinaciones sin sentido, como un empleado de recepción sin reservas o el rol Recepción en limpieza. El formulario del empleado lo explica bajo "Área". La app no lee un perfil con `type` `reception` y las reglas ya no lo aceptan; el perfil de prueba que lo tenía lo borra una persona en la consola | Decisión 1A de la primera ronda de hallazgos de la fase de pruebas. Reemplaza la respuesta a P23 |
+| 2026-12-09 | Las áreas siguen siendo una lista fija: servicio, recepción, limpieza, mantenimiento y administración. No se configuran desde la app, porque cada una cambia la barra, dónde abre la app y qué tareas ve el empleado | Decisión 2A de la primera ronda de hallazgos |
+| 2026-12-09 | Las tarjetas del tablero de habitaciones miden lo mismo en cualquier estado: cada una guarda el espacio de las líneas que esa persona puede ver, la salida o el fin del mantenimiento para todos y el huésped para recepción y administración | Decisión 3A de la primera ronda de hallazgos. Antes, una ocupada con huésped y salida quedaba más alta que una libre de la misma fila |
+| 2026-12-09 | En la fase de pruebas, Android usa el APK de producción, con R8 y firmado con la llave de producción, que una persona crea ahora. Cada celular de prueba desinstala una vez la app de debug antes de instalarlo | Decisión 4A de la primera ronda de hallazgos. Reemplaza la 4B del replanteo de M16: en un celular sencillo la app de debug se sentía lenta al abrir una tarea, y una app de debug con Compose corre sin las optimizaciones de Android. El detalle de una tarea se dibuja con lo que ya está en el celular, sin esperar a internet, así que ahí no hacen falta indicadores de carga |
 
 ## 14. Riesgos
 
@@ -1272,7 +1276,7 @@ flowchart TD
     end
 
     subgraph roomsAndReservations ["Habitaciones y reservas · fase 3"]
-        roomBoard["Tablero de habitaciones · todos<br/>sin datos de huéspedes para basic<br/>recepción, limpieza y mantenimiento abren aquí"]
+        roomBoard["Tablero de habitaciones · todos<br/>sin datos de huéspedes fuera de recepción<br/>recepción, limpieza y mantenimiento abren aquí"]
         roomBoard -.->|"solo administradores"| roomSetup["Tipos de habitación, agregar y editar habitaciones · M10"]
         reservationCalendar["Calendario y reservas<br/>recepción y administración"]
         arrivalsAndDepartures["Llegadas y salidas del día<br/>recepción y administración"] --> checkIn["Check-in"]

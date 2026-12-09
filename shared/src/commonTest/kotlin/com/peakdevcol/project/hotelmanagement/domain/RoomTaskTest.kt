@@ -32,7 +32,7 @@ import kotlin.time.Instant
 class RoomTaskTest {
     private val carlos = technician("carlos", "Carlos Pérez")
     private val mario = technician("mario", "Mario Díaz")
-    private val reception = employee("rita", "Rita Gómez", UserType.RECEPTION).copy(area = UserArea.RECEPTION)
+    private val reception = employee("rita", "Rita Gómez", area = UserArea.RECEPTION)
     private val admin = employee("admin", "Laura Méndez", UserType.ADMIN).copy(area = UserArea.MANAGEMENT)
     private val waiter = employee("ana", "Ana Rojas")
 

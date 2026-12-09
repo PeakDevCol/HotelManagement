@@ -24,14 +24,16 @@ service cloud.firestore {
     }
 
     // RNF-14 and S9: the guests and their reservations are reached only by reception and the administrators.
+    // Decision 1A of 2026-12-09: reception is the area of an employee, not a role.
     function isReceptionOrAdmin() {
-      return isActiveEmployee() && get(profilePath()).data.type in ['reception', 'admin'];
+      let employee = get(profilePath()).data;
+      return isActiveEmployee() && (employee.type == 'admin' || employee.area == 'reception');
     }
 
     // RF-MAN-03 and section 8: maintenance, reception and the administrators block rooms.
     function blocksRooms() {
       let employee = get(profilePath()).data;
-      return isActiveEmployee() && (employee.type in ['reception', 'admin'] || (employee.type == 'basic' && employee.area == 'maintenance'));
+      return isActiveEmployee() && (employee.type == 'admin' || employee.area in ['reception', 'maintenance']);
     }
 
     // A day of Colombia written as `2026-11-22`. Written that way, two days compare as text.
@@ -48,7 +50,7 @@ service cloud.firestore {
         && profile.keys().hasOnly(['fullName', 'email', 'type', 'area', 'active', 'createdAt', 'createdBy'])
         && profile.fullName is string
         && profile.email is string
-        && profile.type in ['basic', 'reception', 'admin']
+        && profile.type in ['basic', 'admin']
         && profile.area in ['service', 'reception', 'housekeeping', 'maintenance', 'management']
         && profile.active is bool;
     }
@@ -441,7 +443,7 @@ service cloud.firestore {
 
       // RF-ASI-09: reception sees who has an entry without exit, and nothing else of the marks.
       function isReceptionist() {
-        return isActiveEmployee() && get(profilePath()).data.type == 'reception';
+        return isActiveEmployee() && get(profilePath()).data.area == 'reception';
       }
 
       function hasReason(correction) {

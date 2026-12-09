@@ -9,12 +9,12 @@ import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import kotlin.time.Instant
 
-fun employee(id: String, fullName: String, type: UserType = UserType.BASIC) = User(
+fun employee(id: String, fullName: String, type: UserType = UserType.BASIC, area: UserArea = UserArea.SERVICE) = User(
     id = id,
     fullName = fullName,
     email = "$id@hotel.co",
     type = type,
-    area = UserArea.SERVICE,
+    area = area,
     active = true,
 )
 

@@ -10,6 +10,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.Tax
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelReservationUseCase
@@ -66,7 +67,7 @@ class ReservationChangeUseCasesTest {
     private val reservations = FakeReservationRepository(ana, luis, late)
     private val users = FakeUserRepository(
         employee("admin", "Laura Méndez", UserType.ADMIN),
-        employee("reception", "Carlos Gómez", UserType.RECEPTION),
+        employee("reception", "Carlos Gómez", area = UserArea.RECEPTION),
         employee("ana-basic", "Ana Basic"),
     )
     private val planner = StayPlanner(rooms, types, taxes, reservations, settings, clock)

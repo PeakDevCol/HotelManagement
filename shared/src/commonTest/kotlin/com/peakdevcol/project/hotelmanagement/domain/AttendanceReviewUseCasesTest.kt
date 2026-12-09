@@ -11,7 +11,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.MarkSource
 import com.peakdevcol.project.hotelmanagement.domain.model.MarkTimeChoice
 import com.peakdevcol.project.hotelmanagement.domain.model.ReportError
 import com.peakdevcol.project.hotelmanagement.domain.model.ScheduleError
-import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CorrectMarkUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadAttendanceReportUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveWhoIsWorkingUseCase
@@ -188,7 +188,7 @@ class AttendanceReviewUseCasesTest {
     @Test
     fun receptionAndAdministratorsSeeWhoIsWorkingByName() = runTest {
         val users = FakeUserRepository(
-            employee("recepcion", "Rosa Díaz", UserType.RECEPTION),
+            employee("recepcion", "Rosa Díaz", area = UserArea.RECEPTION),
             employee("ana", "Ana Rojas"),
             employee("luis", "Luis Pérez"),
         )

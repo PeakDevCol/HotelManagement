@@ -32,6 +32,7 @@ import com.peakdevcol.project.hotelmanagement.resources.email
 import com.peakdevcol.project.hotelmanagement.resources.employee_active
 import com.peakdevcol.project.hotelmanagement.resources.employee_active_hint
 import com.peakdevcol.project.hotelmanagement.resources.employee_area
+import com.peakdevcol.project.hotelmanagement.resources.employee_area_hint
 import com.peakdevcol.project.hotelmanagement.resources.employee_created
 import com.peakdevcol.project.hotelmanagement.resources.employee_created_without_email
 import com.peakdevcol.project.hotelmanagement.resources.employee_email_hint
@@ -157,6 +158,7 @@ private fun EmployeeForm(state: EmployeeFormState, onIntent: (EmployeeFormIntent
         }
         Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
             FieldLabel(text = stringResource(Res.string.employee_area))
+            Text(text = stringResource(Res.string.employee_area_hint), style = MajesticTheme.typography.caption, color = MajesticTheme.colors.inkMuted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
                 UserArea.entries.forEach { area ->
                     MajesticChip(text = stringResource(area.label()), selected = state.area == area, onClick = { onIntent(EmployeeFormIntent.AreaSelect(area)) })

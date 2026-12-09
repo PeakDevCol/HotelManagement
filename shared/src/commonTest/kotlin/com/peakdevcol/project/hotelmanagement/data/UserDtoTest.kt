@@ -15,7 +15,7 @@ class UserDtoTest {
     private val dto = UserDto(
         fullName = "Ana Gómez",
         email = "ana@hotel.co",
-        type = "reception",
+        type = "admin",
         area = "housekeeping",
         active = true,
     )
@@ -26,7 +26,7 @@ class UserDtoTest {
             id = "uid-1",
             fullName = "Ana Gómez",
             email = "ana@hotel.co",
-            type = UserType.RECEPTION,
+            type = UserType.ADMIN,
             area = UserArea.HOUSEKEEPING,
             active = true,
         )
@@ -37,6 +37,8 @@ class UserDtoTest {
     @Test
     fun aProfileWithAnUnknownRoleOrAreaIsNotValid() {
         assertNull(dto.copy(type = "owner").toUser("uid-1"))
+        // Decision 1A of 2026-12-09: reception stopped being a role; it is an area.
+        assertNull(dto.copy(type = "reception").toUser("uid-1"))
         assertNull(dto.copy(area = "").toUser("uid-1"))
     }
 
@@ -49,11 +51,11 @@ class UserDtoTest {
 
     @Test
     fun aNewEmployeeIsStoredWithWhoCreatedItAndTheServerDate() {
-        val employee = User("uid-2", "Luis Pérez", "luis@hotel.co", UserType.RECEPTION, UserArea.MAINTENANCE, active = true)
+        val employee = User("uid-2", "Luis Pérez", "luis@hotel.co", UserType.BASIC, UserArea.MAINTENANCE, active = true)
 
         val stored = employee.toNewUserDto(createdBy = "admin")
 
-        assertEquals("reception" to "maintenance", stored.type to stored.area)
+        assertEquals("basic" to "maintenance", stored.type to stored.area)
         assertEquals("admin", stored.createdBy)
         assertEquals(Timestamp.ServerTimestamp, stored.createdAt)
         assertEquals(employee, UserDto(stored.fullName, stored.email, stored.type, stored.area, stored.active).toUser("uid-2"))

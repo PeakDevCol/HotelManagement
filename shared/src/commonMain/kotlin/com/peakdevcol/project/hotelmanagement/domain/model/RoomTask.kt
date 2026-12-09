@@ -172,7 +172,7 @@ fun User.doesTasksOf(kind: TaskKind): Boolean =
     type == UserType.ADMIN || (type == UserType.BASIC && area == kind.area)
 
 /** RF-TAR-01: reception and the administrators see every task. */
-val User.seesEveryTask: Boolean get() = type == UserType.RECEPTION || type == UserType.ADMIN
+val User.seesEveryTask: Boolean get() = isReceptionOrAdmin
 
 /** RF-TAR-01: the tasks of the area of the employee that are free or theirs, or all of them for reception and the administrators. */
 fun User.sees(task: RoomTask): Boolean =

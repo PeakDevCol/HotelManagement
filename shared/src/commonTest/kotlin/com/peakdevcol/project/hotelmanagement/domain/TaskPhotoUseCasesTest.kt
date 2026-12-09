@@ -54,7 +54,7 @@ class TaskPhotoUseCasesTest {
         employee("ana", "Ana Rojas"),
         technician("carlos", "Carlos Pérez"),
         technician("mario", "Mario Díaz"),
-        employee("rita", "Rita Gómez", UserType.RECEPTION).copy(area = UserArea.RECEPTION),
+        employee("rita", "Rita Gómez", area = UserArea.RECEPTION),
         employee("admin", "Laura Méndez", UserType.ADMIN).copy(area = UserArea.MANAGEMENT),
     )
     private val tasks = FakeRoomTaskRepository(damageTask("doing", createdBy = "ana", assignedTo = "carlos", state = TaskState.IN_PROGRESS))

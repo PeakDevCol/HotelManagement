@@ -7,7 +7,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationSource
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
-import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.model.isReceptionOrAdmin
 import com.peakdevcol.project.hotelmanagement.domain.model.newId
 import com.peakdevcol.project.hotelmanagement.domain.model.snapshot
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
@@ -36,7 +36,7 @@ class ModifyReservationUseCase(
     /** [original] is the reservation as the employee saw it. */
     suspend operator fun invoke(original: Reservation, request: ReservationChangeRequest): Result<Reservation> {
         val user = authRepository.currentUserId()?.let { userRepository.observeUser(it).first() } ?: return Result.failure(ReservationError.NoSession)
-        if (user.type == UserType.BASIC) return Result.failure(ReservationError.NotAllowed)
+        if (!user.isReceptionOrAdmin) return Result.failure(ReservationError.NotAllowed)
         if (original.state != ReservationState.CONFIRMED) return Result.failure(ReservationError.Changed)
         val planned = stayPlanner.plan(request.stayRequest, byAdministrator = StayPlanner.canChangeRate(user.type), changing = original)
             .getOrElse { return Result.failure(it) }

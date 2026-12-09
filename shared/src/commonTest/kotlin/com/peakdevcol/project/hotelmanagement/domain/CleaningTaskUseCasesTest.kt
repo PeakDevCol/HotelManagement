@@ -62,7 +62,7 @@ class CleaningTaskUseCasesTest {
         housekeeper("lina", "Lina Torres"),
         housekeeper("sara", "Sara Díaz"),
         technician("carlos", "Carlos Pérez"),
-        employee("rita", "Rita Gómez", UserType.RECEPTION).copy(area = UserArea.RECEPTION),
+        employee("rita", "Rita Gómez", area = UserArea.RECEPTION),
         employee("admin", "Laura Méndez", UserType.ADMIN).copy(area = UserArea.MANAGEMENT),
     )
     private val rooms = FakeRoomRepository(

@@ -15,6 +15,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.Room
 import com.peakdevcol.project.hotelmanagement.domain.model.User
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.model.isReceptionOrAdmin
 import com.peakdevcol.project.hotelmanagement.domain.model.checkInBlocker
 import com.peakdevcol.project.hotelmanagement.domain.model.checkedCompanions
 import com.peakdevcol.project.hotelmanagement.domain.model.completedFor
@@ -46,7 +47,7 @@ class CheckInPreparer(
     /** The employee who receives the guest: reception or an administrator, with a session. */
     suspend fun receiver(): Result<User> {
         val user = authRepository.currentUserId()?.let { userRepository.observeUser(it).first() } ?: return Result.failure(ReservationError.NoSession)
-        return if (user.type == UserType.BASIC) Result.failure(ReservationError.NotAllowed) else Result.success(user)
+        return if (!user.isReceptionOrAdmin) Result.failure(ReservationError.NotAllowed) else Result.success(user)
     }
 
     suspend fun prepare(guest: Guest, details: CheckInDetails, adults: Int, children: Int, room: Room, byAdministrator: Boolean): Result<PreparedCheckIn> {

@@ -6,7 +6,6 @@ import com.peakdevcol.project.hotelmanagement.domain.model.LostItemState
 import com.peakdevcol.project.hotelmanagement.domain.model.Photo
 import com.peakdevcol.project.hotelmanagement.domain.model.ReportMonth
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
-import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CurrentReportMonthUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DiscardLostItemUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadClosedLostItemsUseCase
@@ -53,7 +52,7 @@ import kotlin.time.Instant
 class LostItemViewModelsTest : MainDispatcherTest() {
     private val users = FakeUserRepository(
         housekeeper("lina", "Lina Torres"),
-        employee("rita", "Rita Gómez", UserType.RECEPTION).copy(area = UserArea.RECEPTION),
+        employee("rita", "Rita Gómez", area = UserArea.RECEPTION),
     )
     private val rooms = FakeRoomRepository(room("r-305", 305))
     private val photos = FakeRoomTaskRepository()

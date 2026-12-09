@@ -1,8 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
 import com.peakdevcol.project.hotelmanagement.domain.model.OpenEntry
-import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.model.forgottenAt
+import com.peakdevcol.project.hotelmanagement.domain.model.isReceptionOrAdmin
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.SettingsRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TeamAttendanceRepository
@@ -32,7 +32,7 @@ class ObserveWhoIsWorkingUseCase(
     operator fun invoke(): Flow<List<WorkingEntry>?> {
         val userId = authRepository.currentUserId() ?: return flowOf(null)
         return userRepository.observeUser(userId)
-            .map { user -> user != null && user.type in ALLOWED }
+            .map { user -> user?.isReceptionOrAdmin == true }
             .distinctUntilChanged()
             .flatMapLatest { allowed -> if (allowed) workingEntries() else flowOf(null) }
     }
@@ -46,9 +46,5 @@ class ObserveWhoIsWorkingUseCase(
         records
             .map { record -> WorkingEntry(OpenEntry(record, record.forgottenAt(settings.maxOpenEntryHours)), names[record.employeeId]) }
             .sortedWith(compareBy({ it.employeeName?.lowercase() }, { it.entry.record.entryTime }))
-    }
-
-    private companion object {
-        val ALLOWED = setOf(UserType.RECEPTION, UserType.ADMIN)
     }
 }

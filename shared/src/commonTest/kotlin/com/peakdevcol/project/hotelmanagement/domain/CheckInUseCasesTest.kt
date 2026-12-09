@@ -12,6 +12,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInUseCase
@@ -73,7 +74,7 @@ class CheckInUseCasesTest {
     )
     private val users = FakeUserRepository(
         employee("admin", "Laura Méndez", UserType.ADMIN),
-        employee("reception", "Carlos Gómez", UserType.RECEPTION),
+        employee("reception", "Carlos Gómez", area = UserArea.RECEPTION),
         employee("waiter", "Pedro Ruiz"),
     )
     private val checkIns = FakeCheckInRepository(reservations, rooms, guests)

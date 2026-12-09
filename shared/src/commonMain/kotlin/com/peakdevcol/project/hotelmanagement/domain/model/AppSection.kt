@@ -20,7 +20,7 @@ enum class SectionAccess {
 
     fun allows(user: User): Boolean = when (this) {
         EVERY_EMPLOYEE -> true
-        RECEPTION_AND_ADMINISTRATORS -> user.type == UserType.RECEPTION || user.type == UserType.ADMIN
+        RECEPTION_AND_ADMINISTRATORS -> user.isReceptionOrAdmin
         ROOM_TASKS -> user.seesEveryTask || TaskKind.entries.any(user::doesTasksOf)
         ADMINISTRATORS -> user.type == UserType.ADMIN
     }

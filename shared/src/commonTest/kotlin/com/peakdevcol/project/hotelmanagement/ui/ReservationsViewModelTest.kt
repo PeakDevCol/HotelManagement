@@ -12,7 +12,7 @@ import com.peakdevcol.project.hotelmanagement.ui.reservations.ReservationsIntent
 import com.peakdevcol.project.hotelmanagement.ui.reservations.ReservationsViewModel
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
-import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelReservationUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNoShowUseCase
@@ -54,7 +54,7 @@ class ReservationsViewModelTest : MainDispatcherTest() {
     private val settings = FakeSettingsRepository()
     private val types = FakeRoomTypeRepository(roomType("double", "Doble"))
     private val rooms = FakeRoomRepository(room("r-204", 204), room("r-305", 305).copy(housekeeping = Housekeeping.DIRTY), room("r-101", 101))
-    private val users = FakeUserRepository(employee("reception", "Carlos Gómez", UserType.RECEPTION))
+    private val users = FakeUserRepository(employee("reception", "Carlos Gómez", area = UserArea.RECEPTION))
     private val auth = FakeAuthRepository("reception")
 
     private fun viewModel() = ReservationsViewModel(

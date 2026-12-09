@@ -6,7 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationSource
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
-import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.model.isReceptionOrAdmin
 import com.peakdevcol.project.hotelmanagement.domain.model.newId
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationRepository
@@ -39,7 +39,7 @@ class CreateReservationUseCase(
 ) {
     suspend operator fun invoke(request: ReservationRequest): Result<Reservation> {
         val user = authRepository.currentUserId()?.let { userRepository.observeUser(it).first() } ?: return Result.failure(ReservationError.NoSession)
-        if (user.type == UserType.BASIC) return Result.failure(ReservationError.NotAllowed)
+        if (!user.isReceptionOrAdmin) return Result.failure(ReservationError.NotAllowed)
         val guest = request.guest ?: return Result.failure(ReservationError.MissingGuest)
         val stayRequest = StayRequest(request.roomId, request.stay, request.adults, request.children, request.nightlyRate)
         val planned = stayPlanner.plan(stayRequest, byAdministrator = StayPlanner.canChangeRate(user.type)).getOrElse { return Result.failure(it) }
