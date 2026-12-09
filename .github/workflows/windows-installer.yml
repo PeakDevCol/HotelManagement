@@ -1,7 +1,8 @@
 # Decision 6A of M16: the Windows installer (.msi) of the desktop app is built here, on Windows.
 # It needs the Firebase configuration of the desktop app as repository secrets, which a person adds
-# (docs/PILOT.md): FIREBASE_DESKTOP_APP_ID, FIREBASE_DESKTOP_API_KEY, FIREBASE_DESKTOP_PROJECT_ID
-# and FIREBASE_DESKTOP_STORAGE_BUCKET. Every push to a release branch, or the "Run workflow" button,
+# (PRD, section 10): FIREBASE_DESKTOP_APP_ID, FIREBASE_DESKTOP_API_KEY, FIREBASE_DESKTOP_PROJECT_ID
+# and FIREBASE_DESKTOP_STORAGE_BUCKET, with the values of desktopApp/firebase.properties. The test
+# installers come from the "Run workflow" button on develop. Every push to a release branch, or the button,
 # leaves the .msi among the artifacts of the run. A pull request that changes the packaging only
 # checks that the installer builds, and without the secrets it builds it with Firebase disabled.
 name: Windows installer
@@ -55,7 +56,7 @@ jobs:
               echo "::warning::Sin los secretos de Firebase: el instalador de prueba se genera con Firebase desactivado."
               exit 0
             fi
-            echo "::error::Faltan los secretos FIREBASE_DESKTOP_* del repositorio (docs/PILOT.md)."
+            echo "::error::Faltan los secretos FIREBASE_DESKTOP_* del repositorio (PRD, sección 10)."
             exit 1
           fi
           printf 'applicationId=%s\napiKey=%s\nprojectId=%s\nstorageBucket=%s\n' "$APP_ID" "$API_KEY" "$PROJECT_ID" "$STORAGE_BUCKET" > desktopApp/firebase.properties
