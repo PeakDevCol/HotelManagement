@@ -1,6 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.data.firebase
 
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.InventoryProductDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.ProductStockFields
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.OrderDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.code
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.OrderEventDto
@@ -159,7 +160,7 @@ internal class FirestoreOrderRepository(
     // decimals, which the rules reject (V6). The rules match the change with its movement.
     private fun writeSale(transaction: Transaction, orderId: String, sale: StockSale, employeeId: String) {
         val movementId = saleMovementId(orderId, sale.productId)
-        transaction.update(productDocument(sale.productId), STOCK_FIELD to sale.stockAfter, LAST_MOVEMENT_FIELD to movementId)
+        transaction.update(productDocument(sale.productId), ProductStockFields.STOCK to sale.stockAfter, ProductStockFields.LAST_MOVEMENT to movementId)
         transaction.set(
             firestore.value.collection(FirestorePaths.STOCK_MOVEMENTS).document(movementId),
             sale.toMovementDto(orderId, employeeId),
@@ -274,7 +275,5 @@ internal class FirestoreOrderRepository(
         const val PRODUCTS_FIELD = "products"
         const val TOTAL_FIELD = "totalPayAmount"
         const val TAX_FIELD = "taxAmount"
-        const val STOCK_FIELD = "stockQuantity"
-        const val LAST_MOVEMENT_FIELD = "lastMovementId"
     }
 }

@@ -85,10 +85,17 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Instant
+import com.peakdevcol.project.hotelmanagement.resources.home_low_stock
+import com.peakdevcol.project.hotelmanagement.resources.home_low_stock_action
 
 /** RF-EMP-08: only administrators open it (PRD, section 3). */
 @Composable
-fun HomeScreen(onOpenSection: (AppSection) -> Unit, onBack: (() -> Unit)? = null, viewModel: HomeViewModel = koinViewModel()) {
+fun HomeScreen(
+    onOpenSection: (AppSection) -> Unit,
+    onOpenLowStock: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    viewModel: HomeViewModel = koinViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
@@ -96,6 +103,7 @@ fun HomeScreen(onOpenSection: (AppSection) -> Unit, onBack: (() -> Unit)? = null
         viewModel.effects.collect { effect ->
             when (effect) {
                 is HomeEffect.OpenSection -> onOpenSection(effect.section)
+                HomeEffect.OpenLowStock -> onOpenLowStock()
             }
         }
     }
@@ -138,7 +146,7 @@ fun HomeContent(state: HomeState, onIntent: (HomeIntent) -> Unit, onBack: (() ->
                             color = MajesticTheme.colors.ink,
                         )
                     }
-                    HomeNotices(today = today, cash = (state.money as? MoneyLoad.Loaded)?.money?.cash, onIntent = onIntent)
+                    HomeNotices(today = today, cash = (state.money as? MoneyLoad.Loaded)?.money?.cash, lowStockCount = state.lowStockCount, onIntent = onIntent)
                     MoneySection(state = state, today = today, onIntent = onIntent)
                     HotelSection(today = today, onIntent = onIntent)
                 }
@@ -149,7 +157,7 @@ fun HomeContent(state: HomeState, onIntent: (HomeIntent) -> Unit, onBack: (() ->
 
 /** What waits for the administrator, only when there is something. */
 @Composable
-private fun HomeNotices(today: HotelDay, cash: CashStatus?, onIntent: (HomeIntent) -> Unit) {
+private fun HomeNotices(today: HotelDay, cash: CashStatus?, lowStockCount: Int, onIntent: (HomeIntent) -> Unit) {
     if (cash?.fromBeforeToday == true) {
         Banner(
             tone = BannerTone.Warning,
@@ -168,6 +176,16 @@ private fun HomeNotices(today: HotelDay, cash: CashStatus?, onIntent: (HomeInten
             icon = MajesticIcons.attendance,
             actionText = stringResource(Res.string.home_forgotten_action),
             onAction = { onIntent(HomeIntent.OpenSection(AppSection.ATTENDANCE_REVIEW)) },
+        )
+    }
+    // RF-INV-10: it goes away by itself once an entry leaves every product above its minimum.
+    if (lowStockCount > 0) {
+        Banner(
+            tone = BannerTone.Warning,
+            message = pluralStringResource(Res.plurals.home_low_stock, lowStockCount, formatThousands(lowStockCount.toLong())),
+            icon = MajesticIcons.inventory,
+            actionText = stringResource(Res.string.home_low_stock_action),
+            onAction = { onIntent(HomeIntent.OpenLowStock) },
         )
     }
 }

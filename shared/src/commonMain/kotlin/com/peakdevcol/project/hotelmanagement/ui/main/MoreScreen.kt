@@ -2,6 +2,9 @@ package com.peakdevcol.project.hotelmanagement.ui.main
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.CountBadge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -75,7 +78,14 @@ fun MoreScreen(state: MainState, onOpenSection: (AppSection) -> Unit, onIntent: 
                                 ListRow(
                                     title = stringResource(section.title()),
                                     leading = { MajesticIcon(icon = section.icon(), contentDescription = null, tint = MajesticTheme.colors.inkMuted) },
-                                    trailing = { MajesticIcon(icon = MajesticIcons.chevronRight, contentDescription = null, tint = MajesticTheme.colors.inkMuted) },
+                                    // Decision 7A of 2026-12-11: what the icon of the bar would warn about.
+                                    trailing = {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalAlignment = Alignment.CenterVertically) {
+                                            val count = state.badgeOf(section)
+                                            if (count > 0) CountBadge(count)
+                                            MajesticIcon(icon = MajesticIcons.chevronRight, contentDescription = null, tint = MajesticTheme.colors.inkMuted)
+                                        }
+                                    },
                                     onClick = { onOpenSection(section) },
                                 )
                             }

@@ -1,6 +1,10 @@
 package com.peakdevcol.project.hotelmanagement.ui.inventory
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
+import org.koin.core.parameter.parametersOf
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,15 +65,24 @@ import com.peakdevcol.project.hotelmanagement.ui.main.LocalShowsMessages
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+import com.peakdevcol.project.hotelmanagement.resources.inventory_filter_all
+import com.peakdevcol.project.hotelmanagement.resources.inventory_filter_low_stock
+import com.peakdevcol.project.hotelmanagement.resources.inventory_low_stock_empty_message
+import com.peakdevcol.project.hotelmanagement.resources.inventory_low_stock_empty_title
 
-/** RF-INV-01: the products by category, with their price, tax and whether they are active. */
+/**
+ * RF-INV-01: the products by category, with their price, tax and whether they are active.
+ * [lowStockOnly] opens it on the products with low stock (RF-INV-10).
+ */
 @Composable
 fun InventoryScreen(
     onOpenProduct: (productId: String?) -> Unit,
+    onOpenOrder: (orderId: String) -> Unit,
     onCategoriesClick: () -> Unit,
     onTaxesClick: () -> Unit,
     onBack: (() -> Unit)? = null,
-    viewModel: InventoryViewModel = koinViewModel(),
+    lowStockOnly: Boolean = false,
+    viewModel: InventoryViewModel = koinViewModel { parametersOf(lowStockOnly) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -86,7 +99,7 @@ fun InventoryScreen(
     InventoryContent(
         state = state,
         onIntent = viewModel::onIntent,
-        productForm = { productId, onClose -> ProductFormScreen(productId = productId, onBack = onClose) },
+        productForm = { productId, onClose -> ProductFormScreen(productId = productId, onBack = onClose, onOpenOrder = onOpenOrder) },
         onBack = onBack,
     )
 }
@@ -175,6 +188,7 @@ private fun InventoryList(state: InventoryState, onIntent: (InventoryIntent) -> 
         verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
     ) {
         item(key = "settings") { InventorySettings(onIntent) }
+        if (state.showsStockFilter && !state.isLoading) item(key = "stock-filter") { StockFilter(state = state, onIntent = onIntent) }
         when {
             state.isLoading -> item(key = "loading") { MajesticLoading() }
             state.loadFailed -> item(key = "error") {
@@ -195,8 +209,41 @@ private fun InventoryList(state: InventoryState, onIntent: (InventoryIntent) -> 
                     onAction = { onIntent(InventoryIntent.ManageCategories) },
                 )
             }
-            else -> products(inventory = state.inventory, openProduct = state.openProduct.takeIf { besideList }, onIntent = onIntent, besideList = besideList)
+            state.lowStockOnly && state.lowStockCount == 0 -> item(key = "no-low-stock") {
+                EmptyState(
+                    icon = MajesticIcons.inventory,
+                    title = stringResource(Res.string.inventory_low_stock_empty_title),
+                    message = stringResource(Res.string.inventory_low_stock_empty_message),
+                )
+            }
+            else -> products(
+                inventory = state.shownInventory,
+                openProduct = state.openProduct.takeIf { besideList },
+                onIntent = onIntent,
+                besideList = besideList,
+                showsEmptyCategories = !state.lowStockOnly,
+            )
         }
+    }
+}
+
+/** RF-INV-10: all the products, or only the ones at their minimum or below, with how many there are. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StockFilter(state: InventoryState, onIntent: (InventoryIntent) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+        MajesticChip(
+            text = stringResource(Res.string.inventory_filter_all),
+            selected = !state.lowStockOnly,
+            onClick = { onIntent(InventoryIntent.LowStockFilter(lowStockOnly = false)) },
+        )
+        MajesticChip(
+            text = stringResource(Res.string.inventory_filter_low_stock),
+            selected = state.lowStockOnly,
+            onClick = { onIntent(InventoryIntent.LowStockFilter(lowStockOnly = true)) },
+            icon = MajesticIcons.warning,
+            count = state.lowStockCount,
+        )
     }
 }
 
@@ -231,8 +278,15 @@ private fun SettingsRow(title: String, subtitle: String, icon: DrawableResource,
     )
 }
 
-private fun LazyListScope.products(inventory: Inventory, openProduct: OpenProduct?, onIntent: (InventoryIntent) -> Unit, besideList: Boolean) {
+private fun LazyListScope.products(
+    inventory: Inventory,
+    openProduct: OpenProduct?,
+    onIntent: (InventoryIntent) -> Unit,
+    besideList: Boolean,
+    showsEmptyCategories: Boolean,
+) {
     inventory.categories.forEach { category ->
+        if (!showsEmptyCategories && inventory.productsOf(category).isEmpty()) return@forEach
         productGroup(
             key = "category-${category.id}",
             title = { category.name },

@@ -9,6 +9,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.User
 import com.peakdevcol.project.hotelmanagement.domain.model.AppSection
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAlerts
 import com.peakdevcol.project.hotelmanagement.domain.model.navigationFor
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLowStockUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskAlertsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DismissRejectedAdditionsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LogOutOutcome
@@ -43,11 +44,14 @@ data class MainState(
     val rejectedAdditions: List<PendingAddition> = emptyList(),
     /** RF-MAN-02 with decisions 4A and 7A of the second PR of M14. */
     val taskAlerts: TaskAlerts = TaskAlerts(),
+    /** RF-INV-10: the products with low stock, only for administrators (decision 4). */
+    val lowStockCount: Int = 0,
 ) {
     /** How many items each section of the navigation shows on its icon. */
     fun badgeOf(section: AppSection): Int = when (section) {
         AppSection.ORDERS -> pendingOrderCount
         AppSection.TASKS -> taskAlerts.needingAttention
+        AppSection.INVENTORY -> lowStockCount
         else -> 0
     }
 }
@@ -67,6 +71,7 @@ class MainViewModel(
     private val dismissRejectedAdditions: DismissRejectedAdditionsUseCase,
     private val logOut: LogOutUseCase,
     observeTaskAlerts: ObserveTaskAlertsUseCase,
+    observeLowStock: ObserveLowStockUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MainState())
@@ -98,6 +103,12 @@ class MainViewModel(
             observeTaskAlerts()
                 .catch { emit(TaskAlerts()) }
                 .collect { alerts -> _state.update { it.copy(taskAlerts = alerts) } }
+        }
+        viewModelScope.launch {
+            // Without the count the app still works: the inventory shows the low stock too.
+            observeLowStock()
+                .catch { emit(emptyList()) }
+                .collect { products -> _state.update { it.copy(lowStockCount = products.size) } }
         }
         viewModelScope.launch {
             observeRejectedAdditions()

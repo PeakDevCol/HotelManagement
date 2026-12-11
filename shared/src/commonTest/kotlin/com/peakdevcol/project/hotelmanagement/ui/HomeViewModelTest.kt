@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeProductRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLowStockUseCase
+import com.peakdevcol.project.hotelmanagement.domain.model.InventoryProduct
 import com.peakdevcol.project.hotelmanagement.domain.model.AppSection
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentReadError
@@ -65,6 +68,9 @@ class HomeViewModelTest : MainDispatcherTest() {
     private val orders = FakeOrderRepository().apply { openOrders.value = listOf(order("o1")) }
     private val payments = FakePaymentRepository(payment("p1", bogotaInstant("2026-12-10 07:00"), tipAmount = 500))
     private val totals = FakePaymentTotalsRepository(payments)
+    private val products = FakeProductRepository(
+        InventoryProduct(id = "beer", name = "Cerveza", unitPrice = 6_000, categoryId = "drinks", tracksStock = true, stockQuantity = 50, lowStockThreshold = 10),
+    )
 
     private fun viewModel(): HomeViewModel {
         val auth = FakeAuthRepository(userId = "admin")
@@ -77,6 +83,7 @@ class HomeViewModelTest : MainDispatcherTest() {
                 observePendingCollection = ObservePendingCollectionUseCase(orders),
             ),
             loadDayMoney = LoadDayMoneyUseCase(settings, totals, FakeCashClosingRepository(), clock),
+            observeLowStock = ObserveLowStockUseCase(auth, users, products),
             clock = clock,
             minuteTicks = MutableStateFlow(now),
         )
@@ -152,5 +159,28 @@ class HomeViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(HomeIntent.OpenSection(AppSection.ROOMS))
 
         assertEquals(HomeEffect.OpenSection(AppSection.ROOMS), viewModel.effects.first())
+    }
+
+    // ---- RF-INV-10
+
+    @Test
+    fun warnsOfTheProductsWithLowStockUntilAnEntryArrives() {
+        val viewModel = viewModel()
+        assertEquals(0, viewModel.state.value.lowStockCount)
+
+        products.products.value = products.products.value.map { it.copy(stockQuantity = 10) }
+        assertEquals(1, viewModel.state.value.lowStockCount)
+
+        products.products.value = products.products.value.map { it.copy(stockQuantity = 34) }
+        assertEquals(0, viewModel.state.value.lowStockCount)
+    }
+
+    @Test
+    fun theWarningOpensTheInventoryFiltered() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(HomeIntent.OpenLowStock)
+
+        assertEquals(HomeEffect.OpenLowStock, viewModel.effects.first())
     }
 }

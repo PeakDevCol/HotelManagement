@@ -54,7 +54,42 @@ class InventoryViewModelsTest : MainDispatcherTest() {
 
     // ---- inventory list
 
-    private fun inventory() = InventoryViewModel(observeInventory)
+    private fun inventory(lowStockOnly: Boolean = false) = InventoryViewModel(lowStockOnly, observeInventory)
+
+    // ---- RF-INV-10: the filter "Stock bajo"
+
+    @Test
+    fun theStockFilterAppearsOnceAProductKeepsStock() {
+        val viewModel = inventory()
+        assertFalse(viewModel.state.value.showsStockFilter)
+
+        products.products.value = listOf(beer.copy(tracksStock = true, stockQuantity = 3, lowStockThreshold = 10))
+
+        assertTrue(viewModel.state.value.showsStockFilter)
+        assertEquals(1, viewModel.state.value.lowStockCount)
+    }
+
+    @Test
+    fun theFilterShowsOnlyTheProductsWithLowStock() {
+        val low = beer.copy(tracksStock = true, stockQuantity = 3, lowStockThreshold = 10)
+        products.products.value = listOf(low, beer.copy(id = "water", name = "Agua", tracksStock = true, stockQuantity = 30, lowStockThreshold = 10))
+        val viewModel = inventory()
+
+        viewModel.onIntent(InventoryIntent.LowStockFilter(lowStockOnly = true))
+
+        assertEquals(listOf(low), viewModel.state.value.shownInventory.products)
+        viewModel.onIntent(InventoryIntent.LowStockFilter(lowStockOnly = false))
+        assertEquals(2, viewModel.state.value.shownInventory.products.size)
+    }
+
+    @Test
+    fun theWarningOfInicioOpensTheInventoryFiltered() {
+        val viewModel = inventory(lowStockOnly = true)
+
+        assertTrue(viewModel.state.value.lowStockOnly)
+        assertTrue(viewModel.state.value.showsStockFilter)
+        assertTrue(viewModel.state.value.shownInventory.products.isEmpty())
+    }
 
     @Test
     fun showsTheInventoryAndFollowsItsChanges() {
@@ -178,7 +213,7 @@ class InventoryViewModelsTest : MainDispatcherTest() {
     fun aProductThatKeepsStockShowsItAndEditingItLeavesTheStock() = runTest {
         products.products.value = listOf(beer.copy(tracksStock = true, stockQuantity = 47, lowStockThreshold = 10))
         val viewModel = form("beer")
-        assertEquals(47, viewModel.state.value.stockQuantity)
+        assertTrue(viewModel.state.value.savedTracksStock)
         assertEquals("10", viewModel.state.value.thresholdText)
         assertFalse(viewModel.state.value.startsTrackingStock)
 

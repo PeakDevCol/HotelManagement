@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.ui.designsystem
 
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.CountBadge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SectionCard
@@ -418,6 +419,12 @@ class DesignSystemLayoutTest {
     @Test
     fun stockBadges() = checkEveryFrame("existencias") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Decision 7A of 2026-12-11: the counters of the rows of "Más".
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CountBadge(count = 1)
+                CountBadge(count = 42)
+                CountBadge(count = 12_345)
+            }
             StockBadge(text = "12.345 und.", level = StockLevel.Normal)
             StockBadge(text = "8 und.", level = StockLevel.Low)
             StockBadge(text = "-12.345 und.", level = StockLevel.Out)

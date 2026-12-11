@@ -225,7 +225,11 @@ private fun MainNavHost(
     val backToMore: (AppSection) -> (() -> Unit)? = { section -> back.takeIf { phone && section in navigation.moreSections } }
     NavHost(navController = navController, startDestination = navigation.startSection.route()) {
         composable<HomeRoute> {
-            HomeScreen(onOpenSection = { section -> navController.openSection(section.route(), navigation) }, onBack = backToMore(AppSection.HOME))
+            HomeScreen(
+                onOpenSection = { section -> navController.openSection(section.route(), navigation) },
+                onOpenLowStock = { navController.openSection(InventoryRoute(lowStockOnly = true), navigation, restoreState = false) },
+                onBack = backToMore(AppSection.HOME),
+            )
         }
         composable<OrdersRoute> {
             CurrentOrdersScreen(
@@ -301,15 +305,23 @@ private fun MainNavHost(
             BalanceScreen(onCashClosingClick = { navController.navigate(CashClosingRoute) }, onBack = backToMore(AppSection.BALANCE))
         }
         composable<CashClosingRoute> { CashClosingScreen(onBack = back) }
-        composable<InventoryRoute> {
+        composable<InventoryRoute> { entry ->
             InventoryScreen(
+                lowStockOnly = entry.toRoute<InventoryRoute>().lowStockOnly,
                 onOpenProduct = { productId -> navController.navigate(ProductFormRoute(productId)) },
+                onOpenOrder = { orderId -> navController.navigate(OrderDetailRoute(orderId)) },
                 onCategoriesClick = { navController.navigate(CategoriesRoute) },
                 onTaxesClick = { navController.navigate(TaxesRoute) },
                 onBack = backToMore(AppSection.INVENTORY),
             )
         }
-        composable<ProductFormRoute> { entry -> ProductFormScreen(productId = entry.toRoute<ProductFormRoute>().productId, onBack = back) }
+        composable<ProductFormRoute> { entry ->
+            ProductFormScreen(
+                productId = entry.toRoute<ProductFormRoute>().productId,
+                onBack = back,
+                onOpenOrder = { orderId -> navController.navigate(OrderDetailRoute(orderId)) },
+            )
+        }
         composable<CategoriesRoute> { CategoriesScreen(onBack = back) }
         composable<TaxesRoute> { TaxesScreen(onBack = back) }
         composable<EmployeesRoute> {
@@ -340,12 +352,15 @@ private fun MainNavHost(
     }
 }
 
-/** Opens a section the way tabs do: its screens are kept, and back from it goes to the start section. */
-private fun NavHostController.openSection(route: Any, navigation: AppNavigation) {
+/**
+ * Opens a section the way tabs do: its screens are kept, and back from it goes to the start section.
+ * Without [restoreState] it opens anew, so a route with arguments is not replaced by the saved one.
+ */
+private fun NavHostController.openSection(route: Any, navigation: AppNavigation, restoreState: Boolean = true) {
     navigate(route) {
         popUpTo(navigation.startSection.route()) { saveState = true }
         launchSingleTop = true
-        restoreState = true
+        this.restoreState = restoreState
     }
 }
 

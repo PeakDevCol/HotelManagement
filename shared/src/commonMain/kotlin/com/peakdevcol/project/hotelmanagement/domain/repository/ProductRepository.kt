@@ -7,6 +7,9 @@ interface ProductRepository {
     /** Emits every product of the inventory, active or not, and its changes, in no particular order. */
     fun observeProducts(): Flow<List<InventoryProduct>>
 
+    /** RF-INV-10 with decision 8A of 2026-12-11: only the products that keep stock, and their changes. */
+    fun observeTrackedProducts(): Flow<List<InventoryProduct>>
+
     /** Emits whether the products come from the server, rather than from what the device kept. */
     fun observeIsUpToDate(): Flow<Boolean>
 

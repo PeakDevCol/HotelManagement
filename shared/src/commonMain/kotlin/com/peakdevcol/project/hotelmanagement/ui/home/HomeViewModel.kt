@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.ui.home
 
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLowStockUseCase
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.AppSection
@@ -35,6 +36,8 @@ data class HomeState(
     val loadFailed: Boolean = false,
     val money: MoneyLoad = MoneyLoad.Loading,
     val now: Instant,
+    /** RF-INV-10: the products at their minimum or below. */
+    val lowStockCount: Int = 0,
 ) {
     /** The figures at [now], so a task that becomes late or an exit that is forgotten shows it. */
     val today: HotelDay? get() = sources?.at(now)
@@ -46,16 +49,21 @@ sealed interface HomeIntent {
     data object RetryMoney : HomeIntent
     data object RetryLoad : HomeIntent
     data class OpenSection(val section: AppSection) : HomeIntent
+    data object OpenLowStock : HomeIntent
 }
 
 sealed interface HomeEffect {
     data class OpenSection(val section: AppSection) : HomeEffect
+
+    /** The inventory, on the products with low stock (RF-INV-10). */
+    data object OpenLowStock : HomeEffect
 }
 
 /** RF-EMP-08 with decisions 1A and 2A of 2026-12-10: the day of the hotel for the administrators. */
 class HomeViewModel(
     private val observeHotelDay: ObserveHotelDayUseCase,
     private val loadDayMoney: LoadDayMoneyUseCase,
+    private val observeLowStock: ObserveLowStockUseCase,
     clock: Clock = Clock.System,
     minuteTicks: Flow<Instant> = everyMinute(clock),
 ) : ViewModel() {
@@ -71,6 +79,12 @@ class HomeViewModel(
 
     init {
         observe()
+        viewModelScope.launch {
+            // Without the count the panel still works: the inventory shows the low stock too.
+            observeLowStock()
+                .catch { emit(emptyList()) }
+                .collect { products -> _state.update { it.copy(lowStockCount = products.size) } }
+        }
         viewModelScope.launch { minuteTicks.collect { now -> _state.update { it.copy(now = now) } } }
     }
 
@@ -80,6 +94,7 @@ class HomeViewModel(
             HomeIntent.RetryMoney -> loadMoney(showLoading = true)
             HomeIntent.RetryLoad -> observe()
             is HomeIntent.OpenSection -> viewModelScope.launch { _effects.send(HomeEffect.OpenSection(intent.section)) }
+            HomeIntent.OpenLowStock -> viewModelScope.launch { _effects.send(HomeEffect.OpenLowStock) }
         }
     }
 

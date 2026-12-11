@@ -22,21 +22,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
-import com.peakdevcol.project.hotelmanagement.domain.model.formatThousands
 import com.peakdevcol.project.hotelmanagement.resources.inventory_product_low_stock_threshold
 import com.peakdevcol.project.hotelmanagement.resources.inventory_product_low_stock_threshold_hint
 import com.peakdevcol.project.hotelmanagement.resources.inventory_product_stock_count
 import com.peakdevcol.project.hotelmanagement.resources.inventory_product_stock_count_hint
-import com.peakdevcol.project.hotelmanagement.resources.inventory_product_stock_now
 import com.peakdevcol.project.hotelmanagement.resources.inventory_product_stock_off_hint
 import com.peakdevcol.project.hotelmanagement.resources.inventory_product_stock_offline
 import com.peakdevcol.project.hotelmanagement.resources.inventory_product_tracks_stock
 import com.peakdevcol.project.hotelmanagement.resources.inventory_product_tracks_stock_hint
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerTone
-import org.jetbrains.compose.resources.pluralStringResource
 import com.peakdevcol.project.hotelmanagement.domain.model.InventoryError
 import com.peakdevcol.project.hotelmanagement.resources.Res
 import com.peakdevcol.project.hotelmanagement.resources.inventory_back_to_list
@@ -80,6 +75,7 @@ import org.koin.core.parameter.parametersOf
 fun ProductFormScreen(
     productId: String?,
     onBack: () -> Unit,
+    onOpenOrder: (orderId: String) -> Unit,
     viewModel: ProductFormViewModel = koinViewModel(key = productId ?: NEW_PRODUCT_KEY) { parametersOf(productId) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -97,11 +93,22 @@ fun ProductFormScreen(
         }
     }
 
-    ProductFormContent(state = state, onIntent = viewModel::onIntent, onBack = onBack)
+    ProductFormContent(
+        state = state,
+        onIntent = viewModel::onIntent,
+        onBack = onBack,
+        stockPanel = { if (productId != null && state.savedTracksStock) ProductStockPanel(productId = productId, onOpenOrder = onOpenOrder) },
+    )
 }
 
+/** [stockPanel] goes at the top, for a product that keeps stock (RF-INV-09, decision 3A of 2026-12-11). */
 @Composable
-fun ProductFormContent(state: ProductFormState, onIntent: (ProductFormIntent) -> Unit, onBack: () -> Unit) {
+fun ProductFormContent(
+    state: ProductFormState,
+    onIntent: (ProductFormIntent) -> Unit,
+    onBack: () -> Unit,
+    stockPanel: @Composable () -> Unit = {},
+) {
     Scaffold(
         topBar = {
             MajesticTopBar(title = stringResource(if (state.isNew) Res.string.inventory_new_product else Res.string.inventory_edit_product), onBack = onBack)
@@ -118,7 +125,7 @@ fun ProductFormContent(state: ProductFormState, onIntent: (ProductFormIntent) ->
                 modifier = Modifier.padding(padding),
             )
             else -> Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-                ProductForm(state = state, onIntent = onIntent)
+                ProductForm(state = state, onIntent = onIntent, stockPanel = stockPanel)
             }
         }
     }
@@ -126,7 +133,7 @@ fun ProductFormContent(state: ProductFormState, onIntent: (ProductFormIntent) ->
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProductForm(state: ProductFormState, onIntent: (ProductFormIntent) -> Unit) {
+private fun ProductForm(state: ProductFormState, onIntent: (ProductFormIntent) -> Unit, stockPanel: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .widthIn(max = MajesticSizes.content)
@@ -135,6 +142,7 @@ private fun ProductForm(state: ProductFormState, onIntent: (ProductFormIntent) -
             .padding(MajesticSpacing.space4),
         verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space5),
     ) {
+        stockPanel()
         MajesticTextField(
             value = state.name,
             onValueChange = { onIntent(ProductFormIntent.NameChange(it)) },
@@ -221,14 +229,6 @@ private fun StockControlFields(state: ProductFormState, onIntent: (ProductFormIn
                 error = state.fieldError.takeIf { it == InventoryError.MissingStockCount || it == InventoryError.InvalidStockQuantity }
                     ?.let { stringResource(it.message()) },
             )
-        } else {
-            Text(
-                text = pluralStringResource(Res.plurals.inventory_product_stock_now, state.stockQuantity, formatThousands(state.stockQuantity.toLong())),
-                style = MajesticTheme.typography.bodyLarge,
-                color = if (state.stockQuantity <= 0) MajesticTheme.colors.danger else MajesticTheme.colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
         UnitsField(
             value = state.thresholdText,
@@ -237,19 +237,6 @@ private fun StockControlFields(state: ProductFormState, onIntent: (ProductFormIn
             help = stringResource(Res.string.inventory_product_low_stock_threshold_hint),
         )
     }
-}
-
-@Composable
-private fun UnitsField(value: String, onValueChange: (String) -> Unit, label: String, help: String, error: String? = null) {
-    MajesticTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = label,
-        help = help,
-        error = error,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 private const val NEW_PRODUCT_KEY = "new-product"

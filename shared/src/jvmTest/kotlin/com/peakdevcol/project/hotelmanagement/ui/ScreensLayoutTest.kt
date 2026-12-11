@@ -1,5 +1,15 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.ui.inventory.StockSheetKind
+import com.peakdevcol.project.hotelmanagement.ui.inventory.StockSheetFields
+import com.peakdevcol.project.hotelmanagement.ui.inventory.StockSheet
+import com.peakdevcol.project.hotelmanagement.ui.inventory.ProductStockState
+import com.peakdevcol.project.hotelmanagement.ui.inventory.ProductStockContent
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskAlerts
+import com.peakdevcol.project.hotelmanagement.domain.model.StockMovementType
+import com.peakdevcol.project.hotelmanagement.domain.model.StockMovementEntry
+import com.peakdevcol.project.hotelmanagement.domain.model.StockMovement
+import com.peakdevcol.project.hotelmanagement.domain.model.StockHistory
 import androidx.compose.foundation.background
 import com.peakdevcol.project.hotelmanagement.domain.model.CashStatus
 import com.peakdevcol.project.hotelmanagement.domain.model.DayMoney
@@ -599,6 +609,36 @@ class ScreensLayoutTest {
         fieldError = InventoryError.InvalidPrice,
     )
 
+    // RF-INV-10: the filter "Stock bajo", with what it finds and with nothing.
+    @Test
+    fun inventoryWithLowStock() = checkEveryFrame("inventario, stock bajo") {
+        InventoryContent(
+            state = InventoryState(isLoading = false, inventory = stockInventory, lowStockOnly = true),
+            onIntent = {},
+            productForm = { _, _ -> },
+        )
+    }
+
+    @Test
+    fun inventoryWithoutLowStock() = checkEveryFrame("inventario, sin stock bajo") {
+        InventoryContent(
+            state = InventoryState(isLoading = false, inventory = stockInventory.copy(products = stockInventory.products.filterNot { it.needsRestock }), lowStockOnly = true),
+            onIntent = {},
+            productForm = { _, _ -> },
+        )
+    }
+
+    private val stockInventory = Inventory(
+        categories = categories,
+        products = listOf(
+            InventoryProduct("beer", beer.name, 7_000, "drinks", tracksStock = true, stockQuantity = 12_345, lowStockThreshold = 99_999),
+            InventoryProduct("soda", "Gaseosa de naranja en botella de vidrio retornable", 4_500, "drinks", tracksStock = true, stockQuantity = -12_345, lowStockThreshold = 10),
+            InventoryProduct("water", "Agua", 3_000, "drinks", tracksStock = true, stockQuantity = 30, lowStockThreshold = 10),
+            InventoryProduct("paisa", "Bandeja paisa", 32_000, "kitchen"),
+        ),
+        taxes = taxes,
+    )
+
     @Test
     fun productForm() = checkEveryFrame("producto") {
         ProductFormContent(state = productFormState(), onIntent = {}, onBack = {})
@@ -614,13 +654,60 @@ class ScreensLayoutTest {
         )
     }
 
+    // RF-INV-09: the block "Existencias" at the top, below zero, offline and with a long history.
+    private val stockProduct = InventoryProduct(
+        "lemonade", "Limonada de coco con hierbabuena y jengibre", 9_500, "drinks", tracksStock = true, stockQuantity = -12_345, lowStockThreshold = 99_999,
+    )
+    private val stockNote = "Botellas rotas en la bodega del sótano al mover las canastas, más las que se vencieron el mes pasado"
+    private val stockHistory = StockHistory(
+        entries = listOf(
+            StockMovementEntry(StockMovement("m4", "lemonade", StockMovementType.ADJUSTMENT, -123_456, note = stockNote, createdBy = "admin", createdAt = null), admin.fullName),
+            StockMovementEntry(StockMovement("m3", "lemonade", StockMovementType.SALE, -12_345, orderId = "o1", createdBy = "ana", createdAt = now), employeeName),
+            StockMovementEntry(StockMovement("m2", "lemonade", StockMovementType.ENTRY, 123_456, createdBy = "gone", createdAt = now), null),
+            StockMovementEntry(StockMovement("m1", "lemonade", StockMovementType.INITIAL_COUNT, 0, createdBy = "admin", createdAt = now), admin.fullName),
+        ),
+        hasMore = true,
+    )
+    private val stockState = ProductStockState(product = stockProduct, history = stockHistory, isUpToDate = false)
+
     @Test
     fun productFormKeepingStockBelowZero() = checkEveryFrame("producto con existencias negativas") {
         ProductFormContent(
-            state = productFormState().copy(tracksStock = true, savedTracksStock = true, stockQuantity = -12_345, thresholdText = "10", fieldError = null),
+            state = productFormState().copy(tracksStock = true, savedTracksStock = true, thresholdText = "99999", fieldError = null),
             onIntent = {},
             onBack = {},
+            stockPanel = { ProductStockContent(state = stockState, onIntent = {}) },
         )
+    }
+
+    @Test
+    fun productStockLowAndOnline() = checkEveryFrame("existencias del producto, stock bajo") {
+        EditorFrame {
+            ProductStockContent(
+                state = stockState.copy(product = stockProduct.copy(stockQuantity = 12_345, lowStockThreshold = 99_999), isUpToDate = true, history = StockHistory(emptyList(), hasMore = false)),
+                onIntent = {},
+            )
+        }
+    }
+
+    @Test
+    fun stockEntry() = checkEveryFrame("registrar entrada") {
+        EditorFrame {
+            StockSheetFields(
+                state = stockState.copy(sheet = StockSheet(StockSheetKind.Entry, quantityText = "999999", noteText = stockNote, fieldError = InventoryError.InvalidStockQuantity)),
+                onIntent = {},
+            )
+        }
+    }
+
+    @Test
+    fun stockAdjustment() = checkEveryFrame("ajustar por conteo") {
+        EditorFrame {
+            StockSheetFields(
+                state = stockState.copy(isUpToDate = true, sheet = StockSheet(StockSheetKind.Adjustment, quantityText = "999999", fieldError = InventoryError.MissingStockReason)),
+                onIntent = {},
+            )
+        }
     }
 
     @Test
@@ -1771,6 +1858,22 @@ class ScreensLayoutTest {
         MoreScreen(state = MainState(employee = admin, navigation = navigationFor(admin)), onOpenSection = {}, onIntent = {})
     }
 
+    // Decision 7A of 2026-12-11: each row of "Más" shows what its icon would warn about.
+    @Test
+    fun moreWithCounters() = checkEveryFrame("más con contadores") {
+        MoreScreen(
+            state = MainState(
+                employee = admin,
+                navigation = navigationFor(admin),
+                pendingOrderCount = 3,
+                taskAlerts = TaskAlerts(urgentNotStarted = 2, needingAttention = 120),
+                lowStockCount = 7,
+            ),
+            onOpenSection = {},
+            onIntent = {},
+        )
+    }
+
     // ---- The panel "Inicio" of the administrators (RF-EMP-08), long on purpose
 
     private val hotelDay = HotelDaySources(
@@ -1791,6 +1894,11 @@ class ScreensLayoutTest {
     @Test
     fun home() = checkEveryFrame("inicio") {
         HomeContent(state = HomeState(sources = hotelDay, money = MoneyLoad.Loaded(dayMoney), now = now), onIntent = {})
+    }
+
+    @Test
+    fun homeWithLowStock() = checkEveryFrame("inicio con stock bajo") {
+        HomeContent(state = HomeState(sources = hotelDay, money = MoneyLoad.Loaded(dayMoney), now = now, lowStockCount = 1_284), onIntent = {})
     }
 
     @Test
