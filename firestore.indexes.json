@@ -71,6 +71,14 @@
         { "fieldPath": "receivedAt", "order": "ASCENDING" },
         { "fieldPath": "tipAmount", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "StockMovements",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "productId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []
