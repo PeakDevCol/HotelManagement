@@ -25,6 +25,8 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StockLe
 import androidx.compose.runtime.Composable
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import com.peakdevcol.project.hotelmanagement.resources.inventory_error_missing_stock_reason
+import com.peakdevcol.project.hotelmanagement.resources.inventory_error_not_tracking_stock
 
 fun InventoryError.message(): StringResource = when (this) {
     InventoryError.BlankName -> Res.string.inventory_error_blank_name
@@ -37,6 +39,8 @@ fun InventoryError.message(): StringResource = when (this) {
     InventoryError.NotAllowed -> Res.string.inventory_error_not_allowed
     InventoryError.MissingStockCount -> Res.string.inventory_error_missing_stock_count
     InventoryError.InvalidStockQuantity -> Res.string.inventory_error_stock_quantity
+    InventoryError.MissingStockReason -> Res.string.inventory_error_missing_stock_reason
+    InventoryError.NotTrackingStock -> Res.string.inventory_error_not_tracking_stock
     InventoryError.NoConnection -> Res.string.inventory_error_no_connection
     InventoryError.Unknown -> Res.string.inventory_error_unknown
 }
@@ -57,4 +61,11 @@ fun InventoryProduct.stockText(): String = stringResource(Res.string.inventory_s
 fun Tax.label(): String {
     val format = if (active) Res.string.inventory_tax_label else Res.string.inventory_tax_inactive_label
     return stringResource(format, name, formatTaxRate(rate))
+}
+
+/** Units with their sign, as the history shows them: `+50`, `−3`, `0`. */
+fun formatSignedUnits(quantity: Int): String = when {
+    quantity > 0 -> "+${formatThousands(quantity.toLong())}"
+    quantity < 0 -> "\u2212${formatThousands(-quantity.toLong())}"
+    else -> "0"
 }

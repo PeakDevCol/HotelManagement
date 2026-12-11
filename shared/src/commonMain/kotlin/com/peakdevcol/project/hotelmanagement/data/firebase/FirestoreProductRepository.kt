@@ -1,6 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.data.firebase
 
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.InventoryProductDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.ProductStockFields
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.initialCountDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toCatalogDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toProduct
@@ -31,6 +32,12 @@ internal class FirestoreProductRepository(
     // RNF-12: the whole catalog is one small collection, read once and then kept up to date from the cache.
     override fun observeProducts(): Flow<List<InventoryProduct>> =
         products.snapshots.map { snapshot -> snapshot.documents.map { it.data<InventoryProductDto>().toProduct(it.id) } }
+
+    // Decision 8A of 2026-12-11: one reading per product that keeps stock, and one per change of its stock.
+    override fun observeTrackedProducts(): Flow<List<InventoryProduct>> =
+        products.where { ProductStockFields.TRACKS_STOCK equalTo true }.snapshots.map { snapshot ->
+            snapshot.documents.map { it.data<InventoryProductDto>().toProduct(it.id) }
+        }
 
     // The same query as the products, so Firestore listens to it only once.
     override fun observeIsUpToDate(): Flow<Boolean> =

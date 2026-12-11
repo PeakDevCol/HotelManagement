@@ -23,7 +23,17 @@ data class InventoryState(
     val loadFailed: Boolean = false,
     val inventory: Inventory = Inventory(categories = emptyList(), products = emptyList()),
     val openProduct: OpenProduct? = null,
+    /** RF-INV-10: only the products at their minimum or below. */
+    val lowStockOnly: Boolean = false,
 ) {
+    /** The filter is offered once a product keeps stock, or while it is on. */
+    val showsStockFilter: Boolean get() = lowStockOnly || inventory.products.any { it.tracksStock }
+    val lowStockCount: Int get() = inventory.lowStockProducts.size
+
+    /** What the list shows: the whole inventory, or only what needs restock. */
+    val shownInventory: Inventory
+        get() = if (lowStockOnly) inventory.copy(products = inventory.lowStockProducts) else inventory
+
     /** A product always belongs to a category, so the first step of an empty inventory is to create one. */
     val needsCategories: Boolean get() = !isLoading && !loadFailed && inventory.categories.isEmpty()
     val canCreateProducts: Boolean get() = inventory.categories.isNotEmpty()
@@ -36,6 +46,7 @@ sealed interface InventoryIntent {
     data object CloseProduct : InventoryIntent
     data object ManageCategories : InventoryIntent
     data object ManageTaxes : InventoryIntent
+    data class LowStockFilter(val lowStockOnly: Boolean) : InventoryIntent
     data object Retry : InventoryIntent
 }
 
@@ -46,11 +57,13 @@ sealed interface InventoryEffect {
     data object NavigateToTaxes : InventoryEffect
 }
 
+/** [lowStockOnly] when it opens from the warning of the panel Inicio (RF-INV-10). */
 class InventoryViewModel(
+    lowStockOnly: Boolean,
     private val observeInventory: ObserveInventoryUseCase,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(InventoryState())
+    private val _state = MutableStateFlow(InventoryState(lowStockOnly = lowStockOnly))
     val state: StateFlow<InventoryState> = _state.asStateFlow()
 
     private val _effects = Channel<InventoryEffect>(Channel.BUFFERED)
@@ -69,6 +82,7 @@ class InventoryViewModel(
             InventoryIntent.CloseProduct -> _state.update { it.copy(openProduct = null) }
             InventoryIntent.ManageCategories -> _effects.trySend(InventoryEffect.NavigateToCategories)
             InventoryIntent.ManageTaxes -> _effects.trySend(InventoryEffect.NavigateToTaxes)
+            is InventoryIntent.LowStockFilter -> _state.update { it.copy(lowStockOnly = intent.lowStockOnly) }
             InventoryIntent.Retry -> listenToInventory()
         }
     }

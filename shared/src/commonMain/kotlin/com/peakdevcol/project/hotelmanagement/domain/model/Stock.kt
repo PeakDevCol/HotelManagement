@@ -57,3 +57,17 @@ fun stockSalesOf(lines: List<Product>, products: Collection<InventoryProduct>): 
         }
         .filter { it.quantity > 0 }
 }
+
+/** RF-INV-09: a movement of the history, with the name of who made it. */
+data class StockMovementEntry(
+    val movement: StockMovement,
+    /** Null when the employee is no longer in the list of profiles. */
+    val employeeName: String?,
+)
+
+/** RF-INV-09: the last movements of a product, the most recent first. */
+data class StockHistory(
+    val entries: List<StockMovementEntry>,
+    /** Whether there are older movements than the ones in [entries]. */
+    val hasMore: Boolean,
+)

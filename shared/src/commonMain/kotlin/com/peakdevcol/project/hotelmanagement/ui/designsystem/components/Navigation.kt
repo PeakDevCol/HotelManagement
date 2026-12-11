@@ -192,8 +192,9 @@ fun <T> MajesticNavigationBar(
     }
 }
 
+/** How many things wait in a section, on its icon or on its row of "Más". */
 @Composable
-private fun CountBadge(count: Int, modifier: Modifier = Modifier) {
+fun CountBadge(count: Int, modifier: Modifier = Modifier) {
     val colors = MajesticTheme.colors
     Box(
         modifier = modifier

@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.fakes.FakeProductRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLowStockUseCase
+import com.peakdevcol.project.hotelmanagement.domain.model.InventoryProduct
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
@@ -46,6 +49,9 @@ class MainViewModelTest : MainDispatcherTest() {
     private val pendingAdditions = FakePendingAdditionRepository()
     private val rooms = FakeRoomRepository(room("r-305", 305))
     private val tasks = FakeRoomTaskRepository()
+    private val products = FakeProductRepository(
+        InventoryProduct(id = "beer", name = "Cerveza", unitPrice = 6_000, categoryId = "drinks", tracksStock = true, stockQuantity = 4, lowStockThreshold = 10),
+    )
 
     private fun viewModel() =
         MainViewModel(
@@ -56,6 +62,7 @@ class MainViewModelTest : MainDispatcherTest() {
             dismissRejectedAdditions = DismissRejectedAdditionsUseCase(pendingAdditions),
             logOut = LogOutUseCase(auth, orders, pendingAdditions),
             observeTaskAlerts = ObserveTaskAlertsUseCase(auth, users, ObserveTaskBoardUseCase(auth, users, rooms, tasks, FakeSettingsRepository(), tasks, FakeReservationRepository())),
+            observeLowStock = ObserveLowStockUseCase(auth, users, products),
         )
 
     @Test
@@ -208,5 +215,20 @@ class MainViewModelTest : MainDispatcherTest() {
         tasks.tasks.value = listOf(damageTask("urgent", priority = TaskPriority.URGENT))
 
         assertEquals(TaskAlerts(), viewModel().state.value.taskAlerts)
+    }
+
+    // ---- RF-INV-10 with decisions 4 and 7A of 2026-12-11
+
+    @Test
+    fun anAdministratorSeesTheLowStockOnInventario() {
+        auth = FakeAuthRepository(userId = "admin")
+
+        assertEquals(1, viewModel().state.value.badgeOf(AppSection.INVENTORY))
+    }
+
+    @Test
+    fun anEmployeeWhoIsNotAnAdministratorDoesNotSeeTheLowStock() {
+        assertEquals(0, viewModel().state.value.badgeOf(AppSection.INVENTORY))
+        assertEquals(0, products.trackedProductListens)
     }
 }

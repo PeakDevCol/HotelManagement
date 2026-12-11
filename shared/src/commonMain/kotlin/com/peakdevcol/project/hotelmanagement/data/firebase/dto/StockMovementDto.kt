@@ -55,3 +55,19 @@ internal fun StockMovementDto.toMovement(id: String): StockMovement? {
 
 /** The type codes of section 8 of the PRD, which the Firestore rules also check. */
 internal fun StockMovementType.code(): String = name.lowercase()
+
+internal fun entryDto(productId: String, quantity: Int, note: String?, employeeId: String) = StockMovementDto(
+    productId = productId,
+    type = StockMovementType.ENTRY.code(),
+    quantity = quantity,
+    note = note,
+    createdBy = employeeId,
+)
+
+internal fun adjustmentDto(productId: String, difference: Int, reason: String, employeeId: String) = StockMovementDto(
+    productId = productId,
+    type = StockMovementType.ADJUSTMENT.code(),
+    quantity = difference,
+    note = reason,
+    createdBy = employeeId,
+)

@@ -37,8 +37,6 @@ data class ProductFormState(
     /** RF-INV-05: "Controlar existencias", as the switch is now and as the product was saved. */
     val tracksStock: Boolean = false,
     val savedTracksStock: Boolean = false,
-    /** The stock registered for a product that already keeps one. */
-    val stockQuantity: Int = 0,
     /** The units there are now, asked only when the control is turned on. */
     val countText: String = "",
     /** RF-INV-10: the optional minimum. */
@@ -138,7 +136,6 @@ class ProductFormViewModel(
                         taxes = inventory.selectableTaxes(product.taxId),
                         tracksStock = product.tracksStock,
                         savedTracksStock = product.tracksStock,
-                        stockQuantity = product.stockQuantity,
                         thresholdText = product.lowStockThreshold?.toString().orEmpty(),
                     )
                 }
@@ -149,9 +146,6 @@ class ProductFormViewModel(
     // An inactive tax is offered only to the product that already has it, so it can be seen and removed.
     private fun Inventory.selectableTaxes(currentTaxId: String?): List<Tax> =
         taxes.filter { it.active || it.id == currentTaxId }
-
-    // RF-INV-05: whole units, never fractions (decision 7 of 2026-12-11).
-    private fun String.wholeUnits(): String = filter(Char::isDigit).take(MAX_UNITS_DIGITS)
 
     private fun edit(change: (ProductFormState) -> ProductFormState) =
         _state.update { change(it).copy(fieldError = null) }
@@ -187,7 +181,6 @@ class ProductFormViewModel(
     private companion object {
         const val MAX_NAME_LENGTH = 60
         const val MAX_PRICE_DIGITS = 9
-        const val MAX_UNITS_DIGITS = 6
         val FIELD_ERRORS = setOf(
             InventoryError.BlankName,
             InventoryError.InvalidPrice,

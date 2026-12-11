@@ -420,11 +420,11 @@ private val uiModule = module {
     viewModelOf(::MainViewModel)
     viewModelOf(::AddOrderViewModel)
     viewModel { CurrentOrdersViewModel(observeOpenOrders = get()) }
-    viewModelOf(::InventoryViewModel)
+    viewModel { parameters -> InventoryViewModel(lowStockOnly = parameters.getOrNull() ?: false, observeInventory = get()) }
     viewModelOf(::EmployeesViewModel)
     viewModelOf(::SettingsViewModel)
     viewModelOf(::BalanceViewModel)
-    viewModel { HomeViewModel(observeHotelDay = get(), loadDayMoney = get()) }
+    viewModel { HomeViewModel(observeHotelDay = get(), loadDayMoney = get(), observeLowStock = get()) }
     viewModelOf(::CashClosingViewModel)
     viewModel { AttendanceViewModel(observeMySchedule = get(), observeOpenEntry = get(), markWithPhone = get(), locationAccess = get()) }
     viewModelOf(::ReceptionMarkingViewModel)
@@ -532,6 +532,7 @@ fun initKoin(config: AppConfig, appDeclaration: KoinAppDeclaration = {}) {
             uiModule,
             roomTasksModule,
             maintenanceModule,
+            stockModule,
         )
     }
 }

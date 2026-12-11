@@ -13,6 +13,8 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.GetProductsUseCase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 
 class FakeProductRepository(vararg products: InventoryProduct) : ProductRepository {
     val products = MutableStateFlow(products.toList())
@@ -23,8 +25,14 @@ class FakeProductRepository(vararg products: InventoryProduct) : ProductReposito
     /** The initial counts recorded, as (product id, units, employee id). */
     val initialCounts = mutableListOf<Triple<String, Int, String>>()
 
+    /** How many times the products that keep stock were listened to (decision 8A of 2026-12-11). */
+    var trackedProductListens = 0
+
     override fun observeProducts(): Flow<List<InventoryProduct>> =
         readFailure?.let { error -> flow { throw error } } ?: products
+
+    override fun observeTrackedProducts(): Flow<List<InventoryProduct>> =
+        products.map { all -> all.filter { it.tracksStock } }.onStart { trackedProductListens++ }
 
     override fun observeIsUpToDate(): Flow<Boolean> = isUpToDate
 

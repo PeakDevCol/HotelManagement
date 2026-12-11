@@ -109,3 +109,10 @@ internal fun InventoryProductDto.toProduct(id: String) = InventoryProduct(
     stockQuantity = stockQuantity,
     lowStockThreshold = lowStockThreshold,
 )
+
+/** The fields of a product that the stock control writes on their own, inside its transactions. */
+internal object ProductStockFields {
+    const val TRACKS_STOCK = "tracksStock"
+    const val STOCK = "stockQuantity"
+    const val LAST_MOVEMENT = "lastMovementId"
+}

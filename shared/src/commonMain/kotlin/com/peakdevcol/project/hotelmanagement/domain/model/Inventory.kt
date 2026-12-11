@@ -33,6 +33,10 @@ data class InventoryProduct(
     val needsRestock: Boolean get() = active && isLowStock
 }
 
+/** RF-INV-10: the products that need restock, the emptiest first. */
+fun Collection<InventoryProduct>.needingRestock(): List<InventoryProduct> =
+    filter { it.needsRestock }.sortedWith(compareBy({ it.stockQuantity }, { it.name.lowercase() }))
+
 /** The whole inventory, with the categories in their order. */
 data class Inventory(
     val categories: List<Category>,
@@ -46,6 +50,9 @@ data class Inventory(
 
     fun productsOf(category: Category): List<InventoryProduct> =
         products.filter { it.categoryId == category.id }.sortedBy { it.name.lowercase() }
+
+    /** RF-INV-10: the active products at their minimum or below, the emptiest first. */
+    val lowStockProducts: List<InventoryProduct> get() = products.needingRestock()
 
     /** Products whose category no longer exists. They are still shown, so nothing gets lost from sight. */
     val productsWithoutCategory: List<InventoryProduct>
@@ -85,6 +92,12 @@ sealed class InventoryError(message: String) : Exception(message) {
     /** RF-INV-05: turning the stock control on needs the units there are now. */
     data object MissingStockCount : InventoryError("The stock control needs a count")
     data object InvalidStockQuantity : InventoryError("A quantity of stock is a whole number of units, 0 or more")
+
+    /** RF-INV-09: an adjustment says why the count differs. */
+    data object MissingStockReason : InventoryError("An adjustment needs a reason")
+
+    /** RF-INV-09: the product stopped keeping stock while the entry or the adjustment was written. */
+    data object NotTrackingStock : InventoryError("The product does not keep stock")
 
     /** RF-INV-05 and RF-INV-09: a count reads the stock of the server, so it needs connection. */
     data object NoConnection : InventoryError("The server could not be reached")

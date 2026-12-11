@@ -88,8 +88,9 @@ data object BalanceRoute
 @Serializable
 data object CashClosingRoute
 
+/** [lowStockOnly] opens it on the products with low stock, from the warning of the panel Inicio (RF-INV-10). */
 @Serializable
-data object InventoryRoute
+data class InventoryRoute(val lowStockOnly: Boolean = false)
 
 /** A null id opens the form to create a product. */
 @Serializable
@@ -138,7 +139,7 @@ fun AppSection.route(): Any = when (this) {
     AppSection.ATTENDANCE_REVIEW -> AttendanceReviewRoute
     AppSection.MAINTENANCE -> MaintenanceRoute
     AppSection.CLEANING_REPORTS -> CleaningReportsRoute
-    AppSection.INVENTORY -> InventoryRoute
+    AppSection.INVENTORY -> InventoryRoute()
     AppSection.EMPLOYEES -> EmployeesRoute
     AppSection.SETTINGS -> SettingsRoute
 }
