@@ -16,15 +16,31 @@ import kotlinx.coroutines.flow.flow
 
 class FakeProductRepository(vararg products: InventoryProduct) : ProductRepository {
     val products = MutableStateFlow(products.toList())
+    val isUpToDate = MutableStateFlow(true)
     var readFailure: Throwable? = null
     var saveFailure: InventoryError? = null
+
+    /** The initial counts recorded, as (product id, units, employee id). */
+    val initialCounts = mutableListOf<Triple<String, Int, String>>()
 
     override fun observeProducts(): Flow<List<InventoryProduct>> =
         readFailure?.let { error -> flow { throw error } } ?: products
 
+    override fun observeIsUpToDate(): Flow<Boolean> = isUpToDate
+
+    // Like the merge of Firestore, saving keeps the stock the product already had.
     override suspend fun save(product: InventoryProduct): Result<Unit> {
         saveFailure?.let { return Result.failure(it) }
-        products.value = products.value.filterNot { it.id == product.id } + product
+        val stock = products.value.firstOrNull { it.id == product.id }?.stockQuantity ?: 0
+        products.value = products.value.filterNot { it.id == product.id } + product.copy(stockQuantity = stock)
+        return Result.success(Unit)
+    }
+
+    override suspend fun startTrackingStock(product: InventoryProduct, countedQuantity: Int, employeeId: String): Result<Unit> {
+        saveFailure?.let { return Result.failure(it) }
+        if (!isUpToDate.value) return Result.failure(InventoryError.NoConnection)
+        initialCounts += Triple(product.id, countedQuantity, employeeId)
+        products.value = products.value.filterNot { it.id == product.id } + product.copy(tracksStock = true, stockQuantity = countedQuantity)
         return Result.success(Unit)
     }
 }

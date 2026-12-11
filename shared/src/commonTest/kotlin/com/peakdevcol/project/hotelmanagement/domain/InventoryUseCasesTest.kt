@@ -14,6 +14,8 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryUse
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCategoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveProductUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveTaxUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.StockControl
+import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCategoryRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeProductRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeTaxRepository
@@ -38,6 +40,7 @@ class InventoryUseCasesTest {
     private val iva = Tax(id = "iva", name = "IVA", rate = 19_00)
     private val consumption = Tax(id = "consumption", name = "Impoconsumo", rate = 8_00, active = false)
     private val taxes = FakeTaxRepository(iva, consumption)
+    private val auth = FakeAuthRepository(userId = "admin")
 
     private fun categoryNames() = categories.categories.value.sortedBy { it.position }.map { it.name }
 
@@ -97,7 +100,7 @@ class InventoryUseCasesTest {
 
     @Test
     fun createsAProductWithANewId() = runTest {
-        val result = SaveProductUseCase(products)(productId = null, name = "  Corona  ", unitPrice = 6_000, categoryId = "drinks")
+        val result = SaveProductUseCase(products, auth)(productId = null, name = "  Corona  ", unitPrice = 6_000, categoryId = "drinks")
 
         assertTrue(result.isSuccess)
         val created = products.products.value.last()
@@ -108,7 +111,7 @@ class InventoryUseCasesTest {
 
     @Test
     fun editingKeepsTheIdSoTheProductIsNotDuplicated() = runTest {
-        SaveProductUseCase(products)(productId = "beer", name = "Cerveza Aguila Light", unitPrice = 4_000, categoryId = "drinks")
+        SaveProductUseCase(products, auth)(productId = "beer", name = "Cerveza Aguila Light", unitPrice = 4_000, categoryId = "drinks")
 
         val edited = products.products.value.single { it.id == "beer" }
         assertEquals("Cerveza Aguila Light" to 4_000L, edited.name to edited.unitPrice)
@@ -117,20 +120,102 @@ class InventoryUseCasesTest {
 
     @Test
     fun deactivatingKeepsTheProductInTheInventory() = runTest {
-        SaveProductUseCase(products)(productId = "beer", name = beer.name, unitPrice = beer.unitPrice, categoryId = "drinks", active = false)
+        SaveProductUseCase(products, auth)(productId = "beer", name = beer.name, unitPrice = beer.unitPrice, categoryId = "drinks", active = false)
 
         assertEquals(false, products.products.value.single { it.id == "beer" }.active)
     }
 
     @Test
     fun aProductNeedsNamePriceAndCategory() = runTest {
-        val save = SaveProductUseCase(products)
+        val save = SaveProductUseCase(products, auth)
 
         assertEquals(InventoryError.BlankName, save(null, "   ", 1_000, "drinks").exceptionOrNull())
         assertEquals(InventoryError.InvalidPrice, save(null, "Corona", 0, "drinks").exceptionOrNull())
         assertEquals(InventoryError.InvalidPrice, save(null, "Corona", null, "drinks").exceptionOrNull())
         assertEquals(InventoryError.MissingCategory, save(null, "Corona", 1_000, null).exceptionOrNull())
         assertEquals(4, products.products.value.size)
+    }
+
+    // ---- RF-INV-05: the stock control
+
+    @Test
+    fun turningTheControlOnRecordsTheInitialCount() = runTest {
+        val result = SaveProductUseCase(products, auth)(
+            productId = "beer", name = beer.name, unitPrice = beer.unitPrice, categoryId = "drinks",
+            stockControl = StockControl(tracksStock = true, countedQuantity = 50, lowStockThreshold = 10),
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(Triple("beer", 50, "admin")), products.initialCounts)
+        val saved = products.products.value.single { it.id == "beer" }
+        assertEquals(Triple(true, 50, 10), Triple(saved.tracksStock, saved.stockQuantity, saved.lowStockThreshold))
+    }
+
+    @Test
+    fun aNewProductCanStartWithItsCount() = runTest {
+        SaveProductUseCase(products, auth)(
+            productId = null, name = "Gaseosa", unitPrice = 3_000, categoryId = "drinks",
+            stockControl = StockControl(tracksStock = true, countedQuantity = 24),
+        )
+
+        assertEquals(24, products.products.value.single { it.name == "Gaseosa" }.stockQuantity)
+        assertEquals(1, products.initialCounts.size)
+    }
+
+    @Test
+    fun turningTheControlOnNeedsAWholeCountOfZeroOrMore() = runTest {
+        val save = SaveProductUseCase(products, auth)
+
+        assertEquals(InventoryError.MissingStockCount, save("beer", beer.name, beer.unitPrice, "drinks", stockControl = StockControl(tracksStock = true)).exceptionOrNull())
+        assertEquals(
+            InventoryError.InvalidStockQuantity,
+            save("beer", beer.name, beer.unitPrice, "drinks", stockControl = StockControl(tracksStock = true, countedQuantity = -1)).exceptionOrNull(),
+        )
+        assertEquals(
+            InventoryError.InvalidStockQuantity,
+            save("beer", beer.name, beer.unitPrice, "drinks", stockControl = StockControl(tracksStock = true, countedQuantity = 5, lowStockThreshold = -1)).exceptionOrNull(),
+        )
+        assertTrue(products.initialCounts.isEmpty())
+    }
+
+    @Test
+    fun turningTheControlOnNeedsConnection() = runTest {
+        products.isUpToDate.value = false
+
+        val result = SaveProductUseCase(products, auth)("beer", beer.name, beer.unitPrice, "drinks", stockControl = StockControl(tracksStock = true, countedQuantity = 50))
+
+        assertEquals(InventoryError.NoConnection, result.exceptionOrNull())
+    }
+
+    // A product that already keeps stock is edited like any other: no new count, and the stock stays.
+    @Test
+    fun editingAProductThatKeepsStockDoesNotCountAgain() = runTest {
+        products.products.value = listOf(beer.copy(tracksStock = true, stockQuantity = 47))
+
+        SaveProductUseCase(products, auth)("beer", "Cerveza", 4_000, "drinks", stockControl = StockControl(tracksStock = true, countedQuantity = 99, lowStockThreshold = 5))
+
+        assertEquals(beer.copy(name = "Cerveza", unitPrice = 4_000, tracksStock = true, stockQuantity = 47, lowStockThreshold = 5), products.products.value.single())
+        assertTrue(products.initialCounts.isEmpty())
+    }
+
+    @Test
+    fun turningTheControlOffKeepsTheStock() = runTest {
+        products.products.value = listOf(beer.copy(tracksStock = true, stockQuantity = 47))
+
+        SaveProductUseCase(products, auth)("beer", beer.name, beer.unitPrice, "drinks", stockControl = StockControl(tracksStock = false))
+
+        assertEquals(false to 47, products.products.value.single().let { it.tracksStock to it.stockQuantity })
+    }
+
+    // RF-INV-08 and decision 9: the picker shows the stock registered, only for the products that keep one.
+    @Test
+    fun theCatalogCarriesTheStockOfTheProductsThatKeepOne() = runTest {
+        products.products.value = listOf(beer.copy(tracksStock = true, stockQuantity = -2), water, chips)
+
+        val drinksGroup = GetProductsUseCase(products, categories, taxes)().getOrThrow().first()
+
+        assertEquals(mapOf("beer" to -2), drinksGroup.stockByProductId)
+        assertEquals(null, drinksGroup.stockOf(drinksGroup.products.single { it.id == "water" }))
     }
 
     // ---- RF-INV-04

@@ -23,6 +23,9 @@ data class ProductPickerState(
     val visibleProducts: List<Product>
         get() = if (isSearching) catalog.matching(query).flatMap { it.products } else catalog.getOrNull(categoryIndex)?.products.orEmpty()
 
+    /** RF-INV-08: the stock registered for [product], or null when it keeps none. */
+    fun stockOf(product: Product): Int? = catalog.firstNotNullOfOrNull { it.stockOf(product) }
+
     fun withCatalog(catalog: List<CatalogGroup>): ProductPickerState =
         copy(catalog = catalog, catalogLoaded = true, catalogFailed = false, categoryIndex = categoryIndex.coerceIn(0, maxOf(0, catalog.lastIndex)))
 }

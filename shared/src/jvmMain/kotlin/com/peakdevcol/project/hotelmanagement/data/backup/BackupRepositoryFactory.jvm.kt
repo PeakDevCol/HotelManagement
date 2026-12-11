@@ -183,6 +183,8 @@ internal val DATED_COLLECTIONS = mapOf(
     // RF-TAR-07: the photos that remain, in Base64; a backup from a date brings the newer ones.
     FirestorePaths.PHOTOS to "createdAt",
     FirestorePaths.LOST_ITEMS to "foundAt",
+    // RF-INV-08 and RF-INV-09: the history of the stock, by when each change was made.
+    FirestorePaths.STOCK_MOVEMENTS to "createdAt",
 )
 
 /**

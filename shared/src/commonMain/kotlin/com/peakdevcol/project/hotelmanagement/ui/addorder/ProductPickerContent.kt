@@ -10,12 +10,15 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.peakdevcol.project.hotelmanagement.domain.model.formatThousands
 import com.peakdevcol.project.hotelmanagement.resources.Res
 import com.peakdevcol.project.hotelmanagement.resources.category_none
 import com.peakdevcol.project.hotelmanagement.resources.catalog_empty_title
 import com.peakdevcol.project.hotelmanagement.resources.error_check_connection
 import com.peakdevcol.project.hotelmanagement.resources.order_catalog_empty
 import com.peakdevcol.project.hotelmanagement.resources.order_catalog_error
+import com.peakdevcol.project.hotelmanagement.resources.order_product_out_of_stock
+import com.peakdevcol.project.hotelmanagement.resources.order_product_stock_left
 import com.peakdevcol.project.hotelmanagement.resources.product_not_found
 import com.peakdevcol.project.hotelmanagement.resources.products_search_hint
 import com.peakdevcol.project.hotelmanagement.resources.products_search_placeholder
@@ -26,8 +29,10 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Majesti
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ProductTile
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ProductTileMinWidth
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SearchField
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StockLevel
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -103,6 +108,7 @@ private fun LazyGridScope.products(picker: ProductPickerState, onIntent: (Produc
         return
     }
     items(products, key = { "product-${it.id}" }) { product ->
+        val stock = picker.stockOf(product)
         ProductTile(
             name = product.name,
             price = product.unitPrice,
@@ -111,9 +117,20 @@ private fun LazyGridScope.products(picker: ProductPickerState, onIntent: (Produc
             onIncrease = { onIntent(ProductPickerIntent.Increase(product.id)) },
             onDecrease = { onIntent(ProductPickerIntent.Decrease(product.id)) },
             onRemove = { onIntent(ProductPickerIntent.Remove(product.id)) },
+            stockNote = stock?.let { stockLeftText(it) },
+            stockLevel = if (stock != null && stock <= 0) StockLevel.Out else StockLevel.Normal,
         )
     }
 }
+
+// RF-INV-08 with decision 5A: whoever takes the order sees what is left, never a negative number.
+@Composable
+private fun stockLeftText(stock: Int): String =
+    if (stock <= 0) {
+        stringResource(Res.string.order_product_out_of_stock)
+    } else {
+        pluralStringResource(Res.plurals.order_product_stock_left, stock, formatThousands(stock.toLong()))
+    }
 
 /** An item that takes the whole width of the grid. */
 private fun LazyGridScope.wide(key: String, content: @Composable () -> Unit) {

@@ -347,9 +347,23 @@ service cloud.firestore {
     }
 
     match /Products/{productId} {
-      // RF-INV-02: a name and a price greater than zero, in whole pesos.
+      // Products created before the stock control (RF-INV-05) have none of its fields: they are not tracked.
+      function tracksStock(product) {
+        return product.get('tracksStock', false);
+      }
+
+      function stockOf(product) {
+        return product.get('stockQuantity', 0);
+      }
+
+      function lastMovementOf(product) {
+        return product.get('lastMovementId', null);
+      }
+
+      // RF-INV-02: a name and a price greater than zero, in whole pesos. RF-INV-05: whole units.
       function isValidProduct(product) {
-        return product.keys().hasOnly(['name', 'unitPrice', 'categoryId', 'taxId', 'active'])
+        return product.keys().hasOnly(['name', 'unitPrice', 'categoryId', 'taxId', 'active',
+            'tracksStock', 'stockQuantity', 'lowStockThreshold', 'lastMovementId'])
           && product.name is string
           && product.name.size() > 0
           && product.unitPrice is int
@@ -357,13 +371,112 @@ service cloud.firestore {
           && product.categoryId is string
           && product.categoryId.size() > 0
           && (product.taxId == null || product.taxId is string)
-          && product.active is bool;
+          && product.active is bool
+          && tracksStock(product) is bool
+          && stockOf(product) is int
+          && (product.get('lowStockThreshold', null) == null
+            || (product.lowStockThreshold is int && product.lowStockThreshold >= 0))
+          && (lastMovementOf(product) == null || lastMovementOf(product) is string);
+      }
+
+      // RF-INV-02, RF-INV-03 and RF-INV-05: editing the catalog leaves the stock as it is. Turning
+      // the control off keeps the stock and its history; turning it on needs a count, with its movement.
+      function isCatalogEdit(before, after) {
+        return stockOf(after) == stockOf(before)
+          && (tracksStock(after) == tracksStock(before) || !tracksStock(after));
+      }
+
+      // RF-INV-08: whoever charges an order lowers the stock of its products. The sale movement
+      // checks that its order is paid in this same transaction.
+      function isSale(before, after, movement) {
+        return tracksStock(before)
+          && after.diff(before).affectedKeys().hasOnly(['stockQuantity', 'lastMovementId'])
+          && after.stockQuantity is int
+          && movement.quantity == after.stockQuantity - stockOf(before);
+      }
+
+      // RF-INV-05 and RF-INV-09: the initial count sets the stock; an entry or an adjustment
+      // carries the difference.
+      function isCount(before, after, movement) {
+        return tracksStock(after)
+          && (movement.type == 'initial_count'
+            ? !tracksStock(before) && movement.quantity == after.stockQuantity
+            : tracksStock(before)
+              && movement.type in ['entry', 'adjustment']
+              && movement.quantity == after.stockQuantity - stockOf(before));
+      }
+
+      // Every change of the stock points to its movement. A movement is never edited, so only one
+      // written in this same request carries the time of the request.
+      function isStockChange(before, after) {
+        let movement = getAfter(/databases/$(database)/documents/StockMovements/$(after.lastMovementId)).data;
+        return movement.productId == productId
+          && movement.createdAt == request.time
+          && (movement.type == 'sale'
+            ? isSale(before, after, movement)
+            : isAdmin() && isValidProduct(after) && isCount(before, after, movement));
       }
 
       allow read: if isActiveEmployee();
-      allow create, update: if isAdmin() && isValidProduct(request.resource.data);
+      allow create: if isAdmin()
+        && isValidProduct(request.resource.data)
+        && (tracksStock(request.resource.data)
+          ? isStockChange({}, request.resource.data)
+          : stockOf(request.resource.data) == 0 && lastMovementOf(request.resource.data) == null);
+      allow update: if isActiveEmployee()
+        && (lastMovementOf(request.resource.data) == lastMovementOf(resource.data)
+          ? isAdmin() && isValidProduct(request.resource.data) && isCatalogEdit(resource.data, request.resource.data)
+          : isStockChange(resource.data, request.resource.data));
       // RF-INV-03: a product is deactivated, never deleted, so the history keeps it.
       allow delete: if false;
+    }
+
+    // RF-INV-08 and RF-INV-09: every change of the stock of a product, with who made it and when.
+    // A movement is written once and never edited or deleted (RNF-11).
+    match /StockMovements/{movementId} {
+      function isValidMovement(movement) {
+        return movement.keys().hasAll(['productId', 'type', 'quantity', 'orderId', 'note', 'createdBy', 'createdAt'])
+          && movement.keys().hasOnly(['productId', 'type', 'quantity', 'orderId', 'note', 'createdBy', 'createdAt'])
+          && movement.productId is string
+          && movement.quantity is int
+          && (movement.note == null || movement.note is string)
+          && movement.createdBy == request.auth.uid
+          && movement.createdAt == request.time;
+      }
+
+      // RF-INV-08: one sale per order and product, in the transaction that moves the order from
+      // closed to paid. The id is fixed, and a movement that exists cannot be written again.
+      function isSale(movement) {
+        let orderPath = /databases/$(database)/documents/Orders/$(movement.orderId);
+        return movementId == 'order_' + movement.orderId + '_' + movement.productId
+          && movement.quantity < 0
+          && get(orderPath).data.state == 'closed'
+          && getAfter(orderPath).data.state == 'paid';
+      }
+
+      // RF-INV-05 and RF-INV-09: the counts of the administrator. An entry adds; an adjustment says why.
+      function isCount(movement) {
+        return movement.orderId == null
+          && (movement.type == 'initial_count'
+            ? movement.quantity >= 0
+            : movement.type == 'entry'
+              ? movement.quantity > 0
+              : movement.type == 'adjustment' && movement.note is string && movement.note.size() > 0);
+      }
+
+      // No movement without the change of its product in the same request.
+      function changesItsProduct(movement) {
+        return getAfter(/databases/$(database)/documents/Products/$(movement.productId)).data.get('lastMovementId', null) == movementId;
+      }
+
+      allow read: if isAdmin();
+      allow create: if isActiveEmployee()
+        && isValidMovement(request.resource.data)
+        && (request.resource.data.type == 'sale'
+          ? isSale(request.resource.data)
+          : isAdmin() && isCount(request.resource.data))
+        && changesItsProduct(request.resource.data);
+      allow update, delete: if false;
     }
 
     // RF-ASI-01 and RF-ASI-02 (M8).

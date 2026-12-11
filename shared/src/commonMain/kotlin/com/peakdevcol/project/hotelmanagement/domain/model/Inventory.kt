@@ -17,7 +17,21 @@ data class InventoryProduct(
     val taxId: String? = null,
     /** RF-INV-03: an inactive product is kept for the history, but cannot be ordered. */
     val active: Boolean = true,
-)
+    /** RF-INV-05: only a product counted by units, like a beer, keeps a stock. A dish does not. */
+    val tracksStock: Boolean = false,
+    /** Whole units, below zero when more was sold than counted (decision 2 of 2026-12-11). */
+    val stockQuantity: Int = 0,
+    /** RF-INV-10: optional. Without it the product is never low on stock. */
+    val lowStockThreshold: Int? = null,
+) {
+    /** RF-INV-10: shown in red, also without a minimum. */
+    val isOutOfStock: Boolean get() = tracksStock && stockQuantity <= 0
+
+    val isLowStock: Boolean get() = tracksStock && lowStockThreshold != null && stockQuantity <= lowStockThreshold
+
+    /** Decision 6A: an inactive product cannot be sold, so it does not ask for more. */
+    val needsRestock: Boolean get() = active && isLowStock
+}
 
 /** The whole inventory, with the categories in their order. */
 data class Inventory(
@@ -46,7 +60,14 @@ data class CatalogGroup(
     /** Null for products whose category no longer exists. */
     val categoryName: String?,
     val products: List<Product>,
-)
+    /**
+     * RF-INV-08: the stock registered for the products that keep one, by id. It does not subtract
+     * what is in orders not paid yet (decision 9 of 2026-12-11), and the order line never stores it.
+     */
+    val stockByProductId: Map<String, Int> = emptyMap(),
+) {
+    fun stockOf(product: Product): Int? = stockByProductId[product.id]
+}
 
 /** Why a change to the inventory was not saved. */
 sealed class InventoryError(message: String) : Exception(message) {
@@ -60,5 +81,12 @@ sealed class InventoryError(message: String) : Exception(message) {
     data object CategoryInUse : InventoryError("The category still has products")
     data object NotFound : InventoryError("It no longer exists")
     data object NotAllowed : InventoryError("Only an administrator changes the inventory")
+
+    /** RF-INV-05: turning the stock control on needs the units there are now. */
+    data object MissingStockCount : InventoryError("The stock control needs a count")
+    data object InvalidStockQuantity : InventoryError("A quantity of stock is a whole number of units, 0 or more")
+
+    /** RF-INV-05 and RF-INV-09: a count reads the stock of the server, so it needs connection. */
+    data object NoConnection : InventoryError("The server could not be reached")
     data object Unknown : InventoryError("Unknown error")
 }

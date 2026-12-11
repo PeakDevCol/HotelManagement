@@ -149,11 +149,12 @@ val ProductTileMinWidth: Dp = 148.dp
 // a product never changes the height of its tile or moves the grid.
 private val PRODUCT_TILE_MIN_HEIGHT = 148.dp
 private val STEPPER_ROOM = MajesticSizes.control + MajesticSpacing.space2
+private val STOCK_NOTE_ROOM = 20.dp
 
 /**
  * Adds a product to the order with one touch. Once in the order, the quantity stepper takes its
  * own row across the bottom of the tile, so nothing ever sits beside it. The name takes up to two
- * lines.
+ * lines. [stockNote] says how much stock is left (RF-INV-08), in the color of [stockLevel].
  */
 @Composable
 fun ProductTile(
@@ -165,6 +166,8 @@ fun ProductTile(
     onDecrease: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    stockNote: String? = null,
+    stockLevel: StockLevel = StockLevel.Normal,
 ) {
     val colors = MajesticTheme.colors
     val typography = MajesticTheme.typography
@@ -180,7 +183,7 @@ fun ProductTile(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = PRODUCT_TILE_MIN_HEIGHT)
+                .heightIn(min = if (stockNote != null) PRODUCT_TILE_MIN_HEIGHT + STOCK_NOTE_ROOM else PRODUCT_TILE_MIN_HEIGHT)
                 .padding(start = MajesticSpacing.space4, top = MajesticSpacing.space3, end = MajesticSpacing.space3, bottom = MajesticSpacing.space3),
         ) {
             Column(
@@ -189,6 +192,9 @@ fun ProductTile(
             ) {
                 Text(text = name, style = typography.bodyLarge.copy(fontWeight = typography.title.fontWeight), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(text = formatPesos(price), style = typography.label.copy(fontFeatureSettings = "tnum"), color = colors.inkMuted, maxLines = 1)
+                if (stockNote != null) {
+                    Text(text = stockNote, style = typography.caption, color = stockLevel.textColor(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             if (inOrder) {
                 QuantityStepper(

@@ -1,16 +1,20 @@
 package com.peakdevcol.project.hotelmanagement.data.firebase
 
-import com.peakdevcol.project.hotelmanagement.data.firebase.dto.code
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.InventoryProductDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.OrderDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.code
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.OrderEventDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.orderPaymentId
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.productsEventDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.saleMovementId
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toEvent
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toEventDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toFirestoreMap
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toMovementDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toOrder
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toPaymentDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toProduct
 import com.peakdevcol.project.hotelmanagement.domain.model.Order
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderActionError
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDelivery
@@ -19,7 +23,9 @@ import com.peakdevcol.project.hotelmanagement.domain.model.OrderEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderState
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderStateChange
 import com.peakdevcol.project.hotelmanagement.domain.model.Product
+import com.peakdevcol.project.hotelmanagement.domain.model.StockSale
 import com.peakdevcol.project.hotelmanagement.domain.model.after
+import com.peakdevcol.project.hotelmanagement.domain.model.stockSalesOf
 import com.peakdevcol.project.hotelmanagement.domain.model.taxAmount
 import com.peakdevcol.project.hotelmanagement.domain.model.totalAmount
 import com.peakdevcol.project.hotelmanagement.domain.repository.OrderRepository
@@ -101,13 +107,22 @@ internal class FirestoreOrderRepository(
     // A transaction reads the order from the server, so two devices cannot both change it from the
     // same state (RF-CUR-08). It cannot run without connection (RF-CUR-12).
     override suspend fun changeState(orderId: String, change: OrderStateChange): Result<Unit> = try {
-        withTimeoutOrNull(transactionWait) {
-            firestore.value.runTransaction { changeStateIn(this, orderId, change) }
-        } ?: Result.failure(OrderActionError.NoConnection)
+        withTimeoutOrNull(transactionWait) { runStateChange(orderId, change) }
+            ?: Result.failure(OrderActionError.NoConnection)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         Result.failure(e.toOrderActionError())
+    }
+
+    // V9: when another device changed the same documents first, Firestore answers with a denial of
+    // the rules, which already see the new state or stock, instead of letting the transaction retry.
+    // Running it once more reads them as they are now: the order has moved on, or the stock is new.
+    private suspend fun runStateChange(orderId: String, change: OrderStateChange): Result<Unit> = try {
+        firestore.value.runTransaction { changeStateIn(this, orderId, change) }
+    } catch (e: FirebaseFirestoreException) {
+        if (e.code != FirestoreExceptionCode.PERMISSION_DENIED) throw e
+        firestore.value.runTransaction { changeStateIn(this, orderId, change) }
     }
 
     private suspend fun changeStateIn(transaction: Transaction, orderId: String, change: OrderStateChange): Result<Unit> {
@@ -118,14 +133,37 @@ internal class FirestoreOrderRepository(
         val order = orderDto.toOrder(isPendingToSend = false) ?: return Result.failure(OrderActionError.NotFound)
         val newState = order.state.after(change.action)
             ?: return Result.failure(OrderActionError.StateChanged(order.state))
+        // Firestore needs every read of a transaction before its first write.
+        val stockSales = if (change is OrderStateChange.Pay) stockSalesIn(transaction, order) else emptyList()
 
         transaction.update(orderReference, *change.orderFields(newState, order))
         transaction.set(orderReference.collection(FirestorePaths.ORDER_EVENTS).document, change.toEventDto())
         if (change is OrderStateChange.Pay) {
             val paymentReference = firestore.value.collection(FirestorePaths.PAYMENTS).document(orderPaymentId(orderId))
             transaction.set(paymentReference, change.toPaymentDto(orderId, orderDto, orderAmount = order.totalAmount))
+            stockSales.forEach { sale -> writeSale(transaction, orderId, sale, change.employeeId) }
         }
         return Result.success(Unit)
+    }
+
+    // RF-INV-08: whether a product keeps a stock, and how much, is read from the server when the order is paid.
+    private suspend fun stockSalesIn(transaction: Transaction, order: Order): List<StockSale> {
+        val products = order.products.map { it.id }.distinct().mapNotNull { productId ->
+            val snapshot = transaction.get(productDocument(productId))
+            if (snapshot.exists) snapshot.data<InventoryProductDto>().toProduct(productId) else null
+        }
+        return stockSalesOf(order.products, products)
+    }
+
+    // The stock is written as the exact value, never incremented: the SDK sends increments as
+    // decimals, which the rules reject (V6). The rules match the change with its movement.
+    private fun writeSale(transaction: Transaction, orderId: String, sale: StockSale, employeeId: String) {
+        val movementId = saleMovementId(orderId, sale.productId)
+        transaction.update(productDocument(sale.productId), STOCK_FIELD to sale.stockAfter, LAST_MOVEMENT_FIELD to movementId)
+        transaction.set(
+            firestore.value.collection(FirestorePaths.STOCK_MOVEMENTS).document(movementId),
+            sale.toMovementDto(orderId, employeeId),
+        )
     }
 
     private fun OrderStateChange.orderFields(newState: OrderState, order: Order): Array<Pair<String, Any?>> {
@@ -221,6 +259,9 @@ internal class FirestoreOrderRepository(
     private fun orderDocument(orderId: String) =
         firestore.value.collection(FirestorePaths.ORDERS).document(orderId)
 
+    private fun productDocument(productId: String) =
+        firestore.value.collection(FirestorePaths.PRODUCTS).document(productId)
+
     // An order saved offline has no server date yet: the estimate of the device keeps it readable.
     private fun DocumentSnapshot.toOrder(): Order? =
         data<OrderDto>(ServerTimestampBehavior.ESTIMATE).toOrder(
@@ -233,5 +274,7 @@ internal class FirestoreOrderRepository(
         const val PRODUCTS_FIELD = "products"
         const val TOTAL_FIELD = "totalPayAmount"
         const val TAX_FIELD = "taxAmount"
+        const val STOCK_FIELD = "stockQuantity"
+        const val LAST_MOVEMENT_FIELD = "lastMovementId"
     }
 }

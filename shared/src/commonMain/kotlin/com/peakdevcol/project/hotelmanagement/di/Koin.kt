@@ -123,6 +123,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveDevicesUseCa
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelSettingsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelZoneUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryIsUpToDateUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveMyScheduleUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenEntriesUseCase
@@ -290,6 +291,7 @@ private val domainModule = module {
     factoryOf(::SaveOrderUseCase)
     factoryOf(::GetProductsUseCase)
     factoryOf(::ObserveInventoryUseCase)
+    factoryOf(::ObserveInventoryIsUpToDateUseCase)
     factoryOf(::SaveProductUseCase)
     factoryOf(::SaveCategoryUseCase)
     factoryOf(::SaveTaxUseCase)
@@ -502,7 +504,7 @@ private val uiModule = module {
     viewModelOf(::CategoriesViewModel)
     viewModelOf(::TaxesViewModel)
     viewModel { parameters ->
-        ProductFormViewModel(productId = parameters.getOrNull(), observeInventory = get(), saveProduct = get())
+        ProductFormViewModel(productId = parameters.getOrNull(), observeInventory = get(), saveProduct = get(), observeIsUpToDate = get())
     }
     viewModel { parameters ->
         OrderDetailViewModel(
