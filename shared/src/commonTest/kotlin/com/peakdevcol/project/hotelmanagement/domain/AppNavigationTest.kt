@@ -66,15 +66,16 @@ class AppNavigationTest {
     }
 
     @Test
-    fun anAdministratorOfManagementHasTheCashInTheBarAndTheRestInMore() {
+    fun anAdministratorOfManagementOpensOnTheHomeWithTheCashTheRoomsAndTheReservations() {
+        // Decisions 1A and 3A of 2026-12-10.
         val navigation = navigationFor(admin)
 
         assertEquals(AppSection.entries, navigation.sections)
-        assertEquals(listOf(AppSection.ORDERS, AppSection.BALANCE), navigation.mainSections)
+        assertEquals(AppSection.HOME, navigation.startSection)
+        assertEquals(listOf(AppSection.HOME, AppSection.BALANCE, AppSection.ROOMS, AppSection.RESERVATIONS), navigation.mainSections)
         assertEquals(
             listOf(
-                AppSection.ROOMS,
-                AppSection.RESERVATIONS,
+                AppSection.ORDERS,
                 AppSection.TASKS,
                 AppSection.LOST_ITEMS,
                 AppSection.ATTENDANCE,
@@ -96,6 +97,8 @@ class AppNavigationTest {
 
         assertEquals(listOf(AppSection.TASKS, AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE), navigation.mainSections)
         assertEquals(AppSection.entries - everyEmployeeSection.toSet() - AppSection.TASKS, navigation.moreSections)
+        // Decision 4A of 2026-12-10: the home waits first in "Más".
+        assertEquals(AppSection.HOME, navigation.moreSections.first())
     }
 
     @Test
@@ -103,6 +106,14 @@ class AppNavigationTest {
         val navigation = navigationFor(waiter.copy(area = UserArea.MANAGEMENT))
 
         assertEquals(everyEmployeeSection, navigation.sections)
-        assertEquals(listOf(AppSection.ORDERS), navigation.mainSections)
+        assertEquals(listOf(AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE), navigation.mainSections)
+    }
+
+    @Test
+    fun onlyTheAdministratorsHaveTheHome() {
+        UserArea.entries.forEach { area ->
+            assertTrue(AppSection.HOME !in navigationFor(waiter.copy(area = area)).sections, "$area")
+            assertTrue(AppSection.HOME in navigationFor(admin.copy(area = area)).sections, "$area")
+        }
     }
 }

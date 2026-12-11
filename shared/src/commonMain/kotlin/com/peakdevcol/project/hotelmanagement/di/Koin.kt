@@ -1,6 +1,11 @@
 package com.peakdevcol.project.hotelmanagement.di
 
 import com.peakdevcol.project.hotelmanagement.AppConfig
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestorePaymentTotalsRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.PaymentTotalsRepository
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadDayMoneyUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelDayUseCase
+import com.peakdevcol.project.hotelmanagement.ui.home.HomeViewModel
 import com.peakdevcol.project.hotelmanagement.data.backup.backupRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirebaseAccountCreationRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirebaseAuthRepository
@@ -215,6 +220,7 @@ private val dataModule = module {
     single<OrderRepository> { FirestoreOrderRepository(firestore = lazy { Firebase.firestore }) }
     single<PaymentRepository> { FirestorePaymentRepository(firestore = lazy { Firebase.firestore }) }
     single<CashClosingRepository> { FirestoreCashClosingRepository(firestore = lazy { Firebase.firestore }) }
+    single<PaymentTotalsRepository> { FirestorePaymentTotalsRepository(firestore = lazy { Firebase.firestore }) }
     single<ProductRepository> { FirestoreProductRepository(firestore = lazy { Firebase.firestore }) }
     single<CategoryRepository> { FirestoreCategoryRepository(firestore = lazy { Firebase.firestore }) }
     single<TaxRepository> { FirestoreTaxRepository(firestore = lazy { Firebase.firestore }) }
@@ -293,6 +299,16 @@ private val domainModule = module {
     factoryOf(::LoadCashClosingUseCase)
     factoryOf(::SaveCashClosingUseCase)
     factoryOf(::ObservePendingCollectionUseCase)
+    factory {
+        ObserveHotelDayUseCase(
+            observeRoomBoard = get(),
+            observeTodayReservations = get(),
+            observeTaskBoard = get(),
+            observeWhoIsWorking = get(),
+            observePendingCollection = get(),
+        )
+    }
+    factory { LoadDayMoneyUseCase(settingsRepository = get(), paymentTotalsRepository = get(), cashClosingRepository = get()) }
     factoryOf(::ObserveScheduleWeekUseCase)
     factory { ObserveMyScheduleUseCase(authRepository = get(), shiftRepository = get()) }
     factoryOf(::SaveShiftUseCase)
@@ -406,6 +422,7 @@ private val uiModule = module {
     viewModelOf(::EmployeesViewModel)
     viewModelOf(::SettingsViewModel)
     viewModelOf(::BalanceViewModel)
+    viewModel { HomeViewModel(observeHotelDay = get(), loadDayMoney = get()) }
     viewModelOf(::CashClosingViewModel)
     viewModel { AttendanceViewModel(observeMySchedule = get(), observeOpenEntry = get(), markWithPhone = get(), locationAccess = get()) }
     viewModelOf(::ReceptionMarkingViewModel)

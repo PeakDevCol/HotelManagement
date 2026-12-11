@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.resources.Res
 import com.peakdevcol.project.hotelmanagement.resources.menu_employees
 import com.peakdevcol.project.hotelmanagement.resources.menu_inventory
 import com.peakdevcol.project.hotelmanagement.resources.menu_settings
+import com.peakdevcol.project.hotelmanagement.resources.nav_home
 import com.peakdevcol.project.hotelmanagement.resources.nav_cash
 import com.peakdevcol.project.hotelmanagement.resources.nav_attendance
 import com.peakdevcol.project.hotelmanagement.resources.nav_attendance_review
@@ -26,6 +27,7 @@ import org.jetbrains.compose.resources.StringResource
 
 /** The name of the section in the side navigation and on top of its screen. */
 fun AppSection.title(): StringResource = when (this) {
+    AppSection.HOME -> Res.string.nav_home
     AppSection.ORDERS -> Res.string.nav_orders
     AppSection.ROOMS -> Res.string.nav_rooms
     AppSection.RESERVATIONS -> Res.string.nav_reservations
@@ -49,6 +51,7 @@ fun AppSection.shortTitle(): StringResource = when (this) {
 }
 
 fun AppSection.icon(): DrawableResource = when (this) {
+    AppSection.HOME -> MajesticIcons.home
     AppSection.ORDERS -> MajesticIcons.receipt
     AppSection.ROOMS -> MajesticIcons.room
     AppSection.RESERVATIONS -> MajesticIcons.reservation
@@ -66,6 +69,7 @@ fun AppSection.icon(): DrawableResource = when (this) {
 }
 
 fun AppSection.selectedIcon(): DrawableResource = when (this) {
+    AppSection.HOME -> MajesticIcons.homeFilled
     AppSection.ORDERS -> MajesticIcons.receiptFilled
     AppSection.ROOMS -> MajesticIcons.roomFilled
     AppSection.RESERVATIONS -> MajesticIcons.reservationFilled

@@ -1,6 +1,13 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
 import androidx.compose.foundation.background
+import com.peakdevcol.project.hotelmanagement.domain.model.CashStatus
+import com.peakdevcol.project.hotelmanagement.domain.model.DayMoney
+import com.peakdevcol.project.hotelmanagement.domain.model.HotelDaySources
+import com.peakdevcol.project.hotelmanagement.domain.model.PaymentTotals
+import com.peakdevcol.project.hotelmanagement.ui.home.HomeContent
+import com.peakdevcol.project.hotelmanagement.ui.home.HomeState
+import com.peakdevcol.project.hotelmanagement.ui.home.MoneyLoad
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1718,6 +1725,38 @@ class ScreensLayoutTest {
     @Test
     fun more() = checkEveryFrame("más") {
         MoreScreen(state = MainState(employee = admin, navigation = navigationFor(admin)), onOpenSection = {}, onIntent = {})
+    }
+
+    // ---- The panel "Inicio" of the administrators (RF-EMP-08), long on purpose
+
+    private val hotelDay = HotelDaySources(
+        board = roomBoard,
+        reservations = longToday,
+        tasks = TaskBoard(user = admin, tasks = taskListings),
+        working = listOf(
+            WorkingEntry(OpenEntry(openEntry, forgottenAt = Instant.parse("2026-11-20T03:02:00Z")), employeeName),
+            WorkingEntry(OpenEntry(openEntry.copy(id = "a-2"), forgottenAt = now - 2.hours), employeeName),
+        ),
+        pendingCollection = PendingCollection(inProgressCount = 12, inProgressAmount = 1_198_000, closedCount = 3, closedAmount = 86_000),
+    )
+    private val dayMoney = DayMoney(
+        today = PaymentTotals(count = 1_284, amount = 17_338_500, tips = 1_092_000),
+        cash = CashStatus(lastClosingAt = Instant.parse("2026-11-19T04:40:00Z"), unclosedPayments = 1_204, fromBeforeToday = true),
+    )
+
+    @Test
+    fun home() = checkEveryFrame("inicio") {
+        HomeContent(state = HomeState(sources = hotelDay, money = MoneyLoad.Loaded(dayMoney), now = now), onIntent = {})
+    }
+
+    @Test
+    fun homeWithoutTheMoney() = checkEveryFrame("inicio sin el dinero") {
+        HomeContent(state = HomeState(sources = hotelDay, money = MoneyLoad.Failed, now = now), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun homeThatCouldNotLoad() = checkEveryFrame("inicio sin conexión") {
+        HomeContent(state = HomeState(loadFailed = true, now = now), onIntent = {})
     }
 
     // ---- Stays (M12): the check-in and the guests in the hotel, long on purpose

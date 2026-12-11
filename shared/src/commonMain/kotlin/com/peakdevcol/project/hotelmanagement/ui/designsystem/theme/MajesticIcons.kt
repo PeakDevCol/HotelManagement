@@ -37,6 +37,8 @@ import com.peakdevcol.project.hotelmanagement.resources.ic_expand_more
 import com.peakdevcol.project.hotelmanagement.resources.ic_filter_list
 import com.peakdevcol.project.hotelmanagement.resources.ic_group
 import com.peakdevcol.project.hotelmanagement.resources.ic_group_filled
+import com.peakdevcol.project.hotelmanagement.resources.ic_home
+import com.peakdevcol.project.hotelmanagement.resources.ic_home_filled
 import com.peakdevcol.project.hotelmanagement.resources.ic_image
 import com.peakdevcol.project.hotelmanagement.resources.ic_info
 import com.peakdevcol.project.hotelmanagement.resources.ic_inventory_2
@@ -101,6 +103,8 @@ object MajesticIcons {
     val edit = Res.drawable.ic_edit
     val editNote = Res.drawable.ic_edit_note
     val error = Res.drawable.ic_error
+    val home = Res.drawable.ic_home
+    val homeFilled = Res.drawable.ic_home_filled
     val expandMore = Res.drawable.ic_expand_more
     val filter = Res.drawable.ic_filter_list
     val image = Res.drawable.ic_image

@@ -28,6 +28,8 @@ enum class SectionAccess {
 
 /** The sections of the app, in the order of the side navigation. */
 enum class AppSection(val group: SectionGroup, val access: SectionAccess) {
+    /** RF-EMP-08 with decisions 1A and 2A of 2026-12-10: the day of the hotel at a glance, first in every list. */
+    HOME(SectionGroup.OPERATION, SectionAccess.ADMINISTRATORS),
     ORDERS(SectionGroup.OPERATION, SectionAccess.EVERY_EMPLOYEE),
 
     /** RF-HAB-01 to RF-HAB-04: the board of every employee, where an administrator also sets the rooms up (decision 1A). */
@@ -91,9 +93,11 @@ private const val MAX_BAR_SECTIONS = 4
 // service and administration have them in "Más", like administration has attendance. With decision
 // 2A of M11, the reservations go next to the rooms in the bar of reception. With decision 2A of M14,
 // maintenance opens on its tasks and reception has them in its bar, so its attendance goes to "Más".
-// With decision 2A of M15, housekeeping opens on its tasks too.
+// With decision 2A of M15, housekeeping opens on its tasks too. With decisions 3A and 4A of
+// 2026-12-10, administration opens on "Inicio", with the cash, the rooms and the reservations; an
+// employee of administration who is not an administrator keeps the rooms, the orders and attendance.
 private fun UserArea.mainSections(): List<AppSection> = when (this) {
-    UserArea.MANAGEMENT -> listOf(AppSection.ORDERS, AppSection.BALANCE)
+    UserArea.MANAGEMENT -> listOf(AppSection.HOME, AppSection.BALANCE, AppSection.ROOMS, AppSection.RESERVATIONS, AppSection.ORDERS, AppSection.ATTENDANCE)
     UserArea.SERVICE -> listOf(AppSection.ORDERS, AppSection.ATTENDANCE)
     UserArea.RECEPTION -> listOf(AppSection.ROOMS, AppSection.RESERVATIONS, AppSection.TASKS, AppSection.ORDERS, AppSection.ATTENDANCE)
     UserArea.HOUSEKEEPING -> listOf(AppSection.TASKS, AppSection.ROOMS, AppSection.ORDERS, AppSection.ATTENDANCE)

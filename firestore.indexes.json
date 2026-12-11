@@ -55,6 +55,22 @@
         { "fieldPath": "notDoneReason", "order": "ASCENDING" },
         { "fieldPath": "notDoneAt", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "Payments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "receivedAt", "order": "ASCENDING" },
+        { "fieldPath": "amount", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "Payments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "receivedAt", "order": "ASCENDING" },
+        { "fieldPath": "tipAmount", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []
