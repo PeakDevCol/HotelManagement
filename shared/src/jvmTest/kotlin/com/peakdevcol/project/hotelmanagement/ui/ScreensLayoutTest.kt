@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -433,7 +434,19 @@ class ScreensLayoutTest {
             ),
             onIntent = {},
             orderDetail = { OrderDetailContent(state = detailState, onIntent = {}, onBack = null, onAddProducts = {}) },
+            onBack = {},
         )
+    }
+
+    // An administrator has the orders in "Más" (decision 3A of 2026-12-10), so they need the arrow back.
+    @Test
+    fun ordersOpenedFromMoreHaveTheArrowBack() = runDesktopComposeUiTest(width = 400, height = 800) {
+        setContent {
+            ScreenFrame(LayoutFrame(360.dp, 1f)) {
+                CurrentOrdersContent(state = CurrentOrdersState(isLoading = false, now = now), onIntent = {}, orderDetail = {}, onBack = {})
+            }
+        }
+        onNodeWithContentDescription("Atrás").assertExists()
     }
 
     @Test

@@ -232,6 +232,7 @@ private fun MainNavHost(
                 onNewOrder = { navController.navigate(NewOrderRoute) },
                 onOpenOrder = { orderId -> navController.navigate(OrderDetailRoute(orderId)) },
                 onAddProducts = { orderId -> navController.navigate(AddProductsRoute(orderId)) },
+                onBack = backToMore(AppSection.ORDERS),
             )
         }
         composable<OrderDetailRoute> { entry ->

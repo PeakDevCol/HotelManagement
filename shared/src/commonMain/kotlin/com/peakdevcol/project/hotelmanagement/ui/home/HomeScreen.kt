@@ -3,8 +3,6 @@ package com.peakdevcol.project.hotelmanagement.ui.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -54,7 +52,6 @@ import com.peakdevcol.project.hotelmanagement.resources.home_rooms_cleaning
 import com.peakdevcol.project.hotelmanagement.resources.home_rooms_dirty
 import com.peakdevcol.project.hotelmanagement.resources.home_rooms_maintenance
 import com.peakdevcol.project.hotelmanagement.resources.home_rooms_occupied
-import com.peakdevcol.project.hotelmanagement.resources.home_shortcuts
 import com.peakdevcol.project.hotelmanagement.resources.home_tasks_late
 import com.peakdevcol.project.hotelmanagement.resources.home_tasks_none
 import com.peakdevcol.project.hotelmanagement.resources.home_tasks_unassigned
@@ -66,12 +63,10 @@ import com.peakdevcol.project.hotelmanagement.resources.nav_home
 import com.peakdevcol.project.hotelmanagement.resources.retry
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerTone
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.EmptyState
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListDivider
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListGroup
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListRow
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticIcon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTopBar
@@ -90,16 +85,6 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Instant
-
-/** Decision 2A of 2026-12-10: the sections of the administration one touch away from the panel. */
-private val SHORTCUTS = listOf(
-    AppSection.SETTINGS,
-    AppSection.EMPLOYEES,
-    AppSection.INVENTORY,
-    AppSection.SCHEDULES,
-    AppSection.MAINTENANCE,
-    AppSection.CLEANING_REPORTS,
-)
 
 /** RF-EMP-08: only administrators open it (PRD, section 3). */
 @Composable
@@ -156,7 +141,6 @@ fun HomeContent(state: HomeState, onIntent: (HomeIntent) -> Unit, onBack: (() ->
                     HomeNotices(today = today, cash = (state.money as? MoneyLoad.Loaded)?.money?.cash, onIntent = onIntent)
                     MoneySection(state = state, today = today, onIntent = onIntent)
                     HotelSection(today = today, onIntent = onIntent)
-                    Shortcuts(onIntent = onIntent)
                 }
             }
         }
@@ -310,25 +294,4 @@ private fun SectionRow(section: AppSection, subtitle: String?, onIntent: (HomeIn
         trailing = { MajesticIcon(icon = MajesticIcons.chevronRight, contentDescription = null, tint = MajesticTheme.colors.inkMuted) },
         onClick = { onIntent(HomeIntent.OpenSection(section)) },
     )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Shortcuts(onIntent: (HomeIntent) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
-        SectionLabel(text = stringResource(Res.string.home_shortcuts))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2),
-            verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2),
-        ) {
-            SHORTCUTS.forEach { section ->
-                MajesticButton(
-                    text = stringResource(section.title()),
-                    onClick = { onIntent(HomeIntent.OpenSection(section)) },
-                    style = ButtonStyle.Tonal,
-                    icon = section.icon(),
-                )
-            }
-        }
-    }
 }

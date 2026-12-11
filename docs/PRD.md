@@ -98,7 +98,7 @@ Las cuentas las crea solo un administrador, y el primer administrador se crea a 
 | Ver el reporte de horas, los reportes de limpieza y mantenimiento y el historial por habitación ([P37](#12-preguntas-abiertas)) | ❌ | ❌ | ✅ |
 | Administrar productos, impuestos, habitaciones, tarifas, parámetros y planes preventivos | ❌ | ❌ | ✅ |
 | Crear empleados, asignar rol, área y horario, y autorizar computadores | ❌ | ❌ | ✅ |
-| Ver el panel Inicio: el día del hotel y los accesos a la administración (RF-EMP-08) | ❌ | ❌ | ✅ |
+| Ver el panel Inicio con el día del hotel (RF-EMP-08) | ❌ | ❌ | ✅ |
 | Corregir marcaciones de asistencia y exportar respaldos | ❌ | ❌ | ✅ |
 
 > Desde M2 la app no tiene registro (RF-AUTH-02), y una cuenta sin perfil activo no lee ni escribe nada, aunque se cree por la API REST (RF-AUTH-07). Se comprobó contra las reglas publicadas el 2026-11-14.
@@ -301,7 +301,7 @@ Las fechas se agrupan por **día operativo**, de 6:00 a. m. a 5:59 a. m. en hora
 | RF-EMP-05 | Área | Cada empleado tiene un área: servicio, recepción, limpieza, mantenimiento o administración. Define qué tareas de habitación ve, en qué sección abre la app y qué secciones van en su barra inferior (RF-AUTH-05). | ✅ La navegación, y las tareas de habitación de cada área: mantenimiento desde M14 y limpieza desde M15, que abre en sus tareas (decisión 2A de M15). |
 | RF-EMP-06 | Parámetros ([P33](#12-preguntas-abiertas)) | El administrador cambia los parámetros de la tabla siguiente desde la app. Cada cambio queda con quién y cuándo, desde Menú → Configuración. | ✅ El parámetro de la fase 1. Los demás llegan con su fase. |
 | RF-EMP-07 | Respaldo manual ([P34](#12-preguntas-abiertas)) | Desde la app de escritorio, el administrador exporta un respaldo en JSON de las colecciones, completo o desde una fecha. Se recomienda hacerlo cada mes. El archivo queda en `Documentos/HotelManagement/Respaldos`, con cada documento tal como está en Firestore y el historial de cada pedido. "Desde una fecha" aplica a pedidos, pagos, cierres de caja, turnos y marcaciones, por el día en que empiezan; lo demás se exporta completo. | ✅ |
-| RF-EMP-08 | Panel del administrador (Inicio) | Un administrador del área Administración abre la app en "Inicio", con la barra Inicio, Caja, Habitaciones y Reservas; el de otra área lo tiene en "Más" (decisiones 1A, 3A y 4A del 2026-12-10). Muestra el día del hotel y cada cifra abre su sección: lo cobrado hoy, con propinas, y lo que falta por cobrar (Caja); las habitaciones por estado; las llegadas y salidas pendientes (Reservas); las tareas urgentes, atrasadas y sin asignar; quién está trabajando (Asistencia); y avisos de caja sin cerrar de días anteriores y de salidas sin marcar (Marcaciones). Debajo, los accesos rápidos a Configuración, Empleados, Inventario, Horarios, Mantenimiento y Reportes de limpieza (2A). | ✅ Lo cobrado hoy y la caja se leen al mostrarse el panel, con `count()` y `sum()` en el servidor (V8), que necesitan dos índices de `Payments`; lo demás se escucha en vivo con las mismas consultas de cada sección. |
+| RF-EMP-08 | Panel del administrador (Inicio) | Un administrador del área Administración abre la app en "Inicio", con la barra Inicio, Caja, Habitaciones y Reservas; el de otra área lo tiene en "Más" (decisiones 1A, 3A y 4A del 2026-12-10). Muestra el día del hotel y cada cifra abre su sección: lo cobrado hoy, con propinas, y lo que falta por cobrar (Caja); las habitaciones por estado; las llegadas y salidas pendientes (Reservas); las tareas urgentes, atrasadas y sin asignar; quién está trabajando (Asistencia); y avisos de caja sin cerrar de días anteriores y de salidas sin marcar (Marcaciones) (2A, sin los accesos rápidos desde el mismo día). | ✅ Lo cobrado hoy y la caja se leen al mostrarse el panel, con `count()` y `sum()` en el servidor (V8), que necesitan dos índices de `Payments`; lo demás se escucha en vivo con las mismas consultas de cada sección. |
 
 | Parámetro | Por defecto | Desde |
 |---|---|---|
@@ -1063,6 +1063,8 @@ Las decisiones anteriores al 2026-11-17 llaman v1.0 a v1.3 a lo que hoy son las 
 | 2026-12-10 | La barra del administrador del área Administración es Inicio, Caja, Habitaciones y Reservas; Pedidos, Tareas y lo demás van en "Más". Un empleado del área Administración que no es administrador abre en Habitaciones, con Pedidos y Asistencia | Decisión 3A del panel del administrador; lo del empleado lo propuso Claude, porque nadie tiene hoy ese perfil |
 | 2026-12-10 | "Inicio" es la sección donde abre el área Administración: un administrador de otra área sigue abriendo en la suya y tiene "Inicio" de primero en "Más" | Decisión 4A del panel del administrador. Mantiene la regla de que el área decide la barra |
 | 2026-12-10 | Panel Inicio, decisiones técnicas: lo cobrado hoy (con propinas, en el día operativo) y el estado de la caja se leen cada vez que el panel se muestra, con `count()` y `sum()` en el servidor, que cuestan una lectura por cada mil pagos; las sumas necesitan dos índices compuestos de `Payments` (`receivedAt` con `amount` y con `tipAmount`), que publica una persona. Lo demás se escucha en vivo con las consultas que ya usan el tablero, las reservas de hoy, las tareas, quién está trabajando y la caja. "Tareas urgentes" cuenta lo mismo que la franja de urgencia (RF-MAN-02). V4: unas 150 lecturas al abrirlo con 47 habitaciones, menos si esas secciones se abrieron hace menos de 30 minutos | Primer PR del panel del administrador |
+| 2026-12-10 | Se quitan los accesos rápidos del panel Inicio: las secciones de la administración siguen en "Más" | Decisión del negocio al probar el panel. Reemplaza esa parte de la decisión 2A |
+| 2026-12-10 | Pedidos lleva la flecha para volver a "Más", como las demás secciones, porque el administrador la tiene ahí | Falla encontrada al probar el panel: era la única sección sin flecha, porque hasta entonces siempre estaba en la barra |
 
 ## 14. Riesgos
 
@@ -1298,7 +1300,7 @@ flowchart TD
     end
 
     subgraph administration ["Administración · solo administradores"]
-        home["Inicio · el día del hotel y accesos rápidos<br/>abre aquí el área Administración · RF-EMP-08"]
+        home["Inicio · el día del hotel<br/>abre aquí el área Administración · RF-EMP-08"]
         balance["Balance y cierre de caja · fase 1"]
         inventory["Productos, categorías e impuestos · fase 1"]
         employees["Empleados · fase 1"]

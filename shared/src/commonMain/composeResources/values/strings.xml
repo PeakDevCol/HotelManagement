@@ -366,7 +366,6 @@
         <item quantity="one">%1$d persona trabajando ahora</item>
         <item quantity="other">%1$d personas trabajando ahora</item>
     </plurals>
-    <string name="home_shortcuts">Accesos rápidos</string>
     <string name="nav_orders">Pedidos</string>
     <string name="nav_cash">Caja</string>
     <string name="nav_cash_and_balance">Caja y balance</string>
