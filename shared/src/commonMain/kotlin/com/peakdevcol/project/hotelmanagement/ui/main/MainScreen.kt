@@ -74,6 +74,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpac
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
 import com.peakdevcol.project.hotelmanagement.ui.devices.DevicesScreen
 import com.peakdevcol.project.hotelmanagement.ui.employees.EmployeeFormScreen
+import com.peakdevcol.project.hotelmanagement.ui.home.HomeScreen
 import com.peakdevcol.project.hotelmanagement.ui.employees.EmployeesScreen
 import com.peakdevcol.project.hotelmanagement.ui.employees.label
 import com.peakdevcol.project.hotelmanagement.ui.maintenance.MaintenanceScreen
@@ -223,11 +224,15 @@ private fun MainNavHost(
     // not only with the gesture or the button of the device.
     val backToMore: (AppSection) -> (() -> Unit)? = { section -> back.takeIf { phone && section in navigation.moreSections } }
     NavHost(navController = navController, startDestination = navigation.startSection.route()) {
+        composable<HomeRoute> {
+            HomeScreen(onOpenSection = { section -> navController.openSection(section.route(), navigation) }, onBack = backToMore(AppSection.HOME))
+        }
         composable<OrdersRoute> {
             CurrentOrdersScreen(
                 onNewOrder = { navController.navigate(NewOrderRoute) },
                 onOpenOrder = { orderId -> navController.navigate(OrderDetailRoute(orderId)) },
                 onAddProducts = { orderId -> navController.navigate(AddProductsRoute(orderId)) },
+                onBack = backToMore(AppSection.ORDERS),
             )
         }
         composable<OrderDetailRoute> { entry ->

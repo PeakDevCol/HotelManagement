@@ -69,6 +69,7 @@ fun CurrentOrdersScreen(
     onNewOrder: () -> Unit,
     onOpenOrder: (orderId: String) -> Unit,
     onAddProducts: (orderId: String) -> Unit,
+    onBack: (() -> Unit)? = null,
     viewModel: CurrentOrdersViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -86,20 +87,25 @@ fun CurrentOrdersScreen(
         state = state,
         onIntent = viewModel::onIntent,
         orderDetail = { orderId -> OrderDetailScreen(orderId = orderId, onBack = null, onAddProducts = { onAddProducts(orderId) }) },
+        onBack = onBack,
     )
 }
 
-/** On wide windows the chosen order opens beside the list, drawn by [orderDetail]. */
+/**
+ * On wide windows the chosen order opens beside the list, drawn by [orderDetail]. [onBack] is the
+ * arrow back to "Más", for the administrators, who have the orders there (decision 3A of 2026-12-10).
+ */
 @Composable
 fun CurrentOrdersContent(
     state: CurrentOrdersState,
     onIntent: (CurrentOrdersIntent) -> Unit,
     orderDetail: @Composable (orderId: String) -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val besideList = maxWidth >= ListDetailMinWidth
         Scaffold(
-            topBar = { OrdersTopBar(state = state, onIntent = onIntent, showsNewOrderButton = besideList) },
+            topBar = { OrdersTopBar(state = state, onIntent = onIntent, showsNewOrderButton = besideList, onBack = onBack) },
             floatingActionButton = {
                 if (!besideList) {
                     MajesticFloatingActionButton(
@@ -126,7 +132,7 @@ fun CurrentOrdersContent(
 }
 
 @Composable
-private fun OrdersTopBar(state: CurrentOrdersState, onIntent: (CurrentOrdersIntent) -> Unit, showsNewOrderButton: Boolean) {
+private fun OrdersTopBar(state: CurrentOrdersState, onIntent: (CurrentOrdersIntent) -> Unit, showsNewOrderButton: Boolean, onBack: (() -> Unit)?) {
     if (state.isSearchOpen) {
         SearchTopBar(
             query = state.filter.query,
@@ -137,7 +143,7 @@ private fun OrdersTopBar(state: CurrentOrdersState, onIntent: (CurrentOrdersInte
         )
         return
     }
-    MajesticTopBar(title = stringResource(Res.string.nav_orders)) {
+    MajesticTopBar(title = stringResource(Res.string.nav_orders), onBack = onBack) {
         MajesticIconButton(
             icon = MajesticIcons.search,
             contentDescription = stringResource(Res.string.orders_search),

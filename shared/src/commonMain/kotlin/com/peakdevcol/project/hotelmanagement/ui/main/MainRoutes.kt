@@ -5,6 +5,10 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import com.peakdevcol.project.hotelmanagement.domain.model.AppSection
 import kotlinx.serialization.Serializable
 
+/** RF-EMP-08: the panel of the administrators (decision 1A of 2026-12-10). */
+@Serializable
+data object HomeRoute
+
 @Serializable
 data object OrdersRoute
 
@@ -122,6 +126,7 @@ data object ChecklistsRoute
 data object MoreRoute
 
 fun AppSection.route(): Any = when (this) {
+    AppSection.HOME -> HomeRoute
     AppSection.ORDERS -> OrdersRoute
     AppSection.ROOMS -> RoomsRoute
     AppSection.RESERVATIONS -> ReservationsRoute
@@ -140,6 +145,7 @@ fun AppSection.route(): Any = when (this) {
 
 /** The section a screen belongs to, so the navigation marks it. Null for "Más". */
 fun NavDestination.section(): AppSection? = when {
+    hasRoute(HomeRoute::class) -> AppSection.HOME
     hasRoute(OrdersRoute::class) || hasRoute(OrderDetailRoute::class) ||
         hasRoute(NewOrderRoute::class) || hasRoute(AddProductsRoute::class) -> AppSection.ORDERS
     hasRoute(RoomsRoute::class) || hasRoute(RoomTypesRoute::class) -> AppSection.ROOMS
@@ -162,7 +168,7 @@ fun NavDestination.section(): AppSection? = when {
 
 /** The screens the navigation leads to. The rest open from them, without the bottom bar of the phone. */
 fun NavDestination.isSectionStart(): Boolean =
-    hasRoute(OrdersRoute::class) || hasRoute(RoomsRoute::class) || hasRoute(ReservationsRoute::class) ||
+    hasRoute(HomeRoute::class) || hasRoute(OrdersRoute::class) || hasRoute(RoomsRoute::class) || hasRoute(ReservationsRoute::class) ||
         hasRoute(TasksRoute::class) || hasRoute(LostItemsRoute::class) || hasRoute(AttendanceRoute::class) || hasRoute(BalanceRoute::class) ||
         hasRoute(SchedulesRoute::class) || hasRoute(AttendanceReviewRoute::class) || hasRoute(MaintenanceRoute::class) || hasRoute(CleaningReportsRoute::class) || hasRoute(InventoryRoute::class) ||
         hasRoute(EmployeesRoute::class) || hasRoute(SettingsRoute::class) || hasRoute(MoreRoute::class)
