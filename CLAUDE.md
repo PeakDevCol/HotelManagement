@@ -116,7 +116,7 @@ Una sesión en la nube parte de un clon limpio del repo: no tiene los archivos i
 - Ramas: `main`, `develop`, `feature/*`, `release/*`, `hotfix/*` y `task/*` para trabajo que no es código.
 - Un hito, una rama desde `develop`, con el nombre que da la sección 10 del PRD (por ejemplo, `feature/current-orders`).
 - Antes de escribir código, propón un plan y espera la aprobación.
-- Al empezar un hito, resuelve primero sus validaciones (V1 a V8) y reporta el resultado.
+- Al empezar un hito, resuelve primero sus validaciones (V1 a V9) y reporta el resultado.
 - Commits pequeños, en inglés, que citen el ID: `RF-CUR-04: close the bill of an order`.
 - El PR va hacia `develop` y lista los IDs que cubre.
 - Al terminar, cumple la definición de terminado (PRD, sección 11) y actualiza en el PRD el estado de los requisitos.
