@@ -7,10 +7,12 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Tax
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteCategoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MoveCategoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MoveDirection
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryIsUpToDateUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCategoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveProductUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveTaxUseCase
+import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCategoryRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeProductRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeTaxRepository
@@ -119,7 +121,96 @@ class InventoryViewModelsTest : MainDispatcherTest() {
 
     // ---- product form
 
-    private fun form(productId: String?) = ProductFormViewModel(productId, observeInventory, SaveProductUseCase(products))
+    private fun form(productId: String?) = ProductFormViewModel(
+        productId = productId,
+        observeInventory = observeInventory,
+        saveProduct = SaveProductUseCase(products, FakeAuthRepository(userId = "admin")),
+        observeIsUpToDate = ObserveInventoryIsUpToDateUseCase(products),
+    )
+
+    // ---- RF-INV-05: the stock control in the form
+
+    @Test
+    fun turningTheStockControlOnAsksForTheCountAndRecordsIt() = runTest {
+        val viewModel = form("beer")
+        viewModel.onIntent(ProductFormIntent.StockControlChange(true))
+        assertTrue(viewModel.state.value.startsTrackingStock)
+
+        viewModel.onIntent(ProductFormIntent.Save)
+        assertEquals(InventoryError.MissingStockCount, viewModel.state.value.fieldError)
+
+        viewModel.onIntent(ProductFormIntent.CountChange("50"))
+        viewModel.onIntent(ProductFormIntent.ThresholdChange("10"))
+        viewModel.onIntent(ProductFormIntent.Save)
+
+        val saved = products.products.value.single()
+        assertEquals(Triple(true, 50, 10), Triple(saved.tracksStock, saved.stockQuantity, saved.lowStockThreshold))
+        assertEquals(listOf(Triple("beer", 50, "admin")), products.initialCounts)
+        assertEquals(ProductFormEffect.Saved, viewModel.effects.first())
+    }
+
+    @Test
+    fun withoutConnectionTheStockControlCannotBeTurnedOn() {
+        products.isUpToDate.value = false
+        val viewModel = form("beer")
+
+        viewModel.onIntent(ProductFormIntent.StockControlChange(true))
+
+        assertFalse(viewModel.state.value.tracksStock)
+        assertFalse(viewModel.state.value.canChangeStockControl)
+        assertTrue(viewModel.state.value.showsNoConnectionForStock)
+    }
+
+    @Test
+    fun losingTheConnectionAfterTurningItOnStopsTheSave() {
+        val viewModel = form("beer")
+        viewModel.onIntent(ProductFormIntent.StockControlChange(true))
+        viewModel.onIntent(ProductFormIntent.CountChange("50"))
+
+        products.isUpToDate.value = false
+
+        assertFalse(viewModel.state.value.canSave)
+        viewModel.onIntent(ProductFormIntent.Save)
+        assertEquals(beer, products.products.value.single())
+    }
+
+    @Test
+    fun aProductThatKeepsStockShowsItAndEditingItLeavesTheStock() = runTest {
+        products.products.value = listOf(beer.copy(tracksStock = true, stockQuantity = 47, lowStockThreshold = 10))
+        val viewModel = form("beer")
+        assertEquals(47, viewModel.state.value.stockQuantity)
+        assertEquals("10", viewModel.state.value.thresholdText)
+        assertFalse(viewModel.state.value.startsTrackingStock)
+
+        viewModel.onIntent(ProductFormIntent.PriceChange("4000"))
+        viewModel.onIntent(ProductFormIntent.Save)
+
+        assertEquals(beer.copy(unitPrice = 4_000, tracksStock = true, stockQuantity = 47, lowStockThreshold = 10), products.products.value.single())
+        assertTrue(products.initialCounts.isEmpty())
+        assertEquals(ProductFormEffect.Saved, viewModel.effects.first())
+    }
+
+    @Test
+    fun theStockControlIsTurnedOffAlsoWithoutConnectionAndTheStockStays() {
+        products.products.value = listOf(beer.copy(tracksStock = true, stockQuantity = -2))
+        products.isUpToDate.value = false
+        val viewModel = form("beer")
+
+        viewModel.onIntent(ProductFormIntent.StockControlChange(false))
+        viewModel.onIntent(ProductFormIntent.Save)
+
+        assertEquals(false to -2, products.products.value.single().let { it.tracksStock to it.stockQuantity })
+    }
+
+    @Test
+    fun countsAreWholeUnits() {
+        val viewModel = form("beer")
+
+        viewModel.onIntent(ProductFormIntent.CountChange("12,5 und."))
+        viewModel.onIntent(ProductFormIntent.ThresholdChange("-3"))
+
+        assertEquals("125" to "3", viewModel.state.value.countText to viewModel.state.value.thresholdText)
+    }
 
     @Test
     fun aNewProductStartsEmptyAndActive() {

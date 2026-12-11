@@ -370,7 +370,12 @@ class ScreensLayoutTest {
     )
 
     private val catalog = listOf(
-        CatalogGroup("Bebidas frías y calientes", listOf(beer.copy(quantity = 1, lineId = null), water, Product("lemonade", "Limonada de coco con hierbabuena y jengibre", 9_500))),
+        CatalogGroup(
+            "Bebidas frías y calientes",
+            listOf(beer.copy(quantity = 1, lineId = null), water, Product("lemonade", "Limonada de coco con hierbabuena y jengibre", 9_500)),
+            // RF-INV-08: five digits, one left, and sold beyond the count.
+            stockByProductId = mapOf(beer.id to 12_345, "lemonade" to 1, water.id to -12_345),
+        ),
         CatalogGroup("Cocina", listOf(burger.copy(quantity = 1, lineId = null))),
         CatalogGroup(null, listOf(Product("wine", "Botella de vino reserva especial", 1_250_000))),
     )
@@ -565,8 +570,10 @@ class ScreensLayoutTest {
         val inventory = Inventory(
             categories = categories,
             products = listOf(
-                InventoryProduct("beer", beer.name, 7_000, "drinks", taxId = "consumption"),
-                InventoryProduct("lemonade", "Limonada de coco con hierbabuena y jengibre", 9_500, "drinks", taxId = "vat", active = false),
+                InventoryProduct("beer", beer.name, 7_000, "drinks", taxId = "consumption", tracksStock = true, stockQuantity = 12_345, lowStockThreshold = 20),
+                InventoryProduct("lemonade", "Limonada de coco con hierbabuena y jengibre", 9_500, "drinks", taxId = "vat", active = false,
+                    tracksStock = true, stockQuantity = -12_345),
+                InventoryProduct("soda", "Gaseosa de naranja en botella de vidrio retornable", 4_500, "drinks", tracksStock = true, stockQuantity = 8, lowStockThreshold = 10),
                 InventoryProduct("wine", "Botella de vino reserva especial", 1_250_000, "gone"),
             ),
             taxes = taxes,
@@ -595,6 +602,30 @@ class ScreensLayoutTest {
     @Test
     fun productForm() = checkEveryFrame("producto") {
         ProductFormContent(state = productFormState(), onIntent = {}, onBack = {})
+    }
+
+    // RF-INV-05: turning the control on asks for the count; without connection it explains why it cannot.
+    @Test
+    fun productFormStartingTheStockControl() = checkEveryFrame("producto, empezar a controlar existencias") {
+        ProductFormContent(
+            state = productFormState().copy(tracksStock = true, countText = "123456", thresholdText = "99999", fieldError = InventoryError.MissingStockCount),
+            onIntent = {},
+            onBack = {},
+        )
+    }
+
+    @Test
+    fun productFormKeepingStockBelowZero() = checkEveryFrame("producto con existencias negativas") {
+        ProductFormContent(
+            state = productFormState().copy(tracksStock = true, savedTracksStock = true, stockQuantity = -12_345, thresholdText = "10", fieldError = null),
+            onIntent = {},
+            onBack = {},
+        )
+    }
+
+    @Test
+    fun productFormWithoutConnection() = checkEveryFrame("producto sin conexión") {
+        ProductFormContent(state = productFormState().copy(isUpToDate = false, fieldError = null), onIntent = {}, onBack = {})
     }
 
     @Test

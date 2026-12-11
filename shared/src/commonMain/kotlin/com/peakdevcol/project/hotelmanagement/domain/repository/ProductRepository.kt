@@ -7,6 +7,19 @@ interface ProductRepository {
     /** Emits every product of the inventory, active or not, and its changes, in no particular order. */
     fun observeProducts(): Flow<List<InventoryProduct>>
 
-    /** Creates the product, or replaces the one with the same id. Products are deactivated, never deleted. */
+    /** Emits whether the products come from the server, rather than from what the device kept. */
+    fun observeIsUpToDate(): Flow<Boolean>
+
+    /**
+     * Creates the product, or changes its data in the catalog and its minimum, also without
+     * connection. It never changes the stock, so an old copy of the product cannot overwrite it,
+     * and it can turn the stock control off but not on. Products are deactivated, never deleted.
+     */
     suspend fun save(product: InventoryProduct): Result<Unit>
+
+    /**
+     * RF-INV-05: saves the product and turns its stock control on with [countedQuantity] units,
+     * recording the initial count by [employeeId]. It needs connection.
+     */
+    suspend fun startTrackingStock(product: InventoryProduct, countedQuantity: Int, employeeId: String): Result<Unit>
 }

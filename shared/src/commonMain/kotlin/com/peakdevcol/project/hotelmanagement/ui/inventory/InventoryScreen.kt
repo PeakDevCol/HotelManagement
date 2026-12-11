@@ -2,6 +2,7 @@ package com.peakdevcol.project.hotelmanagement.ui.inventory
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.peakdevcol.project.hotelmanagement.domain.model.Inventory
@@ -49,6 +51,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Majesti
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTopBar
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SectionLabel
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StockBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSizes
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
@@ -290,7 +293,12 @@ private fun ProductRow(product: InventoryProduct, taxLabel: String?, selected: B
         title = product.name,
         subtitle = listOfNotNull(inactive, taxLabel).joinToString(" · ").ifEmpty { null },
         leading = if (selected) ({ MajesticIcon(icon = MajesticIcons.check, contentDescription = null, tint = MajesticTheme.colors.primary) }) else null,
-        trailing = { AmountText(amount = product.unitPrice, style = MajesticTheme.typography.label.copy(fontSize = MajesticTheme.typography.bodyLarge.fontSize, fontFeatureSettings = "tnum")) },
+        trailing = {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
+                AmountText(amount = product.unitPrice, style = MajesticTheme.typography.label.copy(fontSize = MajesticTheme.typography.bodyLarge.fontSize, fontFeatureSettings = "tnum"))
+                if (product.tracksStock) StockBadge(text = product.stockText(), level = product.stockLevel())
+            }
+        },
         onClick = onClick,
     )
 }

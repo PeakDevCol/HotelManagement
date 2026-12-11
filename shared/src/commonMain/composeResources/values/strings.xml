@@ -136,6 +136,27 @@
     <string name="inventory_tax_none">Sin impuesto</string>
     <string name="inventory_tax_label">%1$s (%2$s)</string>
     <string name="inventory_tax_inactive_label">%1$s (%2$s), inactivo</string>
+    <string name="inventory_product_tracks_stock">Controlar existencias</string>
+    <string name="inventory_product_tracks_stock_hint">Para lo que se cuenta por unidades, como la cerveza. Las existencias bajan cuando se cobra cada pedido.</string>
+    <string name="inventory_product_stock_count">Existencias actuales</string>
+    <string name="inventory_product_stock_count_hint">Las unidades que hay ahora. Quedan como el conteo inicial.</string>
+    <string name="inventory_product_low_stock_threshold">Mínimo (opcional)</string>
+    <string name="inventory_product_low_stock_threshold_hint">Con este número o menos, el producto aparece con stock bajo.</string>
+    <string name="inventory_product_stock_offline">Sin conexión. Para empezar a controlar existencias hace falta conexión, porque se guarda un conteo.</string>
+    <string name="inventory_product_stock_off_hint">Al apagarlo, el producto deja de descontar existencias y su historial se conserva.</string>
+    <plurals name="inventory_product_stock_now">
+        <item quantity="one">Existencias: %1$s unidad</item>
+        <item quantity="other">Existencias: %1$s unidades</item>
+    </plurals>
+    <string name="inventory_stock_units">%1$s und.</string>
+    <string name="inventory_error_missing_stock_count">Escribe cuántas unidades hay ahora.</string>
+    <string name="inventory_error_stock_quantity">Escribe un número entero de unidades, 0 o más.</string>
+    <string name="inventory_error_no_connection">No hay conexión con el servidor. Inténtalo de nuevo cuando vuelva.</string>
+    <plurals name="order_product_stock_left">
+        <item quantity="one">Queda %1$s</item>
+        <item quantity="other">Quedan %1$s</item>
+    </plurals>
+    <string name="order_product_out_of_stock">Sin existencias</string>
     <string name="inventory_error_tax_rate">Escribe un porcentaje mayor que 0 y hasta 100, por ejemplo 19 u 8,5.</string>
     <string name="order_tax_included">Incluye %1$s de impuestos</string>
     <string name="taxes_new">Nuevo impuesto</string>

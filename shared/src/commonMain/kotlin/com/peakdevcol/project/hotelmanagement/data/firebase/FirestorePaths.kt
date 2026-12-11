@@ -8,6 +8,7 @@ internal object FirestorePaths {
     const val PAYMENTS = "Payments"
     const val CASH_CLOSINGS = "CashClosings"
     const val PRODUCTS = "Products"
+    const val STOCK_MOVEMENTS = "StockMovements"
     const val CATEGORIES = "Categories"
     const val TAXES = "Taxes"
     const val SETTINGS = "Settings"

@@ -22,6 +22,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import com.peakdevcol.project.hotelmanagement.domain.model.formatThousands
+import com.peakdevcol.project.hotelmanagement.resources.inventory_product_low_stock_threshold
+import com.peakdevcol.project.hotelmanagement.resources.inventory_product_low_stock_threshold_hint
+import com.peakdevcol.project.hotelmanagement.resources.inventory_product_stock_count
+import com.peakdevcol.project.hotelmanagement.resources.inventory_product_stock_count_hint
+import com.peakdevcol.project.hotelmanagement.resources.inventory_product_stock_now
+import com.peakdevcol.project.hotelmanagement.resources.inventory_product_stock_off_hint
+import com.peakdevcol.project.hotelmanagement.resources.inventory_product_stock_offline
+import com.peakdevcol.project.hotelmanagement.resources.inventory_product_tracks_stock
+import com.peakdevcol.project.hotelmanagement.resources.inventory_product_tracks_stock_hint
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerTone
+import org.jetbrains.compose.resources.pluralStringResource
 import com.peakdevcol.project.hotelmanagement.domain.model.InventoryError
 import com.peakdevcol.project.hotelmanagement.resources.Res
 import com.peakdevcol.project.hotelmanagement.resources.inventory_back_to_list
@@ -162,6 +177,7 @@ private fun ProductForm(state: ProductFormState, onIntent: (ProductFormIntent) -
                 Text(text = stringResource(Res.string.inventory_product_tax_hint), style = MajesticTheme.typography.caption, color = MajesticTheme.colors.inkMuted)
             }
         }
+        StockControlFields(state = state, onIntent = onIntent)
         MajesticSwitchRow(
             title = stringResource(Res.string.inventory_product_active),
             help = stringResource(Res.string.inventory_product_active_hint),
@@ -177,6 +193,63 @@ private fun ProductForm(state: ProductFormState, onIntent: (ProductFormIntent) -
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+/** RF-INV-05 and RF-INV-10: the switch, the count when it is turned on, and the optional minimum. */
+@Composable
+private fun StockControlFields(state: ProductFormState, onIntent: (ProductFormIntent) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space3)) {
+        MajesticSwitchRow(
+            title = stringResource(Res.string.inventory_product_tracks_stock),
+            help = stringResource(
+                if (state.savedTracksStock && !state.tracksStock) Res.string.inventory_product_stock_off_hint else Res.string.inventory_product_tracks_stock_hint,
+            ),
+            checked = state.tracksStock,
+            onCheckedChange = { onIntent(ProductFormIntent.StockControlChange(it)) },
+            enabled = state.canChangeStockControl,
+        )
+        if (state.showsNoConnectionForStock) {
+            Banner(tone = BannerTone.Warning, message = stringResource(Res.string.inventory_product_stock_offline))
+        }
+        if (!state.tracksStock) return@Column
+        if (state.startsTrackingStock) {
+            UnitsField(
+                value = state.countText,
+                onValueChange = { onIntent(ProductFormIntent.CountChange(it)) },
+                label = stringResource(Res.string.inventory_product_stock_count),
+                help = stringResource(Res.string.inventory_product_stock_count_hint),
+                error = state.fieldError.takeIf { it == InventoryError.MissingStockCount || it == InventoryError.InvalidStockQuantity }
+                    ?.let { stringResource(it.message()) },
+            )
+        } else {
+            Text(
+                text = pluralStringResource(Res.plurals.inventory_product_stock_now, state.stockQuantity, formatThousands(state.stockQuantity.toLong())),
+                style = MajesticTheme.typography.bodyLarge,
+                color = if (state.stockQuantity <= 0) MajesticTheme.colors.danger else MajesticTheme.colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        UnitsField(
+            value = state.thresholdText,
+            onValueChange = { onIntent(ProductFormIntent.ThresholdChange(it)) },
+            label = stringResource(Res.string.inventory_product_low_stock_threshold),
+            help = stringResource(Res.string.inventory_product_low_stock_threshold_hint),
+        )
+    }
+}
+
+@Composable
+private fun UnitsField(value: String, onValueChange: (String) -> Unit, label: String, help: String, error: String? = null) {
+    MajesticTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = label,
+        help = help,
+        error = error,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 private const val NEW_PRODUCT_KEY = "new-product"

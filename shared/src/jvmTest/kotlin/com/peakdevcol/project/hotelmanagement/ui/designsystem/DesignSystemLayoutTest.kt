@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.platform.testTag
@@ -80,6 +81,8 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StatEmp
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StatTileData
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StatTileRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StatusBadge
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StockBadge
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StockLevel
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskCard
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskCardMinWidth
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskLateBadge
@@ -405,6 +408,30 @@ class DesignSystemLayoutTest {
             )
             items(products) { (name, price, quantity) ->
                 ProductTile(name = name, price = price, quantity = quantity, onAdd = {}, onIncrease = {}, onDecrease = {}, onRemove = {})
+            }
+            // RF-INV-08: what is left, also with five digits and sold out, in and out of the order.
+            item { ProductTile(name = "Cerveza Club Colombia", price = 7_000, quantity = 3, onAdd = {}, onIncrease = {}, onDecrease = {}, onRemove = {}, stockNote = "Quedan 12.345") }
+            item { ProductTile(name = "Gaseosa de naranja en botella de vidrio retornable", price = 4_500, quantity = 0, onAdd = {}, onIncrease = {}, onDecrease = {}, onRemove = {}, stockNote = "Sin existencias", stockLevel = StockLevel.Out) }
+        }
+    }
+
+    @Test
+    fun stockBadges() = checkEveryFrame("existencias") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            StockBadge(text = "12.345 und.", level = StockLevel.Normal)
+            StockBadge(text = "8 und.", level = StockLevel.Low)
+            StockBadge(text = "-12.345 und.", level = StockLevel.Out)
+            ListGroup {
+                ListRow(
+                    title = "Gaseosa de naranja en botella de vidrio retornable",
+                    subtitle = "Inactivo · Impuesto nacional al consumo de restaurantes (8 %)",
+                    trailing = {
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AmountText(amount = 1_250_000)
+                            StockBadge(text = "-12.345 und.", level = StockLevel.Out)
+                        }
+                    },
+                )
             }
         }
     }
