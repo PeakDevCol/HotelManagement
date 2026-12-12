@@ -199,7 +199,7 @@ internal fun ReservationSource.code(): String = when (this) {
     ReservationSource.AGENCY -> "agency"
 }
 
-/** A night held at `RoomNights/{roomId}_{date}` (RF-RES-03). It carries no personal data. */
+/** A night held at `RoomNights/{roomId}_{date}` (RF-RES-03), as it is read: of a reservation or of a block. It carries no personal data. */
 @Serializable
 internal data class RoomNightDto(
     val roomId: String = "",
@@ -210,7 +210,19 @@ internal data class RoomNightDto(
     val blockId: String? = null,
 )
 
-internal fun RoomNight.toDto() = RoomNightDto(roomId = roomId, date = date.isoText, reservationId = reservationId, arrival = arrival)
+/**
+ * A night of a reservation as it is written. Without `blockId`: the SDK writes a null field too, and
+ * the rules take any night with that field for one of a block (RF-MAN-03) and reject it.
+ */
+@Serializable
+internal data class ReservationNightDto(
+    val roomId: String,
+    val date: String,
+    val reservationId: String,
+    val arrival: Boolean,
+)
+
+internal fun RoomNight.toDto() = ReservationNightDto(roomId = roomId, date = date.isoText, reservationId = reservationId, arrival = arrival)
 
 internal fun RoomNightDto.toRoomNight(): RoomNight? =
     CalendarDate.parse(date)?.let { night -> RoomNight(roomId = roomId, date = night, reservationId = reservationId, arrival = arrival, blockId = blockId) }
