@@ -195,7 +195,7 @@ sealed interface NewReservationIntent {
 sealed interface NewReservationEffect {
     data class Reserved(val guestName: String, val roomNumber: Int) : NewReservationEffect
     data class Changed(val guestName: String, val roomNumber: Int) : NewReservationEffect
-    data class CheckedIn(val guestName: String, val roomNumber: Int) : NewReservationEffect
+    data class CheckedIn(val reservationId: String, val guestName: String, val roomNumber: Int) : NewReservationEffect
     data class GuestFailed(val error: GuestError) : NewReservationEffect
 }
 
@@ -485,7 +485,7 @@ class NewReservationViewModel(
                     _state.update { it.copy(isReserving = false) }
                     val done = when {
                         original != null -> NewReservationEffect.Changed(reservation.guestName, reservation.roomNumber)
-                        state.walkIn -> NewReservationEffect.CheckedIn(reservation.guestName, reservation.roomNumber)
+                        state.walkIn -> NewReservationEffect.CheckedIn(reservation.id, reservation.guestName, reservation.roomNumber)
                         else -> NewReservationEffect.Reserved(reservation.guestName, reservation.roomNumber)
                     }
                     _effects.send(done)

@@ -20,6 +20,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.status
 import com.peakdevcol.project.hotelmanagement.domain.model.withCheckOut
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeRoomUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeAndCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
@@ -125,14 +126,21 @@ data class StayState(
             return form.method != null && form.reason.isNotBlank() && amount in 1..(reservation?.paidAmount ?: 0) && !isSaving
         }
 
-    /** RF-EST-07: never with money to give back; with something to pay, only an administrator, with a reason. */
+    /** Decision 1A of 2026-12-12: what the check-out charges first, the balance of the stay as it ends today. */
+    val checkOutCharge: Long?
+        get() = (blocker as? CheckOutBlocker.Balance)?.amount?.takeUnless { checkOutForm?.withoutCharge == true }
+
+    /**
+     * RF-EST-07: never with money to give back. With something to pay, it is charged with a method;
+     * only an administrator lets the guest leave owing, with a reason (decision 6A of 2026-12-12).
+     */
     val canConfirmCheckOut: Boolean
         get() {
             val form = checkOutForm ?: return false
             if (isSaving) return false
             return when (blocker) {
                 is CheckOutBlocker.Credit -> false
-                is CheckOutBlocker.Balance -> byAdministrator && form.reason.isNotBlank()
+                is CheckOutBlocker.Balance -> if (form.withoutCharge) byAdministrator && form.reason.isNotBlank() else form.method != null
                 null -> true
             }
         }
@@ -154,6 +162,8 @@ sealed interface StayIntent {
     data object ConfirmRefund : StayIntent
 
     data object StartCheckOut : StayIntent
+    data class CheckOutMethodSelect(val method: PaymentMethod) : StayIntent
+    data class CheckOutWithoutChargeChange(val withoutCharge: Boolean) : StayIntent
     data class CheckOutReasonChange(val text: String) : StayIntent
     data object ConfirmCheckOut : StayIntent
 
@@ -172,6 +182,7 @@ sealed interface StayEffect {
     data class Paid(val guestName: String, val amount: Long) : StayEffect
     data class Refunded(val guestName: String, val amount: Long) : StayEffect
     data class CheckedOut(val guestName: String, val roomNumber: Int) : StayEffect
+    data class ChargedAndCheckedOut(val guestName: String, val roomNumber: Int, val amount: Long) : StayEffect
     data class CheckOutChanged(val guestName: String, val checkOut: CalendarDate) : StayEffect
     data class RoomChanged(val guestName: String, val roomNumber: Int) : StayEffect
 }
@@ -183,11 +194,14 @@ sealed interface StayEffect {
  */
 class StayViewModel(
     private val reservationId: String,
+    /** Decision 5A of 2026-12-12: right after the check-in, the stay opens with its payment ready. */
+    private val chargeArrival: Boolean,
     private val observeStay: ObserveStayUseCase,
     private val loadReservationHistory: LoadReservationHistoryUseCase,
     private val registerStayPayment: RegisterStayPaymentUseCase,
     private val registerRefund: RegisterRefundUseCase,
     private val checkOut: CheckOutUseCase,
+    private val chargeAndCheckOut: ChargeAndCheckOutUseCase,
     private val findAvailableRooms: FindAvailableRoomsUseCase,
     private val changeCheckOut: ChangeCheckOutUseCase,
     private val changeRoom: ChangeRoomUseCase,
@@ -202,6 +216,7 @@ class StayViewModel(
     private var stayJob: Job? = null
     private var historyJob: Job? = null
     private var checkingOut = false
+    private var arrivalChargeOffered = !chargeArrival
 
     init {
         listen()
@@ -221,6 +236,11 @@ class StayViewModel(
             is StayIntent.RefundReasonChange -> _state.update { it.copy(refundForm = it.refundForm?.copy(reason = intent.text, error = null)) }
             StayIntent.ConfirmRefund -> confirmRefund()
             StayIntent.StartCheckOut -> _state.update { if (it.reservation == null) it else it.closingForms().copy(checkOutForm = CheckOutForm()) }
+            is StayIntent.CheckOutMethodSelect -> _state.update { it.copy(checkOutForm = it.checkOutForm?.copy(method = intent.method, error = null)) }
+            is StayIntent.CheckOutWithoutChargeChange -> _state.update { state ->
+                if (intent.withoutCharge && !state.byAdministrator) return@update state
+                state.copy(checkOutForm = state.checkOutForm?.copy(withoutCharge = intent.withoutCharge, error = null))
+            }
             is StayIntent.CheckOutReasonChange -> _state.update { it.copy(checkOutForm = it.checkOutForm?.copy(reason = intent.text, error = null)) }
             StayIntent.ConfirmCheckOut -> confirmCheckOut()
             StayIntent.StartDatesChange -> _state.update { state ->
@@ -248,6 +268,7 @@ class StayViewModel(
                     // A stay checked out here closes the screen with its own message, not as one that ended elsewhere.
                     _state.update { it.copy(isLoading = false, view = view ?: it.view, isOver = view == null && !checkingOut) }
                     if (view != null && _state.value.history == null) loadHistory(view.reservation)
+                    if (view != null) offerArrivalCharge()
                 }
         }
     }
@@ -264,9 +285,16 @@ class StayViewModel(
     private fun StayState.closingForms() = copy(paymentForm = null, refundForm = null, checkOutForm = null, datesForm = null, roomForm = null)
 
     // Decision 1A of the second PR of M12: the form starts with the whole balance.
-    private fun startPayment() = _state.update { state ->
+    private fun startPayment(atArrival: Boolean = false) = _state.update { state ->
         val reservation = state.reservation ?: return@update state
-        if (!state.canPay) state else state.closingForms().copy(paymentForm = StayPaymentForm(amountDigits = reservation.balance.toString()))
+        if (!state.canPay) state else state.closingForms().copy(paymentForm = StayPaymentForm(amountDigits = reservation.balance.toString(), atArrival = atArrival))
+    }
+
+    // Decision 5A of 2026-12-12: once, when the stay first shows, and only if something is left to pay.
+    private fun offerArrivalCharge() {
+        if (arrivalChargeOffered) return
+        arrivalChargeOffered = true
+        startPayment(atArrival = true)
     }
 
     // A credit left by leaving early is what is usually refunded; otherwise the administrator types the amount.
@@ -306,6 +334,19 @@ class StayViewModel(
         val form = state.checkOutForm ?: return
         if (!state.canConfirmCheckOut) return
         checkingOut = true
+        val charge = state.checkOutCharge
+        val method = form.method
+        if (charge != null && method != null) {
+            save(
+                action = { chargeAndCheckOut(reservation, method).map { it.checkedOut } },
+                done = { StayEffect.ChargedAndCheckedOut(reservation.guestName, reservation.roomNumber, charge) },
+                failed = { error ->
+                    checkingOut = false
+                    copy(checkOutForm = checkOutForm?.copy(error = error))
+                },
+            )
+            return
+        }
         save(
             action = { checkOut(reservation, form.reason) },
             done = { StayEffect.CheckedOut(reservation.guestName, reservation.roomNumber) },

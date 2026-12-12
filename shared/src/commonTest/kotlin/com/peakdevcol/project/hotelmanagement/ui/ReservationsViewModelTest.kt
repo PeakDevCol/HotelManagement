@@ -267,6 +267,17 @@ class ReservationsViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun anArrivalOfTodayGoesStraightToItsCheckIn() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(ReservationsIntent.CheckInArrival("luis"))
+        viewModel.onIntent(ReservationsIntent.CheckInArrival("ana"))
+
+        assertEquals(ReservationsEffect.NavigateToCheckIn("ana"), viewModel.effects.first(), "Luis does not arrive today")
+        assertNull(viewModel.state.value.openReservation, "the reservation does not open on the way")
+    }
+
+    @Test
     fun aGuestInTheHotelOpensTheScreenOfTheStay() = runTest {
         reservations.reservations.value += reservation("pedro", roomId = "r-101", checkIn = "2026-11-21", checkOut = "2026-11-23", roomNumber = 101, guestName = "Pedro Ruiz")
             .copy(state = ReservationState.CHECKED_IN)

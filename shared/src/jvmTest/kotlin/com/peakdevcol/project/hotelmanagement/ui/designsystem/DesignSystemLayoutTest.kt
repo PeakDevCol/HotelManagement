@@ -143,6 +143,7 @@ class DesignSystemLayoutTest {
                 MajesticButton(text = "Guardando", onClick = {}, loading = true)
             }
             MajesticButton(text = "Registrar pago · $1.284.000 en efectivo con propina", onClick = {}, size = ButtonSize.Large, modifier = Modifier.fillMaxWidth())
+            MajesticButton(text = "Cobrar $9.999.999.999 y hacer check-out", onClick = {}, size = ButtonSize.Large, maxLines = 2, modifier = Modifier.fillMaxWidth())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MajesticFloatingActionButton(text = "Nuevo pedido", icon = MajesticIcons.add, onClick = {})
                 MajesticFloatingActionButton(text = "Nuevo pedido", icon = MajesticIcons.add, onClick = {}, expanded = false)
@@ -289,6 +290,37 @@ class DesignSystemLayoutTest {
         TileGrid(items = (9_990..9_999).toList(), minTileWidth = RoomChoiceTileMinWidth) { number ->
             RoomChoiceTile(number = number, typeName = "Familiar con balcón", nightlyRate = 1_284_000, selected = number == 9_991, onClick = {})
         }
+        // RF-ORD-03: the room of an order, without a rate and with its guest, or an empty line without one.
+        TileGrid(items = listOf(204, 9_998, 9_999), minTileWidth = RoomChoiceTileMinWidth) { number ->
+            RoomChoiceTile(
+                number = number,
+                typeName = "Suite presidencial con jacuzzi y vista al mar",
+                nightlyRate = null,
+                selected = number == 9_999,
+                onClick = {},
+                label = when (number) {
+                    204 -> ""
+                    9_998 -> "Ana"
+                    else -> "María Fernanda Restrepo de la Cruz Villegas"
+                },
+            )
+        }
+    }
+
+    // RF-ORD-03: a room without a guest is as tall as one with a long one, so the rows stay even.
+    @Test
+    fun roomChoiceTilesWithAndWithoutAGuestAreAsTall() = runDesktopComposeUiTest(width = 1024, height = 800) {
+        setContent {
+            LayoutFrameBox(LayoutFrame(360.dp, 1.3f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val tile = Modifier.weight(1f)
+                    RoomChoiceTile(204, "Doble", null, selected = false, onClick = {}, modifier = tile.testTag("empty"), label = "")
+                    RoomChoiceTile(9_999, "Suite", null, selected = true, onClick = {}, modifier = tile.testTag("guest"), label = "María Fernanda Restrepo de la Cruz")
+                }
+            }
+        }
+        val empty = onNodeWithTag("empty").getBoundsInRoot().let { it.bottom - it.top }
+        assertEquals(empty, onNodeWithTag("guest").getBoundsInRoot().let { it.bottom - it.top })
     }
 
     // RF-RES-03: in the grid of the room selector, the chosen room is as tall as the rest.

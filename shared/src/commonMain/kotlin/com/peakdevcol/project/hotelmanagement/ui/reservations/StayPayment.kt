@@ -36,6 +36,8 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
 import org.jetbrains.compose.resources.stringResource
+import com.peakdevcol.project.hotelmanagement.resources.stay_arrival_charge
+import com.peakdevcol.project.hotelmanagement.resources.stay_arrival_charge_later
 
 /** RF-EST-09: what the guest has paid and what is left, under the total of the stay. */
 @Composable
@@ -90,6 +92,15 @@ internal fun StayPaymentButton(onIntent: (StayIntent) -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StayPaymentFields(form: StayPaymentForm, balance: Long, canConfirm: Boolean, isPaying: Boolean, onIntent: (StayIntent) -> Unit) {
+    if (form.atArrival) {
+        Text(
+            text = stringResource(Res.string.stay_arrival_charge),
+            style = MajesticTheme.typography.title,
+            color = MajesticTheme.colors.ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
     MoneyField(
         digits = form.amountDigits,
         onDigitsChange = { onIntent(StayIntent.PaymentAmountChange(it)) },
@@ -107,7 +118,12 @@ internal fun StayPaymentFields(form: StayPaymentForm, balance: Long, canConfirm:
         }
     }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2, Alignment.End)) {
-        MajesticButton(text = stringResource(Res.string.payment_form_back), onClick = { onIntent(StayIntent.DismissForm) }, style = ButtonStyle.Text)
+        MajesticButton(
+            text = stringResource(if (form.atArrival) Res.string.stay_arrival_charge_later else Res.string.payment_form_back),
+            onClick = { onIntent(StayIntent.DismissForm) },
+            style = ButtonStyle.Text,
+            modifier = Modifier.weight(1f, fill = false),
+        )
         MajesticButton(
             text = stringResource(Res.string.reservation_pay),
             onClick = { onIntent(StayIntent.ConfirmPayment) },

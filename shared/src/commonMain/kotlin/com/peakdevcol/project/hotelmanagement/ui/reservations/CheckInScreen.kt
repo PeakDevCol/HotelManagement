@@ -74,6 +74,8 @@ import org.koin.core.parameter.parametersOf
 fun CheckInScreen(
     reservationId: String,
     onBack: () -> Unit,
+    /** Decision 5A of 2026-12-12: the stay opens next, with its payment ready. */
+    onCheckedIn: (reservationId: String) -> Unit = { onBack() },
     viewModel: CheckInViewModel = koinViewModel(key = "check-in-$reservationId") { parametersOf(reservationId) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -84,7 +86,7 @@ fun CheckInScreen(
             when (effect) {
                 is CheckInEffect.CheckedIn -> {
                     messages.show(getString(Res.string.check_in_done, effect.guestName, effect.roomNumber))
-                    onBack()
+                    onCheckedIn(effect.reservationId)
                 }
             }
         }
@@ -121,7 +123,7 @@ fun CheckInContent(state: CheckInState, onIntent: (CheckInIntent) -> Unit, onBac
             title = stringResource(Res.string.check_in_pick_other_room),
             subtitle = readyRoomsText(state.readyAlternatives.size),
             picker = picker,
-            rooms = state.readyAlternatives,
+            rooms = state.readyAlternatives.map { it.toOption() },
             selectedRoomId = state.otherRoomId,
             onPickerIntent = { onIntent(CheckInIntent.RoomPickerChange(it)) },
             onSelect = { onIntent(CheckInIntent.SelectOtherRoom(it)) },
@@ -218,7 +220,7 @@ private fun Alternatives(state: CheckInState, onIntent: (CheckInIntent) -> Unit)
                 Info(stringResource(Res.string.check_in_alternatives_empty))
             } else {
                 RoomField(
-                    chosen = otherRoom,
+                    chosen = otherRoom?.toOption(),
                     prompt = stringResource(Res.string.check_in_pick_other_room),
                     summary = if (otherRoom == null) {
                         readyRoomsText(rooms.size)
