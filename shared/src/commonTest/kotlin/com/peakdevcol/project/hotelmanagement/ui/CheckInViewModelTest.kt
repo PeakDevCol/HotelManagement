@@ -32,6 +32,8 @@ import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInForm
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInFormIntent
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInIntent
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInViewModel
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerIntent
 import com.peakdevcol.project.hotelmanagement.ui.reservations.reduce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -101,6 +103,23 @@ class CheckInViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(CheckInIntent.CheckIn)
 
         assertEquals(CheckInEffect.CheckedIn("Luis Pérez", 206), viewModel.effects.first())
+    }
+
+    @Test
+    fun theOtherRoomIsChosenFromTheSelectorWhichClosesThen() {
+        assertNull(viewModel("ana").also { it.onIntent(CheckInIntent.RoomPickerChange(RoomPickerIntent.Open)) }.state.value.roomPicker, "a ready room needs no other")
+
+        val viewModel = viewModel("luis")
+        viewModel.onIntent(CheckInIntent.RoomPickerChange(RoomPickerIntent.Open))
+        assertEquals(RoomPicker(), viewModel.state.value.roomPicker)
+
+        viewModel.onIntent(CheckInIntent.SelectOtherRoom("r-204"))
+        assertNull(viewModel.state.value.otherRoomId, "the 204 is not among the ready ones")
+
+        viewModel.onIntent(CheckInIntent.SelectOtherRoom("r-206"))
+
+        assertEquals(206, viewModel.state.value.otherRoom?.room?.number)
+        assertNull(viewModel.state.value.roomPicker)
     }
 
     @Test

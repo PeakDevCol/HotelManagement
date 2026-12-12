@@ -100,6 +100,9 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.LostIte
 import com.peakdevcol.project.hotelmanagement.domain.model.LostItemState
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MonthSwitcher
 import com.peakdevcol.project.hotelmanagement.domain.model.ReportMonth
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomChoiceTile
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomChoiceTileMinWidth
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TileGrid
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -266,6 +269,42 @@ class DesignSystemLayoutTest {
                 item { RoomTile(number = 101, typeName = "Doble", status = RoomStatus.AVAILABLE, onClick = {}, inactive = true, showsGuests = true) }
             }
         }
+    }
+
+    @Test
+    fun roomChoices() = checkEveryFrame("habitaciones para elegir") {
+        listOf(false, true).forEach { withStatus ->
+            TileGrid(items = listOf(204, 9_999), minTileWidth = RoomChoiceTileMinWidth) { number ->
+                val chosen = number == 9_999
+                RoomChoiceTile(
+                    number = number,
+                    typeName = if (chosen) "Suite presidencial con jacuzzi y vista al mar" else "Doble",
+                    nightlyRate = if (chosen) 999_999_999 else 119_000,
+                    selected = chosen,
+                    onClick = {},
+                    status = (if (chosen) RoomStatus.DIRTY else RoomStatus.AVAILABLE).takeIf { withStatus },
+                )
+            }
+        }
+        TileGrid(items = (9_990..9_999).toList(), minTileWidth = RoomChoiceTileMinWidth) { number ->
+            RoomChoiceTile(number = number, typeName = "Familiar con balcón", nightlyRate = 1_284_000, selected = number == 9_991, onClick = {})
+        }
+    }
+
+    // RF-RES-03: in the grid of the room selector, the chosen room is as tall as the rest.
+    @Test
+    fun roomChoiceTilesAreAsTallChosenOrNot() = runDesktopComposeUiTest(width = 1024, height = 800) {
+        setContent {
+            LayoutFrameBox(LayoutFrame(360.dp, 1.3f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val tile = Modifier.weight(1f)
+                    RoomChoiceTile(204, "Doble", 119_000, selected = false, onClick = {}, modifier = tile.testTag("free"))
+                    RoomChoiceTile(9_999, "Suite presidencial con jacuzzi", 999_999_999, selected = true, onClick = {}, modifier = tile.testTag("chosen"))
+                }
+            }
+        }
+        val free = onNodeWithTag("free").getBoundsInRoot().let { it.bottom - it.top }
+        assertEquals(free, onNodeWithTag("chosen").getBoundsInRoot().let { it.bottom - it.top })
     }
 
     // Decision 3A of 2026-12-09: in a row of the board, a free room is as tall as an occupied one

@@ -959,6 +959,16 @@
     <string name="new_reservation_rooms_empty">No hay habitaciones libres para esas fechas y personas.</string>
     <string name="new_reservation_room_title">%1$d · %2$s</string>
     <string name="new_reservation_room_option">%1$s · %2$s por noche</string>
+    <string name="new_reservation_pick_room">Elegir habitación</string>
+    <string name="new_reservation_searching_rooms">Buscando habitaciones…</string>
+    <plurals name="new_reservation_free_rooms">
+        <item quantity="one">%1$d habitación libre</item>
+        <item quantity="other">%1$d habitaciones libres</item>
+    </plurals>
+    <string name="room_picker_change">Cambiar</string>
+    <string name="room_picker_search">Buscar por número</string>
+    <string name="room_picker_all_types">Todas</string>
+    <string name="room_picker_not_found">Ninguna habitación empieza por ese número.</string>
     <string name="new_reservation_guest">Huésped</string>
     <string name="new_reservation_guest_search">Buscar por nombre o documento</string>
     <string name="new_reservation_guest_not_found">Ningún huésped coincide. Créalo con su nombre y su teléfono.</string>
@@ -1088,6 +1098,11 @@
     <string name="check_in_keep_room">Volver a la habitación %1$d</string>
     <string name="check_in_alternatives">Otras habitaciones Disponibles</string>
     <string name="check_in_alternatives_empty">No hay otra habitación Disponible para estas noches.</string>
+    <string name="check_in_pick_other_room">Elegir otra habitación</string>
+    <plurals name="check_in_ready_rooms">
+        <item quantity="one">%1$d Disponible para estas noches</item>
+        <item quantity="other">%1$d Disponibles para estas noches</item>
+    </plurals>
     <string name="check_in_hand_over_anyway">Entregarla sin estar lista</string>
     <string name="check_in_hand_over_reason">Por qué se entrega sin estar lista</string>
     <string name="check_in_hand_over_reason_error">Escribe por qué se entrega sin estar lista.</string>

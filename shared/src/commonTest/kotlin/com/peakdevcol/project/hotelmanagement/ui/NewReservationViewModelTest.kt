@@ -45,6 +45,8 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.WalkInUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCheckInRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInFormIntent
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -150,6 +152,39 @@ class NewReservationViewModelTest : MainDispatcherTest() {
 
         assertEquals(listOf(101, 204), viewModel.state.value.availableRooms.map { it.room.number })
         assertEquals(1, reservations.nightReads, "the days did not change")
+    }
+
+    @Test
+    fun theRoomSelectorOpensOnTheFreeRoomsAndChoosingOneClosesIt() {
+        val viewModel = viewModel()
+        viewModel.onIntent(NewReservationIntent.RoomPickerChange(RoomPickerIntent.Open))
+        assertNull(viewModel.state.value.roomPicker, "without days there is nothing to choose")
+
+        viewModel.onIntent(NewReservationIntent.DatesChosen(nov22, nov24))
+        viewModel.onIntent(NewReservationIntent.RoomPickerChange(RoomPickerIntent.Open))
+        viewModel.onIntent(NewReservationIntent.RoomPickerChange(RoomPickerIntent.TypeSelect("double")))
+        viewModel.onIntent(NewReservationIntent.RoomPickerChange(RoomPickerIntent.QueryChange("2")))
+
+        val open = viewModel.state.value
+        assertEquals(RoomPicker(query = "2", typeId = "double"), open.roomPicker)
+        assertEquals(listOf(204), open.roomPicker!!.narrow(open.availableRooms).map { it.room.number })
+
+        viewModel.onIntent(NewReservationIntent.SelectRoom("r-204"))
+
+        assertEquals("r-204", viewModel.state.value.roomId)
+        assertNull(viewModel.state.value.roomPicker)
+    }
+
+    @Test
+    fun closingTheRoomSelectorKeepsTheChosenRoom() {
+        val viewModel = viewModel()
+        viewModel.chooseStayRoomAndGuest()
+        viewModel.onIntent(NewReservationIntent.RoomPickerChange(RoomPickerIntent.Open))
+
+        viewModel.onIntent(NewReservationIntent.RoomPickerChange(RoomPickerIntent.Dismiss))
+
+        assertNull(viewModel.state.value.roomPicker)
+        assertEquals("r-204", viewModel.state.value.roomId)
     }
 
     @Test
@@ -385,7 +420,7 @@ class NewReservationViewModelTest : MainDispatcherTest() {
 
         val searching = viewModel.state.value
         assertEquals(1, reservations.nightReads, "no read before the pause")
-        assertTrue(searching.isRefreshingRooms)
+        assertEquals(RoomSearch.Searching, searching.roomSearch)
         assertEquals(listOf(101, 204), searching.listedRooms.map { it.room.number })
         assertEquals(emptyList(), searching.availableRooms, "nothing is chosen until the new days are read")
         assertEquals("r-204", searching.roomId)
@@ -395,7 +430,7 @@ class NewReservationViewModelTest : MainDispatcherTest() {
         val found = viewModel.state.value
         assertEquals(2, reservations.nightReads)
         assertEquals(Stay(day("2026-11-22"), day("2026-11-26")), found.stay)
-        assertFalse(found.isRefreshingRooms)
+        assertTrue(found.roomSearch is RoomSearch.Found)
         assertEquals(listOf(101, 204), found.availableRooms.map { it.room.number })
         assertEquals("r-204", found.roomId)
     }
