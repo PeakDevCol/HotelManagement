@@ -16,6 +16,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FindFreeRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStayUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterRefundUseCase
@@ -83,7 +84,7 @@ class StayViewModelTest : MainDispatcherTest() {
             registerStayPayment = RegisterStayPaymentUseCase(preparer, payments, clock),
             registerRefund = RegisterRefundUseCase(preparer, payments, clock),
             checkOut = CheckOutUseCase(preparer, settings, checkOuts, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), clock),
-            findAvailableRooms = FindAvailableRoomsUseCase(rooms, types, FakeTaxRepository(), reservations, settings, clock),
+            findAvailableRooms = FindAvailableRoomsUseCase(FindFreeRoomsUseCase(rooms, types, FakeTaxRepository(), reservations, settings, clock)),
             changeCheckOut = ChangeCheckOutUseCase(preparer, planner, settings, changes, clock),
             changeRoom = ChangeRoomUseCase(preparer, rooms, types, planner, settings, changes, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), clock),
         )

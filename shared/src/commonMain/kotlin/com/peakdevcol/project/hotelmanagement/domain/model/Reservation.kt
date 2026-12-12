@@ -223,3 +223,7 @@ fun checkPeople(adults: Int, children: Int, capacity: Int): ReservationError? = 
     children < 0 || adults + children > capacity -> ReservationError.OverCapacity
     else -> null
 }
+
+/** RF-RES-03: the rooms whose type takes [adults] and [children]. */
+fun List<AvailableRoom>.takingPeople(adults: Int, children: Int): List<AvailableRoom> =
+    filter { checkPeople(adults, children, it.type.capacity) == null }

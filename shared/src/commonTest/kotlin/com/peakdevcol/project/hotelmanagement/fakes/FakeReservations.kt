@@ -106,6 +106,8 @@ class FakeReservationRepository(vararg reservations: Reservation) :
     var readFailure: Throwable? = null
     var createFailure: Throwable? = null
     var changeFailure: Throwable? = null
+    /** How many times the nights of a range were read from the server. */
+    var nightReads = 0
 
     /** Another device that reserves [night] right before this one creates its reservation. */
     var nightTakenMeanwhile: RoomNight? = null
@@ -173,6 +175,7 @@ class FakeReservationRepository(vararg reservations: Reservation) :
     }
 
     override suspend fun nightsBetween(from: CalendarDate, until: CalendarDate): Result<List<RoomNight>> {
+        nightReads++
         readFailure?.let { return Result.failure(it) }
         return Result.success(nights.value.filter { it.date >= from && it.date < until })
     }

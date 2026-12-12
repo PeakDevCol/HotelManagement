@@ -104,6 +104,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteShiftUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DismissRejectedAdditionsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ExportBackupUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FindFreeRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationContextUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.GetProductsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.IdentifyThisDeviceUseCase
@@ -353,7 +354,7 @@ private val domainModule = module {
     factoryOf(::MarkHousekeepingUseCase)
     factory { GetReservationContextUseCase(authRepository = get(), userRepository = get(), settingsRepository = get()) }
     factory {
-        FindAvailableRoomsUseCase(
+        FindFreeRoomsUseCase(
             roomRepository = get(),
             roomTypeRepository = get(),
             taxRepository = get(),
@@ -361,6 +362,7 @@ private val domainModule = module {
             settingsRepository = get(),
         )
     }
+    factoryOf(::FindAvailableRoomsUseCase)
     factoryOf(::SearchGuestsUseCase)
     factoryOf(::SaveGuestUseCase)
     factory {
@@ -470,7 +472,7 @@ private val uiModule = module {
         NewReservationViewModel(
             arguments = parameters.getOrNull() ?: NewReservationArguments(),
             getReservationContext = get(),
-            findAvailableRooms = get(),
+            findFreeRooms = get(),
             searchGuests = get(),
             saveGuest = get(),
             createReservation = get(),

@@ -10,6 +10,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Majesti
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticCheckRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticOverflowMenu
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticProgressBar
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.HotelBrandHeader
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FieldLabel
 import androidx.compose.foundation.layout.Box
@@ -554,6 +555,7 @@ class DesignSystemLayoutTest {
                 MajesticOverflowMenu(actions = listOf(MenuAction(text = "Cancelar pedido", icon = MajesticIcons.block, onClick = {}, destructive = true)))
             }
             Box(modifier = Modifier.height(96.dp)) { MajesticLoading() }
+            MajesticProgressBar()
         }
     }
 }

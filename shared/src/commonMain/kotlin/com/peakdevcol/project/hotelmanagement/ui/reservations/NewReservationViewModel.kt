@@ -21,8 +21,9 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.StayPrice
 import com.peakdevcol.project.hotelmanagement.domain.model.canBeHandedOverAnyway
 import com.peakdevcol.project.hotelmanagement.domain.model.status
+import com.peakdevcol.project.hotelmanagement.domain.model.takingPeople
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateReservationUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FindFreeRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationContextUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationToChangeUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ModifyReservationUseCase
@@ -94,7 +95,10 @@ data class NewReservationState(
     val isPickingDates: Boolean = false,
     val adults: Int = 1,
     val children: Int = 0,
+    /** The free rooms of every capacity; the people only narrow them ([listedRooms]). */
     val roomSearch: RoomSearch = RoomSearch.NotAsked,
+    /** The free rooms of the last search, shown dimmed while other days are searched. */
+    val previousRooms: List<AvailableRoom> = emptyList(),
     val roomId: String? = null,
     val guestQuery: String = "",
     val guestSearch: GuestSearch = GuestSearch.Idle,
@@ -114,13 +118,27 @@ data class NewReservationState(
     val checkInForm: CheckInForm = CheckInForm(),
 ) {
     /**
-     * RF-RES-03: the free rooms. For a guest at the front desk, only those that can be handed over
-     * (RF-EST-03): Disponible, or, for an administrator, free and still being cleaned.
+     * RF-RES-03: the free rooms that take the people, from the last search even while another one
+     * runs. For a guest at the front desk, only those that can be handed over (RF-EST-03):
+     * Disponible, or, for an administrator, free and still being cleaned.
      */
-    val availableRooms: List<AvailableRoom>
-        get() = (roomSearch as? RoomSearch.Found)?.rooms.orEmpty().filter { available ->
-            !walkIn || available.room.status == RoomStatus.AVAILABLE || (canChangeRate && available.room.canBeHandedOverAnyway)
+    val listedRooms: List<AvailableRoom>
+        get() {
+            val freeRooms = when (val search = roomSearch) {
+                is RoomSearch.Found -> search.rooms
+                RoomSearch.Searching -> previousRooms
+                else -> emptyList()
+            }
+            return freeRooms.takingPeople(adults, children).filter { available ->
+                !walkIn || available.room.status == RoomStatus.AVAILABLE || (canChangeRate && available.room.canBeHandedOverAnyway)
+            }
         }
+
+    /** The rooms that can be chosen: none while the days are being searched. */
+    val availableRooms: List<AvailableRoom> get() = if (roomSearch is RoomSearch.Found) listedRooms else emptyList()
+
+    /** Other days are being searched while the rooms of the last search stay in sight. */
+    val isRefreshingRooms: Boolean get() = roomSearch == RoomSearch.Searching && listedRooms.isNotEmpty()
 
     val selectedRoom: AvailableRoom? get() = availableRooms.firstOrNull { it.room.id == roomId }
 
@@ -201,7 +219,7 @@ data class NewReservationArguments(
 class NewReservationViewModel(
     private val arguments: NewReservationArguments,
     private val getReservationContext: GetReservationContextUseCase,
-    private val findAvailableRooms: FindAvailableRoomsUseCase,
+    private val findFreeRooms: FindFreeRoomsUseCase,
     private val searchGuests: SearchGuestsUseCase,
     private val saveGuest: SaveGuestUseCase,
     private val createReservation: CreateReservationUseCase,
@@ -210,6 +228,8 @@ class NewReservationViewModel(
     private val walkInGuest: WalkInUseCase,
     /** RNF-12: each search reads up to 20 guests, so it waits for a pause in the typing. */
     private val guestSearchDelay: Duration = GUEST_SEARCH_DELAY,
+    /** RNF-12: each search reads the nights of the range, so a run of taps on the nights makes one. */
+    private val roomSearchDelay: Duration = ROOM_SEARCH_DELAY,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(NewReservationState())
@@ -321,7 +341,7 @@ class NewReservationViewModel(
         val today = _state.value.today ?: return
         if (!_state.value.walkIn) return
         _state.update { it.copy(stay = Stay(today, today.plusDays(nights.coerceIn(1, MAX_RESERVATION_NIGHTS).toLong())), error = null) }
-        searchRooms()
+        searchRooms(after = roomSearchDelay)
     }
 
     private fun chooseDates(firstEpochDay: Long, lastEpochDay: Long) {
@@ -330,31 +350,39 @@ class NewReservationViewModel(
         searchRooms()
     }
 
-    private fun changePeople(change: (NewReservationState) -> NewReservationState) {
-        _state.update { state -> change(state).let { it.copy(error = null, checkInForm = it.checkInForm.resizedFor(it.adults, it.children)) } }
-        if (_state.value.stay != null) searchRooms()
+    // The search already holds the free rooms of every capacity, so the people only narrow them.
+    // While a search runs, its result settles the chosen room.
+    private fun changePeople(change: (NewReservationState) -> NewReservationState) = _state.update { state ->
+        val changed = change(state).let { it.copy(error = null, checkInForm = it.checkInForm.resizedFor(it.adults, it.children)) }
+        if (changed.roomSearch is RoomSearch.Found) changed.keepingChosenRoomIfListed() else changed
     }
 
-    // A room that is no longer free, or no longer takes everyone, stops being the chosen one.
-    private fun searchRooms() {
-        val state = _state.value
-        val stay = state.stay ?: return
+    private fun searchRooms(after: Duration = Duration.ZERO) {
+        if (_state.value.stay == null) return
         roomJob?.cancel()
-        _state.update { it.copy(roomSearch = RoomSearch.Searching) }
+        _state.update { it.copy(roomSearch = RoomSearch.Searching, previousRooms = it.lastFreeRooms()) }
         roomJob = viewModelScope.launch {
-            val search = findAvailableRooms(stay, state.adults, state.children, changing = state.changing).fold(
+            delay(after)
+            val state = _state.value
+            val stay = state.stay ?: return@launch
+            val search = findFreeRooms(stay, changing = state.changing).fold(
                 onSuccess = { RoomSearch.Found(it) },
                 onFailure = { RoomSearch.Failed(it as? ReservationError ?: ReservationError.Unknown) },
             )
-            _state.update { current ->
-                val chosen = current.copy(roomSearch = search).availableRooms.firstOrNull { it.room.id == current.roomId }
-                current.copy(
-                    roomSearch = search,
-                    roomId = chosen?.room?.id,
-                    rateText = if (chosen == null) "" else current.rateText.ifEmpty { chosen.nightlyRate.toString() },
-                )
-            }
+            _state.update { current -> current.copy(roomSearch = search, previousRooms = emptyList()).keepingChosenRoomIfListed() }
         }
+    }
+
+    private fun NewReservationState.lastFreeRooms(): List<AvailableRoom> = when (val search = roomSearch) {
+        is RoomSearch.Found -> search.rooms
+        RoomSearch.Searching -> previousRooms
+        else -> emptyList()
+    }
+
+    // A room that is no longer free, or no longer takes everyone, stops being the chosen one.
+    private fun NewReservationState.keepingChosenRoomIfListed(): NewReservationState {
+        val chosen = listedRooms.firstOrNull { it.room.id == roomId }
+        return copy(roomId = chosen?.room?.id, rateText = if (chosen == null) "" else rateText.ifEmpty { chosen.nightlyRate.toString() })
     }
 
     private fun selectRoom(roomId: String) = _state.update { state ->
@@ -465,6 +493,7 @@ class NewReservationViewModel(
 
     private companion object {
         val GUEST_SEARCH_DELAY = 400.milliseconds
+        val ROOM_SEARCH_DELAY = 400.milliseconds
         const val MAX_RATE_DIGITS = 9
         val GUEST_FIELD_ERRORS = setOf(
             GuestError.BlankName,

@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticOpacity
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticRadius
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSizes
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
@@ -90,7 +91,7 @@ fun MajesticButton(
         enabled = enabled && !loading,
         modifier = modifier
             .defaultMinSize(minHeight = if (large) MajesticSizes.controlLarge else MajesticSizes.control)
-            .alpha(if (enabled) 1f else DISABLED_ALPHA),
+            .alpha(if (enabled) 1f else MajesticOpacity.disabled),
         shape = RoundedCornerShape(MajesticRadius.medium),
         color = colors.container,
         contentColor = colors.content,
@@ -170,4 +171,3 @@ fun MajesticFloatingActionButton(
     )
 }
 
-private const val DISABLED_ALPHA = 0.38f

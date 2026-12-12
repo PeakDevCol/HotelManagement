@@ -16,6 +16,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -89,6 +90,16 @@ fun MajesticLoading(modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(color = MajesticTheme.colors.primary, trackColor = MajesticTheme.colors.surfaceSunken)
     }
+}
+
+/** Something is being read again while what was there stays in sight, under this thin bar. */
+@Composable
+fun MajesticProgressBar(modifier: Modifier = Modifier) {
+    LinearProgressIndicator(
+        modifier = modifier.fillMaxWidth(),
+        color = MajesticTheme.colors.primary,
+        trackColor = MajesticTheme.colors.surfaceSunken,
+    )
 }
 
 /** Why there is nothing here, and the next step. */

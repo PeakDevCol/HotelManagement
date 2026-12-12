@@ -15,6 +15,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelReservationUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FindFreeRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationToChangeUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNoShowUseCase
@@ -145,7 +146,7 @@ class ReservationChangeUseCasesTest {
 
     @Test
     fun theFreeRoomsOfAChangeCountItsOwnNightsAndTakeItsRate() = runTest {
-        val free = FindAvailableRoomsUseCase(rooms, types, taxes, reservations, settings, clock)(Stay(day("2026-11-23"), day("2026-11-24")), 2, 0, changing = ana).getOrThrow()
+        val free = FindAvailableRoomsUseCase(FindFreeRoomsUseCase(rooms, types, taxes, reservations, settings, clock))(Stay(day("2026-11-23"), day("2026-11-24")), 2, 0, changing = ana).getOrThrow()
 
         assertEquals(listOf(101, 204, 205), free.map { it.room.number }, "Ana's own night in the 204 counts as free")
         assertEquals(100_000, free.first { it.room.id == "r-204" }.nightlyRate, "the same type keeps the rate of the reservation")
