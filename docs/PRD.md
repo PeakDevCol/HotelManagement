@@ -1084,6 +1084,7 @@ Las decisiones anteriores al 2026-11-17 llaman v1.0 a v1.3 a lo que hoy son las 
 | 2026-12-11 | El pago lee cada producto distinto del pedido para saber si es inventariable en ese momento: una lectura más por producto en cada cobro | RF-INV-08: la configuración que vale es la del momento del pago |
 | 2026-12-11 | En el historial de un producto, una venta muestra "Ver el pedido" y abre su detalle, en vez de leer cada pedido para mostrar su destino | Segundo PR del control de existencias. Mostrar el destino costaría una lectura por cada venta de la lista; quién hizo cada movimiento sale de la lista de empleados |
 | 2026-12-11 | El aviso de Inicio abre el inventario con el filtro "Stock bajo" puesto, y el contador de "Inventario" cuenta lo mismo que el filtro: los productos activos en su mínimo o por debajo | Segundo PR del control de existencias (RF-INV-10, decisiones 4 y 6A) |
+| 2026-12-12 | En "Nueva reserva", cambiar adultos o niños filtra en el dispositivo las habitaciones libres que ya se leyeron, sin otra consulta. Las noches de "Llega ahora" buscan una sola vez tras una pausa de 400 ms entre toques, y mientras se busca, la lista anterior queda atenuada y sin poder elegirse | RF-RES-03 y RNF-12: antes, cada toque de "+" o "−" volvía a leer las noches ocupadas y la lista desaparecía mientras tanto. Versión 0.9.4 |
 
 ## 14. Riesgos
 
