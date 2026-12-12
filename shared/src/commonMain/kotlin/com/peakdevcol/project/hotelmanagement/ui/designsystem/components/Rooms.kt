@@ -2,6 +2,7 @@ package com.peakdevcol.project.hotelmanagement.ui.designsystem.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -38,6 +40,9 @@ import org.jetbrains.compose.resources.stringResource
 
 /** The narrowest a [RoomTile] gets, so the narrowest phone still shows two rooms side by side. */
 val RoomTileMinWidth: Dp = 136.dp
+
+/** The narrowest a [RoomChoiceTile] gets with the letter at 100 %: three side by side on a common phone. */
+val RoomChoiceTileMinWidth: Dp = 96.dp
 
 /** The state of a room with a word, an icon and a color, never with color alone (RF-HAB-04). */
 @Composable
@@ -104,6 +109,77 @@ fun RoomTile(
             Text(text = typeName, style = typography.caption, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (showsGuests) TileLine(text = guest, color = colors.ink)
             TileLine(text = detail, color = colors.inkMuted)
+        }
+    }
+}
+
+/**
+ * A room to choose for a stay (RF-RES-03): its number first and largest, its type and its rate per
+ * night, and, when [status] is given, the word and the icon of its state, so an administrator sees
+ * which one is not Disponible yet (RF-EST-03). Give the status to every tile of a grid or to none,
+ * so the rows stay even. The chosen one has the primary border and a check.
+ */
+@Composable
+fun RoomChoiceTile(
+    number: Int,
+    typeName: String,
+    nightlyRate: Long,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    status: RoomStatus? = null,
+) {
+    val colors = MajesticTheme.colors
+    val typography = MajesticTheme.typography
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(MajesticRadius.large),
+        color = if (selected) colors.primarySoft else colors.surfaceRaised,
+        contentColor = colors.ink,
+        border = if (selected) BorderStroke(2.dp, colors.primary) else BorderStroke(1.dp, colors.line),
+    ) {
+        Column(
+            modifier = Modifier.padding(MajesticSpacing.space2),
+            verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1),
+        ) {
+            // A number that shrinks to fit keeps the height of the full one.
+            val numberHeight = with(LocalDensity.current) { typography.headline.lineHeight.toDp() }
+            Row(
+                modifier = Modifier.heightIn(min = numberHeight),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space1),
+            ) {
+                AutoSizeText(
+                    text = number.toString(),
+                    style = typography.headline.copy(fontFeatureSettings = "tnum"),
+                    color = colors.ink,
+                    minFontSize = 18.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                if (selected) MajesticIcon(icon = MajesticIcons.checkCircle, contentDescription = null, tint = colors.primary, size = 20.dp)
+            }
+            Text(text = typeName, style = typography.caption, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Down to the smallest letter of the system, so even the largest rate fits three tiles on a
+            // phone, keeping the height of the full line so the rows stay even.
+            val rateHeight = with(LocalDensity.current) { typography.label.lineHeight.toDp() }
+            Box(modifier = Modifier.heightIn(min = rateHeight), contentAlignment = Alignment.CenterStart) {
+                AmountText(
+                    amount = nightlyRate,
+                    style = typography.label.copy(fontFeatureSettings = "tnum"),
+                    color = colors.ink,
+                    minFontSize = typography.overline.fontSize,
+                    textAlign = TextAlign.Start,
+                )
+            }
+            if (status != null) {
+                val look = status.look()
+                Row(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space1), verticalAlignment = Alignment.CenterVertically) {
+                    MajesticIcon(icon = look.icon, contentDescription = null, tint = look.content, size = 16.dp)
+                    Text(text = stringResource(look.label), style = typography.caption, color = look.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }

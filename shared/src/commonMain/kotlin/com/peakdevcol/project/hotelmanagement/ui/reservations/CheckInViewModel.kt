@@ -31,6 +31,8 @@ data class CheckInState(
     val alternatives: RoomSearch = RoomSearch.NotAsked,
     /** The room chosen instead of the one of the reservation, or null to keep it. */
     val otherRoomId: String? = null,
+    /** The selector of the other room while it is open. */
+    val roomPicker: RoomPicker? = null,
     /** An administrator hands over the room of the reservation although it is not ready, with a reason. */
     val handOverAnyway: Boolean = false,
     val form: CheckInForm = CheckInForm(),
@@ -59,6 +61,7 @@ data class CheckInState(
 sealed interface CheckInIntent {
     data object Retry : CheckInIntent
     data class SelectOtherRoom(val roomId: String) : CheckInIntent
+    data class RoomPickerChange(val intent: RoomPickerIntent) : CheckInIntent
     data object KeepRoom : CheckInIntent
     data class HandOverAnywayChange(val handOver: Boolean) : CheckInIntent
     data class Form(val intent: CheckInFormIntent) : CheckInIntent
@@ -94,12 +97,25 @@ class CheckInViewModel(
     fun onIntent(intent: CheckInIntent) {
         when (intent) {
             CheckInIntent.Retry -> load()
-            is CheckInIntent.SelectOtherRoom -> _state.update { it.copy(otherRoomId = intent.roomId, handOverAnyway = false, error = null) }
+            is CheckInIntent.SelectOtherRoom -> selectOtherRoom(intent.roomId)
+            is CheckInIntent.RoomPickerChange -> changeRoomPicker(intent.intent)
             CheckInIntent.KeepRoom -> _state.update { it.copy(otherRoomId = null, error = null) }
             is CheckInIntent.HandOverAnywayChange -> _state.update { it.copy(handOverAnyway = intent.handOver, otherRoomId = null, error = null) }
             is CheckInIntent.Form -> _state.update { it.copy(form = it.form.reduce(intent.intent), error = null) }
             CheckInIntent.CheckIn -> confirm()
         }
+    }
+
+    // Choosing a room closes the selector.
+    private fun selectOtherRoom(roomId: String) = _state.update { state ->
+        if (state.readyAlternatives.none { it.room.id == roomId }) return@update state
+        state.copy(otherRoomId = roomId, handOverAnyway = false, roomPicker = null, error = null)
+    }
+
+    // The selector opens only on rooms that can be chosen.
+    private fun changeRoomPicker(intent: RoomPickerIntent) = _state.update { state ->
+        if (intent == RoomPickerIntent.Open && state.readyAlternatives.isEmpty()) return@update state
+        state.copy(roomPicker = state.roomPicker.reduce(intent))
     }
 
     private fun load() {
@@ -122,7 +138,7 @@ class CheckInViewModel(
     }
 
     private suspend fun searchAlternatives(reservation: Reservation) {
-        _state.update { it.copy(alternatives = RoomSearch.Searching) }
+        _state.update { it.copy(alternatives = RoomSearch.Searching, roomPicker = null) }
         val search = findAvailableRooms(reservation.stay, reservation.adults, reservation.children, changing = reservation).fold(
             onSuccess = { RoomSearch.Found(it) },
             onFailure = { RoomSearch.Failed(it as? ReservationError ?: ReservationError.Unknown) },

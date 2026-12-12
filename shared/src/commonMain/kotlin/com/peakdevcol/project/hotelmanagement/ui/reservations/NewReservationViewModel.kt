@@ -100,6 +100,8 @@ data class NewReservationState(
     /** The free rooms of the last search, shown dimmed while other days are searched. */
     val previousRooms: List<AvailableRoom> = emptyList(),
     val roomId: String? = null,
+    /** The room selector while it is open. */
+    val roomPicker: RoomPicker? = null,
     val guestQuery: String = "",
     val guestSearch: GuestSearch = GuestSearch.Idle,
     val guest: Guest? = null,
@@ -137,9 +139,6 @@ data class NewReservationState(
     /** The rooms that can be chosen: none while the days are being searched. */
     val availableRooms: List<AvailableRoom> get() = if (roomSearch is RoomSearch.Found) listedRooms else emptyList()
 
-    /** Other days are being searched while the rooms of the last search stay in sight. */
-    val isRefreshingRooms: Boolean get() = roomSearch == RoomSearch.Searching && listedRooms.isNotEmpty()
-
     val selectedRoom: AvailableRoom? get() = availableRooms.firstOrNull { it.room.id == roomId }
 
     /** The rate of each night: the one an administrator typed, or the base rate of the type. */
@@ -168,6 +167,7 @@ sealed interface NewReservationIntent {
     data class ChildrenChange(val count: Int) : NewReservationIntent
     data object RetryRooms : NewReservationIntent
     data class SelectRoom(val roomId: String) : NewReservationIntent
+    data class RoomPickerChange(val intent: RoomPickerIntent) : NewReservationIntent
     data class GuestQueryChange(val text: String) : NewReservationIntent
     data class SelectGuest(val guestId: String) : NewReservationIntent
     data object ChangeGuest : NewReservationIntent
@@ -297,6 +297,7 @@ class NewReservationViewModel(
             is NewReservationIntent.ChildrenChange -> changePeople { it.copy(children = intent.count.coerceIn(0, MAX_ROOM_CAPACITY - 1)) }
             NewReservationIntent.RetryRooms -> searchRooms()
             is NewReservationIntent.SelectRoom -> selectRoom(intent.roomId)
+            is NewReservationIntent.RoomPickerChange -> changeRoomPicker(intent.intent)
             is NewReservationIntent.GuestQueryChange -> typeGuestQuery(intent.text)
             is NewReservationIntent.SelectGuest -> selectGuest(intent.guestId)
             NewReservationIntent.ChangeGuest -> _state.update { if (it.isChange) it else it.copy(guest = null, error = null) }
@@ -360,7 +361,7 @@ class NewReservationViewModel(
     private fun searchRooms(after: Duration = Duration.ZERO) {
         if (_state.value.stay == null) return
         roomJob?.cancel()
-        _state.update { it.copy(roomSearch = RoomSearch.Searching, previousRooms = it.lastFreeRooms()) }
+        _state.update { it.copy(roomSearch = RoomSearch.Searching, previousRooms = it.lastFreeRooms(), roomPicker = null) }
         roomJob = viewModelScope.launch {
             delay(after)
             val state = _state.value
@@ -385,9 +386,16 @@ class NewReservationViewModel(
         return copy(roomId = chosen?.room?.id, rateText = if (chosen == null) "" else rateText.ifEmpty { chosen.nightlyRate.toString() })
     }
 
+    // Choosing a room closes the selector.
     private fun selectRoom(roomId: String) = _state.update { state ->
         val room = state.availableRooms.firstOrNull { it.room.id == roomId } ?: return@update state
-        state.copy(roomId = roomId, rateText = room.nightlyRate.toString(), error = null)
+        state.copy(roomId = roomId, rateText = room.nightlyRate.toString(), roomPicker = null, error = null)
+    }
+
+    // The selector opens only on rooms that can be chosen.
+    private fun changeRoomPicker(intent: RoomPickerIntent) = _state.update { state ->
+        if (intent == RoomPickerIntent.Open && state.availableRooms.isEmpty()) return@update state
+        state.copy(roomPicker = state.roomPicker.reduce(intent))
     }
 
     private fun typeGuestQuery(text: String) {

@@ -316,6 +316,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PendingCleaning
 import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.CleaningReportContent
 import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.CleaningReportState
 import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.PendingDayFields
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerFields
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -2033,6 +2035,46 @@ class ScreensLayoutTest {
             onIntent = {},
             onBack = {},
         )
+    }
+
+    @Test
+    fun checkInChoosingAnotherRoom() = checkEveryFrame("check-in eligiendo otra habitación") {
+        CheckInContent(
+            state = CheckInState(
+                isLoading = false,
+                start = checkInStart(byAdministrator = false),
+                alternatives = RoomSearch.Found(freeRooms.map { it.copy(room = it.room.copy(id = it.room.id + "-other")) }),
+                form = longCheckInForm,
+            ),
+            onIntent = {},
+            onBack = {},
+        )
+    }
+
+    // RF-RES-03: many rooms of three types, the largest number and rate, and one still to be cleaned.
+    private val pickerTypes = listOf(
+        suite,
+        RoomType("double", "Doble", capacity = 2, baseRate = 119_000),
+        RoomType("family", "Familiar con balcón y vista a la piscina", capacity = 6, baseRate = 999_999_999),
+    )
+    private val pickerRooms = (9_970..9_999).mapIndexed { index, number ->
+        val type = pickerTypes[index % pickerTypes.size]
+        val room = Room("r-$number", number, type.id, floor = 99).let { if (index == 4) it.copy(housekeeping = Housekeeping.DIRTY) else it }
+        AvailableRoom(room, type, nightlyRate = type.baseRate, taxRate = 0)
+    }
+
+    @Test
+    fun roomPickerWithManyRooms() = checkEveryFrame("selector de habitación") {
+        EditorFrame {
+            RoomPickerFields(picker = RoomPicker(), rooms = pickerRooms, selectedRoomId = "r-9971", onPickerIntent = {}, onSelect = {})
+        }
+    }
+
+    @Test
+    fun roomPickerNarrowedWithoutMatches() = checkEveryFrame("selector de habitación sin resultados") {
+        EditorFrame {
+            RoomPickerFields(picker = RoomPicker(query = "77", typeId = "family"), rooms = pickerRooms, selectedRoomId = null, onPickerIntent = {}, onSelect = {})
+        }
     }
 
     @Test

@@ -161,6 +161,7 @@ fun SearchField(
     onQueryChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
     MajesticTextField(
         value = query,
@@ -168,6 +169,7 @@ fun SearchField(
         label = null,
         placeholder = placeholder,
         leadingIcon = MajesticIcons.search,
+        keyboardOptions = keyboardOptions,
         modifier = modifier,
         trailing = if (query.isEmpty()) {
             null

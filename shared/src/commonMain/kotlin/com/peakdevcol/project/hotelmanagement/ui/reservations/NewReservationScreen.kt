@@ -20,11 +20,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.peakdevcol.project.hotelmanagement.domain.model.AvailableRoom
 import com.peakdevcol.project.hotelmanagement.domain.model.Guest
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_RESERVATION_NIGHTS
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_ROOM_CAPACITY
@@ -50,6 +48,7 @@ import com.peakdevcol.project.hotelmanagement.resources.new_reservation_children
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_dates
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_dates_hint
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_done
+import com.peakdevcol.project.hotelmanagement.resources.new_reservation_free_rooms
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_guest
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_guest_change
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_guest_edit
@@ -58,15 +57,16 @@ import com.peakdevcol.project.hotelmanagement.resources.new_reservation_guest_no
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_guest_search
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_notes
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_pick_dates
+import com.peakdevcol.project.hotelmanagement.resources.new_reservation_pick_room
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_rate_and_source
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_rate_fixed
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_rate_hint
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_reserve
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_room
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_room_option
-import com.peakdevcol.project.hotelmanagement.resources.new_reservation_room_title
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_rooms_empty
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_rooms_without_dates
+import com.peakdevcol.project.hotelmanagement.resources.new_reservation_searching_rooms
 import com.peakdevcol.project.hotelmanagement.resources.reservation_nights_times_rate
 import com.peakdevcol.project.hotelmanagement.resources.reservation_rate
 import com.peakdevcol.project.hotelmanagement.resources.reservation_source
@@ -88,11 +88,9 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListGro
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticIcon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticProgressBar
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticSwitchRow
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomStatusBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTextField
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTopBar
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MoneyField
@@ -101,7 +99,6 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Section
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SectionLabel
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.initialsOf
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticOpacity
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSizes
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
@@ -110,6 +107,7 @@ import com.peakdevcol.project.hotelmanagement.ui.main.DaysRangeDialog
 import com.peakdevcol.project.hotelmanagement.ui.main.LocalAppMessages
 import com.peakdevcol.project.hotelmanagement.ui.rooms.capacityLabel
 import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -194,6 +192,17 @@ fun NewReservationContent(state: NewReservationState, onIntent: (NewReservationI
         )
     }
     state.guestForm?.let { form -> GuestFormSheet(form = form, isSaving = state.isSavingGuest, onIntent = onIntent) }
+    state.roomPicker?.let { picker ->
+        RoomPickerSheet(
+            title = stringResource(Res.string.new_reservation_pick_room),
+            subtitle = freeRoomsText(state.availableRooms.size),
+            picker = picker,
+            rooms = state.availableRooms,
+            selectedRoomId = state.roomId,
+            onPickerIntent = { onIntent(NewReservationIntent.RoomPickerChange(it)) },
+            onSelect = { onIntent(NewReservationIntent.SelectRoom(it)) },
+        )
+    }
 }
 
 @Composable
@@ -274,18 +283,23 @@ private fun StayAndPeople(state: NewReservationState, onIntent: (NewReservationI
 }
 
 /**
- * RF-RES-03: the free rooms for the days and the people, each with its rate. While other days are
- * searched, the rooms of the last search stay dimmed under a thin bar instead of disappearing.
+ * RF-RES-03: the room takes one line, however many are free; the selector opens from it. While
+ * other days are searched, the line stays with the chosen room, dimmed under a thin bar.
  */
 @Composable
 private fun RoomChoice(state: NewReservationState, onIntent: (NewReservationIntent) -> Unit) {
+    val openPicker = { onIntent(NewReservationIntent.RoomPickerChange(RoomPickerIntent.Open)) }
     when (val search = state.roomSearch) {
         RoomSearch.NotAsked -> Hint(stringResource(Res.string.new_reservation_rooms_without_dates))
-        RoomSearch.Searching -> if (state.isRefreshingRooms) {
+        RoomSearch.Searching -> {
             MajesticProgressBar()
-            RoomList(state = state, enabled = false, onIntent = onIntent)
-        } else {
-            MajesticLoading(Modifier.fillMaxWidth().height(MajesticSizes.controlLarge))
+            RoomField(
+                chosen = state.listedRooms.firstOrNull { it.room.id == state.roomId },
+                prompt = stringResource(Res.string.new_reservation_pick_room),
+                summary = stringResource(Res.string.new_reservation_searching_rooms),
+                enabled = false,
+                onClick = openPicker,
+            )
         }
         is RoomSearch.Failed -> Banner(
             tone = BannerTone.Danger,
@@ -296,45 +310,30 @@ private fun RoomChoice(state: NewReservationState, onIntent: (NewReservationInte
         is RoomSearch.Found -> if (state.availableRooms.isEmpty()) {
             Hint(stringResource(Res.string.new_reservation_rooms_empty))
         } else {
-            RoomList(state = state, enabled = true, onIntent = onIntent)
-        }
-    }
-}
-
-@Composable
-private fun RoomList(state: NewReservationState, enabled: Boolean, onIntent: (NewReservationIntent) -> Unit) {
-    ListGroup(modifier = if (enabled) Modifier else Modifier.alpha(MajesticOpacity.disabled)) {
-        state.listedRooms.forEachIndexed { index, room ->
-            if (index > 0) ListDivider()
-            RoomOption(
-                room = room,
-                selected = room.room.id == state.roomId,
-                onClick = if (enabled) ({ onIntent(NewReservationIntent.SelectRoom(room.room.id)) }) else null,
+            RoomField(
+                chosen = state.selectedRoom,
+                prompt = stringResource(Res.string.new_reservation_pick_room),
+                summary = roomSummary(state),
+                enabled = true,
+                onClick = openPicker,
             )
         }
     }
 }
 
-// RF-EST-03: a room that is not Disponible says so, since only an administrator hands it over like that.
+// RF-EST-03: a chosen room that is not Disponible says so, since only an administrator hands it over like that.
 @Composable
-private fun RoomOption(room: AvailableRoom, selected: Boolean, onClick: (() -> Unit)?) {
-    val notReady = room.room.status.takeIf { it != RoomStatus.AVAILABLE }
-    ListRow(
-        title = stringResource(Res.string.new_reservation_room_title, room.room.number, room.type.name),
-        subtitle = if (notReady != null && selected) {
-            stringResource(Res.string.new_reservation_room_not_ready)
-        } else {
-            stringResource(Res.string.new_reservation_room_option, capacityLabel(room.type.capacity), formatPesos(room.nightlyRate))
-        },
-        leading = { MajesticIcon(icon = if (selected) MajesticIcons.roomFilled else MajesticIcons.room, contentDescription = null, tint = MajesticTheme.colors.inkMuted) },
-        trailing = when {
-            selected -> ({ MajesticIcon(icon = MajesticIcons.checkCircle, contentDescription = null, tint = MajesticTheme.colors.primary) })
-            notReady != null -> ({ RoomStatusBadge(status = notReady) })
-            else -> null
-        },
-        onClick = onClick,
-    )
+private fun roomSummary(state: NewReservationState): String {
+    val chosen = state.selectedRoom ?: return freeRoomsText(state.availableRooms.size)
+    return if (chosen.room.status != RoomStatus.AVAILABLE) {
+        stringResource(Res.string.new_reservation_room_not_ready)
+    } else {
+        stringResource(Res.string.new_reservation_room_option, capacityLabel(chosen.type.capacity), formatPesos(chosen.nightlyRate))
+    }
 }
+
+@Composable
+private fun freeRoomsText(count: Int): String = pluralStringResource(Res.plurals.new_reservation_free_rooms, count, count)
 
 /** RF-RES-01: the guest is searched by name or document, or created with the name and the phone (decision 5A). */
 @Composable

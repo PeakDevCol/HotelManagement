@@ -1,6 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.data
 
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.ReservationDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.ReservationNightDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.RoomNightDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toEvent
@@ -102,9 +103,18 @@ class ReservationDtoTest {
     fun aNightIsStoredWithItsRoomItsDayAndItsReservation() {
         val night = reservation("r1", roomId = "r-204", checkIn = "2026-11-30", checkOut = "2026-12-01").roomNights.single()
 
-        assertEquals(RoomNightDto(roomId = "r-204", date = "2026-11-30", reservationId = "r1", arrival = true), night.toDto())
-        assertEquals(night, night.toDto().toRoomNight())
+        assertEquals(ReservationNightDto(roomId = "r-204", date = "2026-11-30", reservationId = "r1", arrival = true), night.toDto())
+        assertEquals(night, RoomNightDto(roomId = "r-204", date = "2026-11-30", reservationId = "r1", arrival = true).toRoomNight())
         assertEquals(day("2026-11-30"), night.date)
+    }
+
+    // Bug of 2026-12-12: the nights of a reservation went with `blockId` null, the rules took them
+    // for nights of a block and every reservation and check-in was rejected. The rules accept only these fields.
+    @Test
+    fun aNightOfAReservationWritesOnlyTheFieldsTheRulesAccept() {
+        val descriptor = ReservationNightDto.serializer().descriptor
+
+        assertEquals(listOf("roomId", "date", "reservationId", "arrival"), List(descriptor.elementsCount) { descriptor.getElementName(it) })
     }
 }
 

@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.peakdevcol.project.hotelmanagement.domain.model.AvailableRoom
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
 import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
 import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
@@ -32,6 +31,8 @@ import com.peakdevcol.project.hotelmanagement.resources.check_in_done
 import com.peakdevcol.project.hotelmanagement.resources.check_in_error_title
 import com.peakdevcol.project.hotelmanagement.resources.check_in_hand_over_anyway
 import com.peakdevcol.project.hotelmanagement.resources.check_in_keep_room
+import com.peakdevcol.project.hotelmanagement.resources.check_in_pick_other_room
+import com.peakdevcol.project.hotelmanagement.resources.check_in_ready_rooms
 import com.peakdevcol.project.hotelmanagement.resources.check_in_room
 import com.peakdevcol.project.hotelmanagement.resources.check_in_room_chosen
 import com.peakdevcol.project.hotelmanagement.resources.check_in_room_not_ready
@@ -40,7 +41,6 @@ import com.peakdevcol.project.hotelmanagement.resources.check_in_room_occupied
 import com.peakdevcol.project.hotelmanagement.resources.check_in_room_ready
 import com.peakdevcol.project.hotelmanagement.resources.check_in_title
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_room_option
-import com.peakdevcol.project.hotelmanagement.resources.new_reservation_room_title
 import com.peakdevcol.project.hotelmanagement.resources.reservation_stay
 import com.peakdevcol.project.hotelmanagement.resources.retry
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
@@ -48,11 +48,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerT
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonSize
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.EmptyState
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListDivider
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListGroup
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticIcon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticSwitchRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTopBar
@@ -68,6 +64,7 @@ import com.peakdevcol.project.hotelmanagement.ui.main.LocalAppMessages
 import com.peakdevcol.project.hotelmanagement.ui.rooms.capacityLabel
 import com.peakdevcol.project.hotelmanagement.ui.rooms.label
 import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -118,6 +115,17 @@ fun CheckInContent(state: CheckInState, onIntent: (CheckInIntent) -> Unit, onBac
                 CheckInBody(state = state, onIntent = onIntent)
             }
         }
+    }
+    state.roomPicker?.let { picker ->
+        RoomPickerSheet(
+            title = stringResource(Res.string.check_in_pick_other_room),
+            subtitle = readyRoomsText(state.readyAlternatives.size),
+            picker = picker,
+            rooms = state.readyAlternatives,
+            selectedRoomId = state.otherRoomId,
+            onPickerIntent = { onIntent(CheckInIntent.RoomPickerChange(it)) },
+            onSelect = { onIntent(CheckInIntent.SelectOtherRoom(it)) },
+        )
     }
 }
 
@@ -195,6 +203,7 @@ private fun RoomCheck(state: CheckInState, onIntent: (CheckInIntent) -> Unit) {
     if (!state.roomIsReady && !state.handOverAnyway) Alternatives(state = state, onIntent = onIntent)
 }
 
+// RF-EST-03: one line for the other room, however many are ready; the selector opens from it.
 @Composable
 private fun Alternatives(state: CheckInState, onIntent: (CheckInIntent) -> Unit) {
     when (val search = state.alternatives) {
@@ -204,30 +213,28 @@ private fun Alternatives(state: CheckInState, onIntent: (CheckInIntent) -> Unit)
         is RoomSearch.Found -> {
             SectionLabel(text = stringResource(Res.string.check_in_alternatives))
             val rooms = state.readyAlternatives
+            val otherRoom = state.otherRoom
             if (rooms.isEmpty()) {
                 Info(stringResource(Res.string.check_in_alternatives_empty))
             } else {
-                ListGroup {
-                    rooms.forEachIndexed { index, room ->
-                        if (index > 0) ListDivider()
-                        AlternativeRoom(room = room, selected = room.room.id == state.otherRoomId, onClick = { onIntent(CheckInIntent.SelectOtherRoom(room.room.id)) })
-                    }
-                }
+                RoomField(
+                    chosen = otherRoom,
+                    prompt = stringResource(Res.string.check_in_pick_other_room),
+                    summary = if (otherRoom == null) {
+                        readyRoomsText(rooms.size)
+                    } else {
+                        stringResource(Res.string.new_reservation_room_option, capacityLabel(otherRoom.type.capacity), formatPesos(otherRoom.nightlyRate))
+                    },
+                    enabled = true,
+                    onClick = { onIntent(CheckInIntent.RoomPickerChange(RoomPickerIntent.Open)) },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun AlternativeRoom(room: AvailableRoom, selected: Boolean, onClick: () -> Unit) {
-    ListRow(
-        title = stringResource(Res.string.new_reservation_room_title, room.room.number, room.type.name),
-        subtitle = stringResource(Res.string.new_reservation_room_option, capacityLabel(room.type.capacity), formatPesos(room.nightlyRate)),
-        leading = { MajesticIcon(icon = if (selected) MajesticIcons.roomFilled else MajesticIcons.room, contentDescription = null, tint = MajesticTheme.colors.inkMuted) },
-        trailing = if (selected) ({ MajesticIcon(icon = MajesticIcons.checkCircle, contentDescription = null, tint = MajesticTheme.colors.primary) }) else null,
-        onClick = onClick,
-    )
-}
+private fun readyRoomsText(count: Int): String = pluralStringResource(Res.plurals.check_in_ready_rooms, count, count)
 
 @Composable
 private fun Info(text: String) {
