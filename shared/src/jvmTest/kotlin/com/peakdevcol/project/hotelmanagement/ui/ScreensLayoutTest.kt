@@ -2202,7 +2202,28 @@ class ScreensLayoutTest {
     @Test
     fun checkOutOwingByAnAdministrator() = checkEveryFrame("check-out con saldo autorizado") {
         val late = longStayView.copy(today = CalendarDate(2027, 1, 30), unpaidOrders = emptyList())
-        StayContent(state = StayState(isLoading = false, view = late, checkOutForm = CheckOutForm(reason = "", error = ReservationError.BlankReason)), onIntent = {}, onBack = {})
+        StayContent(state = StayState(isLoading = false, view = late, checkOutForm = CheckOutForm(withoutCharge = true, reason = "", error = ReservationError.BlankReason)), onIntent = {}, onBack = {})
+    }
+
+    // Decisions 1A, 3A and 6A of 2026-12-12: the balance is charged with the check-out.
+    @Test
+    fun checkOutChargingTheBalanceByAnAdministrator() = checkEveryFrame("check-out cobrando el saldo, administrador") {
+        val late = longStayView.copy(today = CalendarDate(2027, 1, 30))
+        EditorFrame { CheckOutFields(state = StayState(isLoading = false, view = late, checkOutForm = CheckOutForm(method = PaymentMethod.TRANSFER), isSaving = true), onIntent = {}) }
+    }
+
+    @Test
+    fun checkOutChargeThatFailedAfterPaying() = checkEveryFrame("check-out que falló después del cobro") {
+        val reception = longStayView.copy(byAdministrator = false, today = owingStay.stay.checkOut)
+        val error = ReservationError.PaidButNotCheckedOut(9_999_999_999, ReservationError.Changed)
+        EditorFrame { CheckOutFields(state = StayState(isLoading = false, view = reception, checkOutForm = CheckOutForm(method = PaymentMethod.CASH, error = error)), onIntent = {}) }
+    }
+
+    // Decision 5A of 2026-12-12: right after the check-in.
+    @Test
+    fun stayArrivalPayment() = checkEveryFrame("cobro de llegada") {
+        val form = StayPaymentForm(amountDigits = "9999999999", atArrival = true)
+        EditorFrame { StayPaymentFields(form = form, balance = 9_999_999_999, canConfirm = false, isPaying = false, onIntent = {}) }
     }
 
     @Test

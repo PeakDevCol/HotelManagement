@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticOpacity
@@ -71,7 +72,8 @@ private fun ButtonStyle.colors(): ButtonColors {
 /**
  * A button of the system. The text is a verb that says what happens, and it is shortened with an
  * ellipsis before it pushes anything out of place. While [loading], it shows a progress indicator
- * and takes no more touches.
+ * and takes no more touches. A main action whose text carries an amount may take [maxLines] 2, so
+ * the verb after the amount is never cut.
  */
 @Composable
 fun MajesticButton(
@@ -83,6 +85,7 @@ fun MajesticButton(
     icon: DrawableResource? = null,
     enabled: Boolean = true,
     loading: Boolean = false,
+    maxLines: Int = 1,
 ) {
     val colors = style.colors()
     val large = size == ButtonSize.Large
@@ -120,8 +123,9 @@ fun MajesticButton(
             Text(
                 text = text,
                 style = if (large) label.copy(fontSize = MajesticTheme.typography.bodyLarge.fontSize, lineHeight = MajesticTheme.typography.bodyLarge.lineHeight) else label,
-                maxLines = 1,
+                maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f, fill = false),
             )
         }

@@ -123,6 +123,8 @@ fun NewReservationScreen(
     start: ReservationStart? = null,
     walkIn: Boolean = false,
     walkInRoomId: String? = null,
+    /** Decision 5A of 2026-12-12: after "Llega ahora", the stay opens next, with its payment ready. */
+    onCheckedIn: (reservationId: String) -> Unit = { onBack() },
     viewModel: NewReservationViewModel = koinViewModel(key = screenKey(reservationId, start, walkIn, walkInRoomId)) {
         parametersOf(NewReservationArguments(reservationId, start, walkIn, walkInRoomId))
     },
@@ -143,7 +145,7 @@ fun NewReservationScreen(
                 }
                 is NewReservationEffect.CheckedIn -> {
                     messages.show(getString(Res.string.check_in_done, effect.guestName, effect.roomNumber))
-                    onBack()
+                    onCheckedIn(effect.reservationId)
                 }
                 is NewReservationEffect.GuestFailed -> messages.show(getString(effect.error.message()))
             }

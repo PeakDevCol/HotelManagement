@@ -74,6 +74,8 @@ import org.koin.core.parameter.parametersOf
 fun CheckInScreen(
     reservationId: String,
     onBack: () -> Unit,
+    /** Decision 5A of 2026-12-12: the stay opens next, with its payment ready. */
+    onCheckedIn: (reservationId: String) -> Unit = { onBack() },
     viewModel: CheckInViewModel = koinViewModel(key = "check-in-$reservationId") { parametersOf(reservationId) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -84,7 +86,7 @@ fun CheckInScreen(
             when (effect) {
                 is CheckInEffect.CheckedIn -> {
                     messages.show(getString(Res.string.check_in_done, effect.guestName, effect.roomNumber))
-                    onBack()
+                    onCheckedIn(effect.reservationId)
                 }
             }
         }

@@ -81,6 +81,12 @@ import com.peakdevcol.project.hotelmanagement.resources.in_house_subtitle
 import com.peakdevcol.project.hotelmanagement.resources.in_house_subtitle_overdue
 import com.peakdevcol.project.hotelmanagement.resources.in_house_subtitle_today
 import com.peakdevcol.project.hotelmanagement.resources.reservations_tab_in_house
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import com.peakdevcol.project.hotelmanagement.domain.model.TodayArrival
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
+import com.peakdevcol.project.hotelmanagement.resources.check_in_title
 
 /**
  * Decision 2A of M11: the reservations, for reception and the administrators. [onBack] is the
@@ -204,12 +210,7 @@ private fun TodayReservationsList(state: ReservationsState, onIntent: (Reservati
                     ListGroup {
                         today.arrivals.forEachIndexed { index, arrival ->
                             if (index > 0) ListDivider()
-                            ListRow(
-                                title = arrival.reservation.guestName,
-                                subtitle = stringResource(Res.string.reservation_room_and_nights, arrival.reservation.roomNumber, nightsLabel(arrival.reservation.stay.nightCount)),
-                                trailing = arrival.roomStatus?.let { status -> { RoomStatusBadge(status = status) } },
-                                onClick = { onIntent(ReservationsIntent.OpenReservation(arrival.reservation.id)) },
-                            )
+                            ArrivalRow(arrival = arrival, onIntent = onIntent)
                         }
                     }
                 }
@@ -252,6 +253,46 @@ private fun TodayReservationsList(state: ReservationsState, onIntent: (Reservati
 }
 
 /** RF-EST-04: the guests in the hotel, by room, with the day they leave. Those who should have left already go marked. */
+/**
+ * RF-EST-01 with the decision of 2026-12-12: an arrival with its own check-in button. The row still
+ * opens the reservation; the state of the room shows under it while the room is not ready.
+ */
+@Composable
+private fun ArrivalRow(arrival: TodayArrival, onIntent: (ReservationsIntent) -> Unit) {
+    val reservation = arrival.reservation
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onIntent(ReservationsIntent.OpenReservation(reservation.id)) }
+            .padding(horizontal = MajesticSpacing.space4, vertical = MajesticSpacing.space3),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
+            Text(
+                text = reservation.guestName,
+                style = MajesticTheme.typography.bodyLarge.copy(fontWeight = MajesticTheme.typography.caption.fontWeight),
+                color = MajesticTheme.colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(Res.string.reservation_room_and_nights, reservation.roomNumber, nightsLabel(reservation.stay.nightCount)),
+                style = MajesticTheme.typography.body,
+                color = MajesticTheme.colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            arrival.roomStatus?.takeIf { it != RoomStatus.AVAILABLE }?.let { status -> RoomStatusBadge(status = status) }
+        }
+        MajesticButton(
+            text = stringResource(Res.string.check_in_title),
+            onClick = { onIntent(ReservationsIntent.CheckInArrival(reservation.id)) },
+            style = ButtonStyle.Tonal,
+        )
+    }
+}
+
 @Composable
 private fun GuestsInHouse(state: ReservationsState, onIntent: (ReservationsIntent) -> Unit, bottomClearance: Dp, modifier: Modifier = Modifier) {
     val today = state.today

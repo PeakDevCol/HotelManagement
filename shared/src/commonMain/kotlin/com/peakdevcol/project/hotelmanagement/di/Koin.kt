@@ -88,6 +88,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStayPayment
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeAndCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStayUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterRefundUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateReservationUseCase
@@ -405,6 +406,7 @@ private val domainModule = module {
     factory { RegisterStayPaymentUseCase(checkInPreparer = get(), stayPaymentRepository = get()) }
     factory { RegisterRefundUseCase(checkInPreparer = get(), stayPaymentRepository = get()) }
     factory { CheckOutUseCase(checkInPreparer = get(), settingsRepository = get(), checkOutRepository = get(), departureCleaningPlanner = get()) }
+    factory { ChargeAndCheckOutUseCase(settingsRepository = get(), registerStayPayment = get(), checkOut = get()) }
     factory { ChangeCheckOutUseCase(checkInPreparer = get(), stayPlanner = get(), settingsRepository = get(), stayChangeRepository = get()) }
     factory {
         ChangeRoomUseCase(
@@ -462,11 +464,13 @@ private val uiModule = module {
     viewModel { parameters ->
         StayViewModel(
             reservationId = parameters.get(),
+            chargeArrival = parameters.getOrNull<Boolean>() ?: false,
             observeStay = get(),
             loadReservationHistory = get(),
             registerStayPayment = get(),
             registerRefund = get(),
             checkOut = get(),
+            chargeAndCheckOut = get(),
             findAvailableRooms = get(),
             changeCheckOut = get(),
             changeRoom = get(),

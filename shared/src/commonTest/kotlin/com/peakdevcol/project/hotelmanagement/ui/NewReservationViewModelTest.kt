@@ -493,7 +493,8 @@ class NewReservationViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(NewReservationIntent.CheckInFormChange(CheckInFormIntent.DataConsentChange(true)))
         viewModel.onIntent(NewReservationIntent.Reserve)
 
-        assertEquals(NewReservationEffect.CheckedIn("Ana María Rojas", 204), viewModel.effects.first())
-        assertEquals(ReservationState.CHECKED_IN, reservations.reservations.value.single().state)
+        val checkedIn = reservations.reservations.value.single()
+        assertEquals(NewReservationEffect.CheckedIn(checkedIn.id, "Ana María Rojas", 204), viewModel.effects.first(), "the stay opens next with its payment (decision 5A of 2026-12-12)")
+        assertEquals(ReservationState.CHECKED_IN, checkedIn.state)
     }
 }

@@ -43,7 +43,7 @@ data class CheckInRoute(val reservationId: String)
 
 /** Decision 2A of M12: a stay in the hotel, with its payments and its check-out. */
 @Serializable
-data class StayRoute(val reservationId: String)
+data class StayRoute(val reservationId: String, val chargeArrival: Boolean = false)
 
 /** RF-RES-05: the screen of a new reservation, changing this one. */
 @Serializable

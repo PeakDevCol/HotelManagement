@@ -143,6 +143,7 @@ class DesignSystemLayoutTest {
                 MajesticButton(text = "Guardando", onClick = {}, loading = true)
             }
             MajesticButton(text = "Registrar pago · $1.284.000 en efectivo con propina", onClick = {}, size = ButtonSize.Large, modifier = Modifier.fillMaxWidth())
+            MajesticButton(text = "Cobrar $9.999.999.999 y hacer check-out", onClick = {}, size = ButtonSize.Large, maxLines = 2, modifier = Modifier.fillMaxWidth())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MajesticFloatingActionButton(text = "Nuevo pedido", icon = MajesticIcons.add, onClick = {})
                 MajesticFloatingActionButton(text = "Nuevo pedido", icon = MajesticIcons.add, onClick = {}, expanded = false)
