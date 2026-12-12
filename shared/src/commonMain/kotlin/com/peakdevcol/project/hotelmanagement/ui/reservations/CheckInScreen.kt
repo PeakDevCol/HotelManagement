@@ -121,7 +121,7 @@ fun CheckInContent(state: CheckInState, onIntent: (CheckInIntent) -> Unit, onBac
             title = stringResource(Res.string.check_in_pick_other_room),
             subtitle = readyRoomsText(state.readyAlternatives.size),
             picker = picker,
-            rooms = state.readyAlternatives,
+            rooms = state.readyAlternatives.map { it.toOption() },
             selectedRoomId = state.otherRoomId,
             onPickerIntent = { onIntent(CheckInIntent.RoomPickerChange(it)) },
             onSelect = { onIntent(CheckInIntent.SelectOtherRoom(it)) },
@@ -218,7 +218,7 @@ private fun Alternatives(state: CheckInState, onIntent: (CheckInIntent) -> Unit)
                 Info(stringResource(Res.string.check_in_alternatives_empty))
             } else {
                 RoomField(
-                    chosen = otherRoom,
+                    chosen = otherRoom?.toOption(),
                     prompt = stringResource(Res.string.check_in_pick_other_room),
                     summary = if (otherRoom == null) {
                         readyRoomsText(rooms.size)

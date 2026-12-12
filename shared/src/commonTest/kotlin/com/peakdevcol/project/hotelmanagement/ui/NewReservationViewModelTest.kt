@@ -46,6 +46,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.FakeCheckInRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInFormIntent
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
+import com.peakdevcol.project.hotelmanagement.ui.reservations.toOption
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -167,7 +168,7 @@ class NewReservationViewModelTest : MainDispatcherTest() {
 
         val open = viewModel.state.value
         assertEquals(RoomPicker(query = "2", typeId = "double"), open.roomPicker)
-        assertEquals(listOf(204), open.roomPicker!!.narrow(open.availableRooms).map { it.room.number })
+        assertEquals(listOf(204), open.roomPicker!!.narrow(open.availableRooms.map { it.toOption() }).map { it.number })
 
         viewModel.onIntent(NewReservationIntent.SelectRoom("r-204"))
 

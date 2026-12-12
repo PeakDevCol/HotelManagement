@@ -19,6 +19,9 @@ interface RoomRepository {
     /** Every room, active or not, and its changes, in no particular order. */
     fun observeRooms(): Flow<List<Room>>
 
+    /** RF-ORD-03: only the occupied rooms, active or not, and their changes, in no particular order. */
+    fun observeOccupiedRooms(): Flow<List<Room>>
+
     /** Creates the room with its state as given: free and clean (decision 4A). */
     suspend fun create(room: Room): Result<Unit>
 

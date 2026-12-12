@@ -969,6 +969,17 @@
     <string name="room_picker_search">Buscar por número</string>
     <string name="room_picker_all_types">Todas</string>
     <string name="room_picker_not_found">Ninguna habitación empieza por ese número.</string>
+    <string name="room_picker_search_by_guest">Buscar por número o huésped</string>
+    <string name="report_pick_room">Elige la habitación</string>
+    <string name="report_rooms_loading">Cargando las habitaciones…</string>
+    <string name="report_rooms_failed">No se pudieron cargar las habitaciones. Revisa la conexión.</string>
+    <plurals name="report_rooms_count">
+        <item quantity="one">%1$d habitación activa</item>
+        <item quantity="other">%1$d habitaciones activas</item>
+    </plurals>
+    <string name="destination_rooms_empty">No hay habitaciones ocupadas. Un pedido a la habitación solo va a una que tenga huésped.</string>
+    <string name="destination_rooms_failed">No se pudieron cargar las habitaciones ocupadas. Revisa la conexión y vuelve a abrir el destino.</string>
+    <string name="room_picker_not_found_by_guest">Ninguna habitación ni huésped coincide con la búsqueda.</string>
     <string name="new_reservation_guest">Huésped</string>
     <string name="new_reservation_guest_search">Buscar por nombre o documento</string>
     <string name="new_reservation_guest_not_found">Ningún huésped coincide. Créalo con su nombre y su teléfono.</string>

@@ -95,7 +95,7 @@ fun AddOrderContent(state: AddOrderState, onIntent: (AddOrderIntent) -> Unit, on
             header = { DestinationCard(destination = destination, onClick = { onIntent(AddOrderIntent.OpenDestination) }) },
         )
     }
-    state.destinationDraft?.let { draft -> DestinationSheet(draft = draft, onIntent = onIntent) }
+    state.destinationDraft?.let { draft -> DestinationSheet(draft = draft, state = state, onIntent = onIntent) }
 }
 
 /** RF-ORD-03: the destination goes first, and changes with one touch. */

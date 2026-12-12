@@ -9,6 +9,14 @@ import com.peakdevcol.project.hotelmanagement.domain.model.OrderDelivery
 import com.peakdevcol.project.hotelmanagement.domain.model.ProductSelection
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDestination
 import com.peakdevcol.project.hotelmanagement.domain.usecase.GetProductsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderRoomsUseCase
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomOption
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerIntent
+import com.peakdevcol.project.hotelmanagement.ui.reservations.reduce
+import com.peakdevcol.project.hotelmanagement.ui.reservations.toOption
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
 import com.peakdevcol.project.hotelmanagement.domain.usecase.OrderError
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveOrderUseCase
 import kotlinx.coroutines.channels.Channel
@@ -27,8 +35,19 @@ data class AddOrderState(
     val destination: OrderDestination? = null,
     /** Open while the destination is being chosen. */
     val destinationDraft: DestinationDraft? = null,
+    /** RF-ORD-03: the occupied rooms while a room is being chosen; null while they load. */
+    val orderRooms: List<RoomOption>? = null,
+    val orderRoomsFailed: Boolean = false,
+    val roomPicker: RoomPicker = RoomPicker(),
     val isSaving: Boolean = false,
 ) {
+    /** The room the order already goes to, to mark it among the occupied ones. */
+    val chosenRoomId: String?
+        get() {
+            val number = (destination as? OrderDestination.Room)?.number ?: return null
+            return orderRooms?.firstOrNull { it.number == number }?.roomId
+        }
+
     /** RF-ORD-04: an order is confirmed only with products and a destination. */
     val canConfirm: Boolean get() = !picker.selection.isEmpty && destination != null && !isSaving
 }
@@ -39,6 +58,10 @@ sealed interface AddOrderIntent {
     data object OpenDestination : AddOrderIntent
     data class SelectDestinationKind(val kind: DestinationKind) : AddOrderIntent
     data class DestinationNumberChange(val text: String) : AddOrderIntent
+
+    /** RF-ORD-03: the room is chosen among the occupied ones, never typed (decision of 2026-12-12). */
+    data class DestinationRoomPicker(val intent: RoomPickerIntent) : AddOrderIntent
+    data class SelectDestinationRoom(val roomId: String) : AddOrderIntent
     data object ConfirmDestination : AddOrderIntent
     data object DismissDestination : AddOrderIntent
 
@@ -56,6 +79,7 @@ sealed interface AddOrderEffect {
 class AddOrderViewModel(
     private val getProducts: GetProductsUseCase,
     private val saveOrder: SaveOrderUseCase,
+    private val observeOrderRooms: ObserveOrderRoomsUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AddOrderState())
@@ -67,6 +91,9 @@ class AddOrderViewModel(
     // Kept between retries so a save that reached the server is overwritten, not duplicated.
     private var draftOrderId = Order.newId()
 
+    // RNF-12: the occupied rooms are listened to only while the room of an order is being chosen.
+    private var roomsJob: Job? = null
+
     init {
         loadCatalog()
     }
@@ -76,14 +103,19 @@ class AddOrderViewModel(
             AddOrderIntent.RetryCatalog -> loadCatalog()
             is AddOrderIntent.Picker -> _state.update { it.copy(picker = it.picker.after(intent.intent)) }
             AddOrderIntent.OpenDestination -> openDestination()
-            is AddOrderIntent.SelectDestinationKind -> editDestination { it.copy(kind = intent.kind) }
+            is AddOrderIntent.SelectDestinationKind -> {
+                editDestination { it.copy(kind = intent.kind) }
+                if (intent.kind == DestinationKind.ROOM) listenToRooms() else stopRooms()
+            }
             is AddOrderIntent.DestinationNumberChange ->
                 editDestination { it.copy(numberText = intent.text.filter(Char::isDigit).take(MAX_NUMBER_DIGITS)) }
-            AddOrderIntent.ConfirmDestination -> _state.update { state ->
-                val destination = state.destinationDraft?.destination ?: return@update state
-                state.copy(destination = destination, destinationDraft = null)
+            AddOrderIntent.ConfirmDestination -> confirmDestination()
+            AddOrderIntent.DismissDestination -> {
+                stopRooms()
+                _state.update { it.copy(destinationDraft = null) }
             }
-            AddOrderIntent.DismissDestination -> _state.update { it.copy(destinationDraft = null) }
+            is AddOrderIntent.DestinationRoomPicker -> _state.update { it.copy(roomPicker = it.roomPicker.reduce(intent.intent) ?: it.roomPicker) }
+            is AddOrderIntent.SelectDestinationRoom -> selectRoom(intent.roomId)
             AddOrderIntent.Confirm -> if (_state.value.destination == null) openDestination() else confirm()
         }
     }
@@ -96,7 +128,49 @@ class AddOrderViewModel(
         }
     }
 
-    private fun openDestination() = _state.update { it.copy(destinationDraft = DestinationDraft.of(it.destination)) }
+    private fun openDestination() {
+        _state.update { it.copy(destinationDraft = DestinationDraft.of(it.destination)) }
+        if (_state.value.destinationDraft?.kind == DestinationKind.ROOM) listenToRooms()
+    }
+
+    // A room is only chosen from the list, so the typed number never counts for it.
+    private fun confirmDestination() {
+        val draft = _state.value.destinationDraft ?: return
+        if (draft.kind == DestinationKind.ROOM) return
+        val destination = draft.destination ?: return
+        stopRooms()
+        _state.update { it.copy(destination = destination, destinationDraft = null) }
+    }
+
+    private fun selectRoom(roomId: String) {
+        val room = _state.value.orderRooms?.firstOrNull { it.roomId == roomId } ?: return
+        stopRooms()
+        _state.update { it.copy(destination = OrderDestination.Room(room.number), destinationDraft = null) }
+    }
+
+    private fun listenToRooms() {
+        if (roomsJob?.isActive == true) return
+        _state.update { it.copy(orderRooms = null, orderRoomsFailed = false, roomPicker = RoomPicker()) }
+        roomsJob = viewModelScope.launch {
+            observeOrderRooms()
+                .catch { _state.update { it.copy(orderRoomsFailed = true) } }
+                .collect { rooms ->
+                    _state.update { state ->
+                        state.copy(
+                            orderRooms = rooms.rooms.map { it.toOption() },
+                            orderRoomsFailed = false,
+                            roomPicker = state.roomPicker.copy(byGuest = rooms.withGuests),
+                        )
+                    }
+                }
+        }
+    }
+
+    private fun stopRooms() {
+        roomsJob?.cancel()
+        roomsJob = null
+        _state.update { it.copy(orderRooms = null, orderRoomsFailed = false, roomPicker = RoomPicker()) }
+    }
 
     private fun editDestination(change: (DestinationDraft) -> DestinationDraft) = _state.update { state ->
         state.destinationDraft?.let { state.copy(destinationDraft = change(it)) } ?: state

@@ -21,30 +21,68 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.PreparePhotoUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakePhotoCompressor
 import com.peakdevcol.project.hotelmanagement.fakes.FakeSettingsRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomsToReportUseCase
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTypeRepository
+import com.peakdevcol.project.hotelmanagement.fakes.roomType
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerIntent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** RF-MAN-01 with decisions 3A and 4A of M14. */
+/** RF-MAN-01 with decisions 3A and 4A of M14, and the room chosen from a list (decision of 2026-12-12). */
 class ReportDamageViewModelTest : MainDispatcherTest() {
     private val tasks = FakeRoomTaskRepository()
     private val users = FakeUserRepository(employee("ana", "Ana Rojas"))
     private val compressor = FakePhotoCompressor()
+    private val rooms = FakeRoomRepository(room("r-305", 305), room("r-101", 101, roomTypeId = "suite"), room("r-999", 999).copy(active = false))
     private val viewModel = ReportDamageViewModel(
-        ReportDamageUseCase(TaskStepRunner(FakeAuthRepository(userId = "ana"), users, tasks), FakeRoomRepository(room("r-305", 305)), tasks),
+        ReportDamageUseCase(TaskStepRunner(FakeAuthRepository(userId = "ana"), users, tasks), rooms, tasks),
         PreparePhotoUseCase(compressor, FakeSettingsRepository(HotelSettings(maxPhotoKilobytes = 100))),
+        ObserveRoomsToReportUseCase(rooms, FakeRoomTypeRepository(roomType("double", "Doble"), roomType("suite", "Suite"))),
     )
 
     @Test
     fun fromTheBoardTheRoomComesChosenAndCannotBeChanged() {
         viewModel.onIntent(ReportDamageIntent.Begin(305))
 
-        viewModel.onIntent(ReportDamageIntent.RoomNumberChange("204"))
+        viewModel.onIntent(ReportDamageIntent.RoomPickerChange(RoomPickerIntent.Open))
+        viewModel.onIntent(ReportDamageIntent.SelectRoom("r-101"))
 
-        assertEquals("305", viewModel.state.value.roomNumberText)
+        assertEquals(305, viewModel.state.value.roomNumber)
         assertTrue(viewModel.state.value.roomFixed)
+        assertNull(viewModel.state.value.roomPicker)
+        assertNull(viewModel.state.value.rooms, "with the room given, nothing is listened to")
+    }
+
+    @Test
+    fun theRoomIsChosenAmongTheActiveOnesByNumber() {
+        viewModel.onIntent(ReportDamageIntent.Begin(null))
+
+        assertEquals(listOf(101, 305), viewModel.state.value.rooms?.map { it.number })
+        assertEquals("Suite", viewModel.state.value.rooms?.first()?.typeName)
+
+        viewModel.onIntent(ReportDamageIntent.RoomPickerChange(RoomPickerIntent.Open))
+        viewModel.onIntent(ReportDamageIntent.RoomPickerChange(RoomPickerIntent.QueryChange("30")))
+        assertEquals(RoomPicker(query = "30"), viewModel.state.value.roomPicker)
+
+        viewModel.onIntent(ReportDamageIntent.SelectRoom("r-305"))
+
+        assertEquals(305, viewModel.state.value.roomNumber)
+        assertEquals("r-305", viewModel.state.value.chosenRoom?.roomId)
+        assertNull(viewModel.state.value.roomPicker, "choosing a room goes back to the form")
+    }
+
+    @Test
+    fun aRoomThatIsNotInTheListIsNotTaken() {
+        viewModel.onIntent(ReportDamageIntent.Begin(null))
+        viewModel.onIntent(ReportDamageIntent.RoomPickerChange(RoomPickerIntent.Open))
+
+        viewModel.onIntent(ReportDamageIntent.SelectRoom("r-999"))
+
+        assertNull(viewModel.state.value.roomNumber)
     }
 
     @Test
@@ -62,12 +100,11 @@ class ReportDamageViewModelTest : MainDispatcherTest() {
     @Test
     fun aMissingFieldStaysInTheFormWithItsError() {
         viewModel.onIntent(ReportDamageIntent.Begin(null))
-        viewModel.onIntent(ReportDamageIntent.RoomNumberChange("999"))
 
         viewModel.onIntent(ReportDamageIntent.Submit)
 
         assertEquals(TaskError.MissingRoom, viewModel.state.value.error)
-        viewModel.onIntent(ReportDamageIntent.RoomNumberChange("305"))
+        viewModel.onIntent(ReportDamageIntent.SelectRoom("r-305"))
         assertNull(viewModel.state.value.error)
         assertTrue(tasks.reported.isEmpty())
     }

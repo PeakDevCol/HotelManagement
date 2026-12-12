@@ -197,7 +197,7 @@ fun NewReservationContent(state: NewReservationState, onIntent: (NewReservationI
             title = stringResource(Res.string.new_reservation_pick_room),
             subtitle = freeRoomsText(state.availableRooms.size),
             picker = picker,
-            rooms = state.availableRooms,
+            rooms = state.availableRooms.map { it.toOption() },
             selectedRoomId = state.roomId,
             onPickerIntent = { onIntent(NewReservationIntent.RoomPickerChange(it)) },
             onSelect = { onIntent(NewReservationIntent.SelectRoom(it)) },
@@ -294,7 +294,7 @@ private fun RoomChoice(state: NewReservationState, onIntent: (NewReservationInte
         RoomSearch.Searching -> {
             MajesticProgressBar()
             RoomField(
-                chosen = state.listedRooms.firstOrNull { it.room.id == state.roomId },
+                chosen = state.listedRooms.firstOrNull { it.room.id == state.roomId }?.toOption(),
                 prompt = stringResource(Res.string.new_reservation_pick_room),
                 summary = stringResource(Res.string.new_reservation_searching_rooms),
                 enabled = false,
@@ -311,7 +311,7 @@ private fun RoomChoice(state: NewReservationState, onIntent: (NewReservationInte
             Hint(stringResource(Res.string.new_reservation_rooms_empty))
         } else {
             RoomField(
-                chosen = state.selectedRoom,
+                chosen = state.selectedRoom?.toOption(),
                 prompt = stringResource(Res.string.new_reservation_pick_room),
                 summary = roomSummary(state),
                 enabled = true,

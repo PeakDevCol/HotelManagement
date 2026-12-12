@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlin.time.Instant
+import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
+import kotlinx.coroutines.flow.map
 
 fun roomType(id: String, name: String, capacity: Int = 2, baseRate: Long = 250_000, taxId: String? = null, active: Boolean = true) =
     RoomType(id = id, name = name, capacity = capacity, baseRate = baseRate, taxId = taxId, active = active)
@@ -45,6 +47,8 @@ class FakeRoomRepository(vararg rooms: Room, private val now: Instant = Instant.
     val updated = mutableListOf<Room>()
 
     override fun observeRooms(): Flow<List<Room>> = readFailure?.let { error -> flow { throw error } } ?: rooms
+
+    override fun observeOccupiedRooms(): Flow<List<Room>> = observeRooms().map { rooms -> rooms.filter { it.occupancy == Occupancy.OCCUPIED } }
 
     override suspend fun create(room: Room): Result<Unit> {
         saveFailure?.let { return Result.failure(it) }

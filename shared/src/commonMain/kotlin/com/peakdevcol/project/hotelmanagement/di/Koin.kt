@@ -137,6 +137,8 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObservePendingOrder
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveReceptionMarkingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRejectedAdditionsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomBoardUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderRoomsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomsToReportUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomTypesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveScheduleWeekUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveUpcomingReservationsUseCase
@@ -349,6 +351,8 @@ private val domainModule = module {
         )
     }
     factoryOf(::ObserveRoomTypesUseCase)
+    factoryOf(::ObserveOrderRoomsUseCase)
+    factoryOf(::ObserveRoomsToReportUseCase)
     factoryOf(::SaveRoomTypeUseCase)
     factoryOf(::SaveRoomUseCase)
     factoryOf(::MarkHousekeepingUseCase)

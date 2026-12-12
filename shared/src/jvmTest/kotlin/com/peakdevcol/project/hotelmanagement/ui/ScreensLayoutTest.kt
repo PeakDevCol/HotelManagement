@@ -318,6 +318,11 @@ import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.CleaningReportS
 import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.PendingDayFields
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerFields
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StayPaymentFields
+import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckOutFields
+import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportRoomPicker
+import com.peakdevcol.project.hotelmanagement.ui.addorder.OrderRoomChoice
+import com.peakdevcol.project.hotelmanagement.ui.reservations.toOption
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -1244,7 +1249,7 @@ class ScreensLayoutTest {
 
     @Test
     fun reportDamageWithAPhoto() = checkEveryFrame("reportar un daño con foto") {
-        val state = ReportDamageState(roomNumberText = "1204", roomFixed = true, category = DamageCategory.PLUMBING, priority = TaskPriority.URGENT, description = longDamage, photo = photoJpeg, isPreparingPhoto = true)
+        val state = ReportDamageState(roomNumber = 1204, roomFixed = true, category = DamageCategory.PLUMBING, priority = TaskPriority.URGENT, description = longDamage, photo = photoJpeg, isPreparingPhoto = true)
         EditorFrame { ReportDamageFields(state = state, onIntent = {}, onCancel = {}) }
     }
 
@@ -1526,13 +1531,27 @@ class ScreensLayoutTest {
 
     @Test
     fun reportDamage() = checkEveryFrame("reportar un daño") {
-        val state = ReportDamageState(roomNumberText = "9999", category = DamageCategory.AIR_CONDITIONING, priority = TaskPriority.HIGH, description = longDamage, error = TaskError.MissingRoom, isSaving = true)
+        val state = ReportDamageState(rooms = null, category = DamageCategory.AIR_CONDITIONING, priority = TaskPriority.HIGH, description = longDamage, error = TaskError.MissingRoom, isSaving = true)
+        EditorFrame { ReportDamageFields(state = state, onIntent = {}, onCancel = {}) }
+    }
+
+    // The decision of 2026-12-12: the room of a damage is chosen from the list, in the same sheet.
+    @Test
+    fun reportDamageWithItsRoomChosen() = checkEveryFrame("reportar un daño con la habitación elegida") {
+        val rooms = pickerRooms.map { it.toOption().copy(nightlyRate = null, status = null) }
+        val state = ReportDamageState(roomNumber = 9_999, rooms = rooms, category = DamageCategory.AIR_CONDITIONING, description = longDamage)
         EditorFrame { ReportDamageFields(state = state, onIntent = {}, onCancel = {}) }
     }
 
     @Test
+    fun reportDamageChoosingTheRoom() = checkEveryFrame("reportar un daño eligiendo la habitación") {
+        val rooms = pickerRooms.map { it.toOption().copy(nightlyRate = null, status = null) }
+        EditorFrame { ReportRoomPicker(picker = RoomPicker(query = "99"), rooms = rooms, selectedRoomId = "r-9999", onIntent = {}) }
+    }
+
+    @Test
     fun reportDamageFromTheBoard() = checkEveryFrame("reportar un daño desde el tablero") {
-        val state = ReportDamageState(roomNumberText = "1204", roomFixed = true, error = TaskError.MissingCategory)
+        val state = ReportDamageState(roomNumber = 1204, roomFixed = true, error = TaskError.MissingCategory)
         EditorFrame { ReportDamageFields(state = state, onIntent = {}, onCancel = {}) }
     }
 
@@ -2066,14 +2085,39 @@ class ScreensLayoutTest {
     @Test
     fun roomPickerWithManyRooms() = checkEveryFrame("selector de habitación") {
         EditorFrame {
-            RoomPickerFields(picker = RoomPicker(), rooms = pickerRooms, selectedRoomId = "r-9971", onPickerIntent = {}, onSelect = {})
+            RoomPickerFields(picker = RoomPicker(), rooms = pickerRooms.map { it.toOption() }, selectedRoomId = "r-9971", onPickerIntent = {}, onSelect = {})
         }
     }
 
     @Test
     fun roomPickerNarrowedWithoutMatches() = checkEveryFrame("selector de habitación sin resultados") {
         EditorFrame {
-            RoomPickerFields(picker = RoomPicker(query = "77", typeId = "family"), rooms = pickerRooms, selectedRoomId = null, onPickerIntent = {}, onSelect = {})
+            RoomPickerFields(picker = RoomPicker(query = "77", typeId = "family"), rooms = pickerRooms.map { it.toOption() }, selectedRoomId = null, onPickerIntent = {}, onSelect = {})
+        }
+    }
+
+    // RF-ORD-03: the occupied rooms of an order, with long guests for reception and one room without a stay.
+    private val orderRoomOptions = pickerRooms.mapIndexed { index, room ->
+        room.toOption().copy(nightlyRate = null, status = null, guestName = if (index == 3) null else "María Fernanda Restrepo de la Cruz Villegas $index")
+    }
+
+    @Test
+    fun orderRoomWithGuests() = checkEveryFrame("habitación del pedido con huéspedes") {
+        val state = AddOrderState(orderRooms = orderRoomOptions, roomPicker = RoomPicker(query = "María", byGuest = true), destination = OrderDestination.Room(9_970))
+        EditorFrame { OrderRoomChoice(state = state, onIntent = {}) }
+    }
+
+    @Test
+    fun orderRoomForService() = checkEveryFrame("habitación del pedido para el mesero") {
+        val state = AddOrderState(orderRooms = orderRoomOptions.map { it.copy(guestName = null) })
+        EditorFrame { OrderRoomChoice(state = state, onIntent = {}) }
+    }
+
+    @Test
+    fun orderRoomWithoutOccupiedRooms() = checkEveryFrame("habitación del pedido sin ocupadas") {
+        EditorFrame {
+            OrderRoomChoice(state = AddOrderState(orderRooms = emptyList()), onIntent = {})
+            OrderRoomChoice(state = AddOrderState(orderRoomsFailed = true), onIntent = {})
         }
     }
 
