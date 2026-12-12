@@ -13,6 +13,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateReservationUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FindFreeRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationContextUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveUpcomingReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ReservationRequest
@@ -36,6 +37,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.room
 import com.peakdevcol.project.hotelmanagement.fakes.roomType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import com.peakdevcol.project.hotelmanagement.domain.model.takingPeople
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -65,7 +67,7 @@ class ReservationUseCasesTest {
     )
     private val ana = guest("g-ana", "Ana María Rojas")
 
-    private fun findRooms() = FindAvailableRoomsUseCase(rooms, types, taxes, reservations, settings, clock)
+    private fun findRooms() = FindAvailableRoomsUseCase(FindFreeRoomsUseCase(rooms, types, taxes, reservations, settings, clock))
 
     private fun createReservation(userId: String = "reception") =
         CreateReservationUseCase(FakeAuthRepository(userId), users, StayPlanner(rooms, types, taxes, reservations, settings, clock), reservations)
@@ -100,6 +102,15 @@ class ReservationUseCasesTest {
 
         val many = findRooms()(Stay(day("2026-11-26"), day("2026-11-27")), adults = 2, children = 1).getOrThrow()
         assertEquals(listOf(101), many.map { it.room.number }, "the double takes two people, children included")
+    }
+
+    @Test
+    fun theFreeRoomsComeWithEveryCapacityAndThePeopleOnlyNarrowThem() = runTest {
+        val free = FindFreeRoomsUseCase(rooms, types, taxes, reservations, settings, clock)(Stay(day("2026-11-26"), day("2026-11-27"))).getOrThrow()
+
+        assertEquals(listOf(101, 204), free.map { it.room.number })
+        assertEquals(listOf(101), free.takingPeople(adults = 2, children = 1).map { it.room.number })
+        assertEquals(emptyList(), free.takingPeople(adults = 0, children = 2), "a stay needs an adult")
     }
 
     @Test

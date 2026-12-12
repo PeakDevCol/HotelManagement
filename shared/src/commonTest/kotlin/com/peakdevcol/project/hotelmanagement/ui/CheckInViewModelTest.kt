@@ -9,6 +9,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FindFreeRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCheckInUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.StayPlanner
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
@@ -62,7 +63,7 @@ class CheckInViewModelTest : MainDispatcherTest() {
         return CheckInViewModel(
             reservationId = reservationId,
             loadCheckIn = LoadCheckInUseCase(preparer, reservations, guests, rooms, settings, clock),
-            findAvailableRooms = FindAvailableRoomsUseCase(rooms, types, FakeTaxRepository(), reservations, settings, clock),
+            findAvailableRooms = FindAvailableRoomsUseCase(FindFreeRoomsUseCase(rooms, types, FakeTaxRepository(), reservations, settings, clock)),
             checkIn = CheckInUseCase(preparer, guests, rooms, planner, settings, FakeCheckInRepository(reservations, rooms, guests), clock),
         )
     }

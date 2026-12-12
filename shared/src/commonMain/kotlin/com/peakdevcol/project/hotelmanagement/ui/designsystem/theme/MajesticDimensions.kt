@@ -50,6 +50,11 @@ object MajesticSizes {
     val floatingActionButtonClearance = controlLarge + MajesticSpacing.space8
 }
 
+/** How visible something is that cannot be used right now. */
+object MajesticOpacity {
+    const val disabled = 0.38f
+}
+
 internal val MajesticShapes = Shapes(
     extraSmall = RoundedCornerShape(MajesticRadius.small),
     small = RoundedCornerShape(MajesticRadius.small),

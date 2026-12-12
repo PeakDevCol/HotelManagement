@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -89,6 +90,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Majesti
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticIcon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticProgressBar
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticSwitchRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomStatusBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTextField
@@ -99,6 +101,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Section
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SectionLabel
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.initialsOf
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticOpacity
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSizes
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
@@ -270,12 +273,20 @@ private fun StayAndPeople(state: NewReservationState, onIntent: (NewReservationI
     }
 }
 
-/** RF-RES-03: the free rooms for the days and the people, each with its rate. */
+/**
+ * RF-RES-03: the free rooms for the days and the people, each with its rate. While other days are
+ * searched, the rooms of the last search stay dimmed under a thin bar instead of disappearing.
+ */
 @Composable
 private fun RoomChoice(state: NewReservationState, onIntent: (NewReservationIntent) -> Unit) {
     when (val search = state.roomSearch) {
         RoomSearch.NotAsked -> Hint(stringResource(Res.string.new_reservation_rooms_without_dates))
-        RoomSearch.Searching -> MajesticLoading(Modifier.fillMaxWidth().height(MajesticSizes.controlLarge))
+        RoomSearch.Searching -> if (state.isRefreshingRooms) {
+            MajesticProgressBar()
+            RoomList(state = state, enabled = false, onIntent = onIntent)
+        } else {
+            MajesticLoading(Modifier.fillMaxWidth().height(MajesticSizes.controlLarge))
+        }
         is RoomSearch.Failed -> Banner(
             tone = BannerTone.Danger,
             message = search.error.text(),
@@ -285,19 +296,28 @@ private fun RoomChoice(state: NewReservationState, onIntent: (NewReservationInte
         is RoomSearch.Found -> if (state.availableRooms.isEmpty()) {
             Hint(stringResource(Res.string.new_reservation_rooms_empty))
         } else {
-            ListGroup {
-                state.availableRooms.forEachIndexed { index, room ->
-                    if (index > 0) ListDivider()
-                    RoomOption(room = room, selected = room.room.id == state.roomId, onClick = { onIntent(NewReservationIntent.SelectRoom(room.room.id)) })
-                }
-            }
+            RoomList(state = state, enabled = true, onIntent = onIntent)
+        }
+    }
+}
+
+@Composable
+private fun RoomList(state: NewReservationState, enabled: Boolean, onIntent: (NewReservationIntent) -> Unit) {
+    ListGroup(modifier = if (enabled) Modifier else Modifier.alpha(MajesticOpacity.disabled)) {
+        state.listedRooms.forEachIndexed { index, room ->
+            if (index > 0) ListDivider()
+            RoomOption(
+                room = room,
+                selected = room.room.id == state.roomId,
+                onClick = if (enabled) ({ onIntent(NewReservationIntent.SelectRoom(room.room.id)) }) else null,
+            )
         }
     }
 }
 
 // RF-EST-03: a room that is not Disponible says so, since only an administrator hands it over like that.
 @Composable
-private fun RoomOption(room: AvailableRoom, selected: Boolean, onClick: () -> Unit) {
+private fun RoomOption(room: AvailableRoom, selected: Boolean, onClick: (() -> Unit)?) {
     val notReady = room.room.status.takeIf { it != RoomStatus.AVAILABLE }
     ListRow(
         title = stringResource(Res.string.new_reservation_room_title, room.room.number, room.type.name),

@@ -10,7 +10,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Tax
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateReservationUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FindFreeRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationContextUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveGuestUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SearchGuestsUseCase
@@ -45,8 +45,13 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.WalkInUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCheckInRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInFormIntent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -54,6 +59,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /** RF-RES-01 to RF-RES-03 in one screen, with decision 5A of M11. */
 class NewReservationViewModelTest : MainDispatcherTest() {
@@ -79,13 +85,14 @@ class NewReservationViewModelTest : MainDispatcherTest() {
         start: ReservationStart? = null,
         walkIn: Boolean = false,
         walkInRoomId: String? = null,
+        roomSearchDelay: Duration = Duration.ZERO,
     ): NewReservationViewModel {
         val auth = FakeAuthRepository(userId)
         val planner = StayPlanner(rooms, types, taxes, reservations, settings, clock)
         return NewReservationViewModel(
             arguments = NewReservationArguments(reservationId, start, walkIn, walkInRoomId),
             getReservationContext = GetReservationContextUseCase(auth, users, settings, clock),
-            findAvailableRooms = FindAvailableRoomsUseCase(rooms, types, taxes, reservations, settings, clock),
+            findFreeRooms = FindFreeRoomsUseCase(rooms, types, taxes, reservations, settings, clock),
             searchGuests = SearchGuestsUseCase(guests),
             saveGuest = SaveGuestUseCase(auth, guests),
             createReservation = CreateReservationUseCase(auth, users, planner, reservations),
@@ -93,6 +100,7 @@ class NewReservationViewModelTest : MainDispatcherTest() {
             modifyReservation = ModifyReservationUseCase(auth, users, planner, reservations),
             walkInGuest = WalkInUseCase(CheckInPreparer(auth, users, guests), planner, settings, checkIns, clock),
             guestSearchDelay = Duration.ZERO,
+            roomSearchDelay = roomSearchDelay,
         )
     }
 
@@ -126,6 +134,22 @@ class NewReservationViewModelTest : MainDispatcherTest() {
 
         assertEquals(listOf(101), viewModel.state.value.availableRooms.map { it.room.number })
         assertNull(viewModel.state.value.roomId, "the double no longer takes everyone")
+    }
+
+    @Test
+    fun thePeopleNarrowTheFreeRoomsWithoutReadingAgain() {
+        val viewModel = viewModel()
+        viewModel.onIntent(NewReservationIntent.DatesChosen(nov22, nov24))
+        assertEquals(1, reservations.nightReads)
+
+        viewModel.onIntent(NewReservationIntent.AdultsChange(3))
+        assertEquals(listOf(101), viewModel.state.value.availableRooms.map { it.room.number })
+        viewModel.onIntent(NewReservationIntent.AdultsChange(2))
+        viewModel.onIntent(NewReservationIntent.ChildrenChange(1))
+        viewModel.onIntent(NewReservationIntent.ChildrenChange(0))
+
+        assertEquals(listOf(101, 204), viewModel.state.value.availableRooms.map { it.room.number })
+        assertEquals(1, reservations.nightReads, "the days did not change")
     }
 
     @Test
@@ -344,6 +368,54 @@ class NewReservationViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(NewReservationIntent.NightsChange(3))
 
         assertEquals(Stay(day("2026-11-22"), day("2026-11-25")), viewModel.state.value.stay)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aRunOfTapsOnTheNightsSearchesOnceAfterThePauseWithTheLastRoomsInSight() {
+        val scheduler = TestCoroutineScheduler()
+        Dispatchers.setMain(UnconfinedTestDispatcher(scheduler))
+        val viewModel = viewModel(walkIn = true, walkInRoomId = "r-204", roomSearchDelay = 400.milliseconds)
+        assertEquals(1, reservations.nightReads)
+
+        viewModel.onIntent(NewReservationIntent.NightsChange(2))
+        viewModel.onIntent(NewReservationIntent.NightsChange(3))
+        viewModel.onIntent(NewReservationIntent.NightsChange(4))
+        scheduler.advanceTimeBy(399.milliseconds)
+
+        val searching = viewModel.state.value
+        assertEquals(1, reservations.nightReads, "no read before the pause")
+        assertTrue(searching.isRefreshingRooms)
+        assertEquals(listOf(101, 204), searching.listedRooms.map { it.room.number })
+        assertEquals(emptyList(), searching.availableRooms, "nothing is chosen until the new days are read")
+        assertEquals("r-204", searching.roomId)
+
+        scheduler.advanceUntilIdle()
+
+        val found = viewModel.state.value
+        assertEquals(2, reservations.nightReads)
+        assertEquals(Stay(day("2026-11-22"), day("2026-11-26")), found.stay)
+        assertFalse(found.isRefreshingRooms)
+        assertEquals(listOf(101, 204), found.availableRooms.map { it.room.number })
+        assertEquals("r-204", found.roomId)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun morePeopleDuringASearchLeaveTheChosenRoomToItsResult() {
+        val scheduler = TestCoroutineScheduler()
+        Dispatchers.setMain(UnconfinedTestDispatcher(scheduler))
+        val viewModel = viewModel(walkIn = true, walkInRoomId = "r-204", roomSearchDelay = 400.milliseconds)
+
+        viewModel.onIntent(NewReservationIntent.NightsChange(2))
+        viewModel.onIntent(NewReservationIntent.AdultsChange(3))
+        assertEquals("r-204", viewModel.state.value.roomId)
+        assertEquals(listOf(101), viewModel.state.value.listedRooms.map { it.room.number })
+
+        scheduler.advanceUntilIdle()
+
+        assertNull(viewModel.state.value.roomId, "the double does not take three")
+        assertEquals(listOf(101), viewModel.state.value.availableRooms.map { it.room.number })
     }
 
     @Test

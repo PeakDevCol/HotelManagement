@@ -191,6 +191,7 @@ import com.peakdevcol.project.hotelmanagement.ui.schedules.SchedulesState
 import com.peakdevcol.project.hotelmanagement.ui.settings.SettingsContent
 import com.peakdevcol.project.hotelmanagement.ui.settings.SettingsState
 import com.peakdevcol.project.hotelmanagement.domain.model.AvailableRoom
+import com.peakdevcol.project.hotelmanagement.domain.model.MAX_ROOM_CAPACITY
 import com.peakdevcol.project.hotelmanagement.domain.model.DocumentType
 import com.peakdevcol.project.hotelmanagement.domain.model.Guest
 import com.peakdevcol.project.hotelmanagement.domain.model.GuestError
@@ -1631,7 +1632,7 @@ class ScreensLayoutTest {
         documentType = DocumentType.PASSPORT,
         documentNumber = "AB1234567890",
     )
-    private val suite = RoomType("suite", "Suite presidencial con jacuzzi y vista al mar", capacity = 12, baseRate = 1_284_000, taxId = "vat")
+    private val suite = RoomType("suite", "Suite presidencial con jacuzzi y vista al mar", capacity = MAX_ROOM_CAPACITY, baseRate = 1_284_000, taxId = "vat")
     private val freeRooms = listOf(
         AvailableRoom(Room("r-1204", 1204, "suite", floor = 12), suite, nightlyRate = 1_284_000, taxRate = 1_900),
         AvailableRoom(Room("r-9999", 9999, "suite", floor = 99), suite, nightlyRate = 1_284_000, taxRate = 1_900),
@@ -1802,6 +1803,26 @@ class ScreensLayoutTest {
                 roomId = "r-1204",
                 guest = longGuest,
                 rateText = "1284000",
+            ),
+            onIntent = {},
+            onBack = {},
+        )
+    }
+
+    @Test
+    fun newReservationSearchingOtherNights() = checkEveryFrame("nueva reserva buscando otras noches") {
+        NewReservationContent(
+            state = NewReservationState(
+                isStarting = false,
+                today = CalendarDate(2026, 12, 28),
+                walkIn = true,
+                stay = longStay,
+                adults = 12,
+                children = 8,
+                roomSearch = RoomSearch.Searching,
+                previousRooms = freeRooms,
+                roomId = "r-1204",
+                guest = longGuest,
             ),
             onIntent = {},
             onBack = {},
