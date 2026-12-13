@@ -86,6 +86,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.OrderListing
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderState
 import com.peakdevcol.project.hotelmanagement.domain.model.Payment
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
+import com.peakdevcol.project.hotelmanagement.domain.model.OrderOwnerFilter
+import com.peakdevcol.project.hotelmanagement.domain.model.OrderFilter
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingCollection
 import com.peakdevcol.project.hotelmanagement.domain.model.Product
 import com.peakdevcol.project.hotelmanagement.domain.model.ProductSales
@@ -457,6 +459,22 @@ class ScreensLayoutTest {
             ),
             onIntent = {},
             orderDetail = { OrderDetailContent(state = detailState, onIntent = {}, onBack = null, onAddProducts = {}) },
+            onBack = {},
+        )
+    }
+
+    // RF-CUR-02 with the decision of 2026-12-13: one chip marked in each filter, with the line between them.
+    @Test
+    fun ordersFilteredByOwnerAndState() = checkEveryFrame("pedidos filtrados por dueño y estado") {
+        CurrentOrdersContent(
+            state = CurrentOrdersState(
+                isLoading = false,
+                orders = listOf(OrderListing(roomOrder, employeeName, isMine = true)),
+                filter = OrderFilter(owner = OrderOwnerFilter.MINE, state = OrderState.IN_PROGRESS),
+                now = now,
+            ),
+            onIntent = {},
+            orderDetail = {},
             onBack = {},
         )
     }
