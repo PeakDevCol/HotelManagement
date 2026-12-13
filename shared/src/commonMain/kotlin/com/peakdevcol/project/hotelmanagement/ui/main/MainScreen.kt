@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -264,16 +265,22 @@ private fun MainNavHost(
                 onBack = backToMore(AppSection.RESERVATIONS),
             )
         }
-        composable<StayRoute> { entry -> StayScreen(reservationId = entry.toRoute<StayRoute>().reservationId, onBack = back) }
-        composable<CheckInRoute> { entry -> CheckInScreen(reservationId = entry.toRoute<CheckInRoute>().reservationId, onBack = back) }
+        composable<StayRoute> { entry ->
+            val route = entry.toRoute<StayRoute>()
+            StayScreen(reservationId = route.reservationId, chargeArrival = route.chargeArrival, onBack = back)
+        }
+        composable<CheckInRoute> { entry ->
+            CheckInScreen(reservationId = entry.toRoute<CheckInRoute>().reservationId, onBack = back, onCheckedIn = { reservationId -> navController.openArrivalStay(reservationId, entry) })
+        }
         composable<NewReservationRoute> { entry ->
             val route = entry.toRoute<NewReservationRoute>()
             val checkIn = route.checkIn?.let(CalendarDate::parse)
             val start = if (route.roomId != null && checkIn != null) ReservationStart(route.roomId, checkIn) else null
+            val onCheckedIn = { reservationId: String -> navController.openArrivalStay(reservationId, entry) }
             if (route.walkIn) {
-                NewReservationScreen(onBack = back, walkIn = true, walkInRoomId = route.roomId)
+                NewReservationScreen(onBack = back, walkIn = true, walkInRoomId = route.roomId, onCheckedIn = onCheckedIn)
             } else {
-                NewReservationScreen(onBack = back, start = start)
+                NewReservationScreen(onBack = back, start = start, onCheckedIn = onCheckedIn)
             }
         }
         composable<ChangeReservationRoute> { entry -> NewReservationScreen(onBack = back, reservationId = entry.toRoute<ChangeReservationRoute>().reservationId) }
@@ -361,6 +368,13 @@ private fun NavHostController.openSection(route: Any, navigation: AppNavigation,
         popUpTo(navigation.startSection.route()) { saveState = true }
         launchSingleTop = true
         this.restoreState = restoreState
+    }
+}
+
+// Decision 5A of 2026-12-12: the check-in is left behind, so going back from the stay returns to where it started.
+private fun NavHostController.openArrivalStay(reservationId: String, checkIn: NavBackStackEntry) {
+    navigate(StayRoute(reservationId, chargeArrival = true)) {
+        popUpTo(checkIn.destination.id) { inclusive = true }
     }
 }
 

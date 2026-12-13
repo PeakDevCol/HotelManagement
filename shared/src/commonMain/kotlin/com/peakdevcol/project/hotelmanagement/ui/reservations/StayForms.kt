@@ -3,11 +3,15 @@ package com.peakdevcol.project.hotelmanagement.ui.reservations
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 
-/** RF-EST-09: a payment of the stay being typed. The method is chosen each time, so a transfer is never taken for cash. */
+/**
+ * RF-EST-09: a payment of the stay being typed. The method is chosen each time, so a transfer is
+ * never taken for cash. [atArrival] when it opens by itself right after the check-in (decision 5A of 2026-12-12).
+ */
 data class StayPaymentForm(
     val amountDigits: String,
     val method: PaymentMethod? = null,
     val error: ReservationError? = null,
+    val atArrival: Boolean = false,
 ) {
     val amount: Long? get() = amountDigits.toLongOrNull()
 }
@@ -22,8 +26,17 @@ data class RefundForm(
     val amount: Long? get() = amountDigits.toLongOrNull()
 }
 
-/** RF-EST-07: the check-out being confirmed. The reason is only for an administrator who lets the guest leave owing. */
-data class CheckOutForm(val reason: String = "", val error: ReservationError? = null)
+/**
+ * RF-EST-07: the check-out being confirmed. With a balance, the method it is charged with (decisions
+ * 1A and 3A of 2026-12-12); or, [withoutCharge], the reason of an administrator who lets the guest
+ * leave owing (decision 6A).
+ */
+data class CheckOutForm(
+    val method: PaymentMethod? = null,
+    val withoutCharge: Boolean = false,
+    val reason: String = "",
+    val error: ReservationError? = null,
+)
 
 /** RF-EST-05: the nights the stay will have, chosen with the stepper, and why the last change failed. */
 data class StayDatesForm(val nights: Int, val error: ReservationError? = null)

@@ -29,11 +29,20 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpac
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.icon
 import com.peakdevcol.project.hotelmanagement.ui.main.LocalWideWindow
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerTone
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticProgressBar
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerFields
+import com.peakdevcol.project.hotelmanagement.resources.destination_rooms_empty
+import com.peakdevcol.project.hotelmanagement.resources.destination_rooms_failed
 
 /** RF-ORD-03: a room or a table with its number, the pool or the bar with an optional one, or "Otro". */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DestinationSheet(draft: DestinationDraft, onIntent: (AddOrderIntent) -> Unit) {
+fun DestinationSheet(draft: DestinationDraft, state: AddOrderState, onIntent: (AddOrderIntent) -> Unit) {
     val kind = draft.kind
     TaskSheet(
         title = stringResource(Res.string.destination_sheet_title),
@@ -54,6 +63,10 @@ fun DestinationSheet(draft: DestinationDraft, onIntent: (AddOrderIntent) -> Unit
                 )
             }
         }
+        if (kind == DestinationKind.ROOM) {
+            OrderRoomChoice(state = state, onIntent = onIntent)
+            return@TaskSheet
+        }
         if (kind != null && kind.number != DestinationNumber.NONE) {
             MajesticTextField(
                 value = draft.numberText,
@@ -70,6 +83,33 @@ fun DestinationSheet(draft: DestinationDraft, onIntent: (AddOrderIntent) -> Unit
             size = ButtonSize.Large,
             enabled = draft.destination != null,
             modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * RF-ORD-03 with the decision of 2026-12-12: the occupied rooms, with their guest for reception and
+ * the administrators (RNF-14). Choosing one closes the sheet, so there is no number to mistype.
+ */
+@Composable
+internal fun OrderRoomChoice(state: AddOrderState, onIntent: (AddOrderIntent) -> Unit) {
+    val rooms = state.orderRooms
+    when {
+        state.orderRoomsFailed -> Banner(tone = BannerTone.Danger, message = stringResource(Res.string.destination_rooms_failed))
+        rooms == null -> MajesticProgressBar()
+        rooms.isEmpty() -> Text(
+            text = stringResource(Res.string.destination_rooms_empty),
+            style = MajesticTheme.typography.body,
+            color = MajesticTheme.colors.inkMuted,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        else -> RoomPickerFields(
+            picker = state.roomPicker,
+            rooms = rooms,
+            selectedRoomId = state.chosenRoomId,
+            onPickerIntent = { onIntent(AddOrderIntent.DestinationRoomPicker(it)) },
+            onSelect = { onIntent(AddOrderIntent.SelectDestinationRoom(it)) },
         )
     }
 }

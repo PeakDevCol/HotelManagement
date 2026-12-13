@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import com.peakdevcol.project.hotelmanagement.domain.model.AvailableRoom
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
 import com.peakdevcol.project.hotelmanagement.domain.model.status
 import com.peakdevcol.project.hotelmanagement.resources.Res
@@ -37,6 +37,8 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpac
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
 import com.peakdevcol.project.hotelmanagement.ui.main.LocalWideWindow
 import org.jetbrains.compose.resources.stringResource
+import com.peakdevcol.project.hotelmanagement.resources.room_picker_not_found_by_guest
+import com.peakdevcol.project.hotelmanagement.resources.room_picker_search_by_guest
 
 /**
  * RF-RES-03: the one line a form keeps for the room, however many the hotel has. It shows the
@@ -44,10 +46,10 @@ import org.jetbrains.compose.resources.stringResource
  * While not [enabled], as while other days are searched, it cannot be touched.
  */
 @Composable
-fun RoomField(chosen: AvailableRoom?, prompt: String, summary: String, enabled: Boolean, onClick: () -> Unit) {
+fun RoomField(chosen: RoomOption?, prompt: String, summary: String, enabled: Boolean, onClick: () -> Unit) {
     ListGroup(modifier = if (enabled) Modifier else Modifier.alpha(MajesticOpacity.disabled)) {
         ListRow(
-            title = chosen?.let { stringResource(Res.string.new_reservation_room_title, it.room.number, it.type.name) } ?: prompt,
+            title = chosen?.let { stringResource(Res.string.new_reservation_room_title, it.number, it.typeName) } ?: prompt,
             subtitle = summary,
             leading = {
                 MajesticIcon(icon = if (chosen != null) MajesticIcons.roomFilled else MajesticIcons.room, contentDescription = null, tint = MajesticTheme.colors.inkMuted)
@@ -71,7 +73,7 @@ fun RoomPickerSheet(
     title: String,
     subtitle: String,
     picker: RoomPicker,
-    rooms: List<AvailableRoom>,
+    rooms: List<RoomOption>,
     selectedRoomId: String?,
     onPickerIntent: (RoomPickerIntent) -> Unit,
     onSelect: (String) -> Unit,
@@ -87,15 +89,16 @@ fun RoomPickerSheet(
 }
 
 /**
- * What the selector shows, apart from the sheet, so the layout tests can draw it. The state of
- * each room shows only when one of them is not Disponible, as for an administrator at the front
- * desk (RF-EST-03), and then on every tile, so the rows stay even.
+ * What the selector shows, apart from the sheet, so it also goes inside other sheets and the
+ * layout tests can draw it. The state of each room shows only when one of them is not Disponible,
+ * as for an administrator at the front desk (RF-EST-03), and then on every tile, so the rows stay
+ * even; the same goes for the guests (RF-ORD-03).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RoomPickerFields(
     picker: RoomPicker,
-    rooms: List<AvailableRoom>,
+    rooms: List<RoomOption>,
     selectedRoomId: String?,
     onPickerIntent: (RoomPickerIntent) -> Unit,
     onSelect: (String) -> Unit,
@@ -103,8 +106,11 @@ internal fun RoomPickerFields(
     SearchField(
         query = picker.query,
         onQueryChange = { onPickerIntent(RoomPickerIntent.QueryChange(it)) },
-        placeholder = stringResource(Res.string.room_picker_search),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        placeholder = stringResource(if (picker.byGuest) Res.string.room_picker_search_by_guest else Res.string.room_picker_search),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (picker.byGuest) KeyboardType.Text else KeyboardType.Number,
+            capitalization = if (picker.byGuest) KeyboardCapitalization.Words else KeyboardCapitalization.None,
+        ),
         modifier = Modifier.fillMaxWidth(),
     )
     val types = rooms.typeCounts()
@@ -119,12 +125,12 @@ internal fun RoomPickerFields(
                 count = rooms.size,
                 onClick = { onPickerIntent(RoomPickerIntent.TypeSelect(null)) },
             )
-            types.forEach { (type, count) ->
+            types.forEach { (typeId, typeName, count) ->
                 MajesticChip(
-                    text = type.name,
-                    selected = picker.typeId == type.id,
+                    text = typeName,
+                    selected = picker.typeId == typeId,
                     count = count,
-                    onClick = { onPickerIntent(RoomPickerIntent.TypeSelect(type.id)) },
+                    onClick = { onPickerIntent(RoomPickerIntent.TypeSelect(typeId)) },
                 )
             }
         }
@@ -132,7 +138,7 @@ internal fun RoomPickerFields(
     val shown = picker.narrow(rooms)
     if (shown.isEmpty()) {
         Text(
-            text = stringResource(Res.string.room_picker_not_found),
+            text = stringResource(if (picker.byGuest) Res.string.room_picker_not_found_by_guest else Res.string.room_picker_not_found),
             style = MajesticTheme.typography.body,
             color = MajesticTheme.colors.inkMuted,
             maxLines = 3,
@@ -140,15 +146,17 @@ internal fun RoomPickerFields(
         )
         return
     }
-    val showsStatus = rooms.any { it.room.status != RoomStatus.AVAILABLE }
+    val showsStatus = rooms.any { it.status != null && it.status != RoomStatus.AVAILABLE }
+    val showsGuests = rooms.any { it.guestName != null }
     TileGrid(items = shown, minTileWidth = RoomChoiceTileMinWidth) { room ->
         RoomChoiceTile(
-            number = room.room.number,
-            typeName = room.type.name,
+            number = room.number,
+            typeName = room.typeName,
             nightlyRate = room.nightlyRate,
-            selected = room.room.id == selectedRoomId,
-            onClick = { onSelect(room.room.id) },
-            status = room.room.status.takeIf { showsStatus },
+            selected = room.roomId == selectedRoomId,
+            onClick = { onSelect(room.roomId) },
+            status = room.status.takeIf { showsStatus },
+            label = if (showsGuests) room.guestName.orEmpty() else null,
         )
     }
 }

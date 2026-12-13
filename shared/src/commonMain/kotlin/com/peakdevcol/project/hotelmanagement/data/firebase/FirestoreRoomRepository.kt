@@ -1,8 +1,10 @@
 package com.peakdevcol.project.hotelmanagement.data.firebase
 
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.RoomDto
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.code
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toRoom
+import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.domain.model.Room
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import dev.gitlive.firebase.firestore.FirebaseFirestore
@@ -22,6 +24,11 @@ internal class FirestoreRoomRepository(
     // reached the server yet is estimated, so the board says when it was marked right away.
     override fun observeRooms(): Flow<List<Room>> =
         rooms.snapshots.map { snapshot -> snapshot.documents.map { it.data<RoomDto>(ServerTimestampBehavior.ESTIMATE).toRoom(it.id) } }
+
+    // RNF-12: only while an order's room is being chosen, and only the occupied ones.
+    override fun observeOccupiedRooms(): Flow<List<Room>> =
+        rooms.where { ROOM_OCCUPANCY_FIELD equalTo Occupancy.OCCUPIED.code() }
+            .snapshots.map { snapshot -> snapshot.documents.map { it.data<RoomDto>(ServerTimestampBehavior.ESTIMATE).toRoom(it.id) } }
 
     override suspend fun create(room: Room): Result<Unit> = roomWrite(serverWait) {
         rooms.document(room.id).set(room.toDto())

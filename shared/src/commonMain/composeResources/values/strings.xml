@@ -969,6 +969,17 @@
     <string name="room_picker_search">Buscar por número</string>
     <string name="room_picker_all_types">Todas</string>
     <string name="room_picker_not_found">Ninguna habitación empieza por ese número.</string>
+    <string name="room_picker_search_by_guest">Buscar por número o huésped</string>
+    <string name="report_pick_room">Elige la habitación</string>
+    <string name="report_rooms_loading">Cargando las habitaciones…</string>
+    <string name="report_rooms_failed">No se pudieron cargar las habitaciones. Revisa la conexión.</string>
+    <plurals name="report_rooms_count">
+        <item quantity="one">%1$d habitación activa</item>
+        <item quantity="other">%1$d habitaciones activas</item>
+    </plurals>
+    <string name="destination_rooms_empty">No hay habitaciones ocupadas. Un pedido a la habitación solo va a una que tenga huésped.</string>
+    <string name="destination_rooms_failed">No se pudieron cargar las habitaciones ocupadas. Revisa la conexión y vuelve a abrir el destino.</string>
+    <string name="room_picker_not_found_by_guest">Ninguna habitación ni huésped coincide con la búsqueda.</string>
     <string name="new_reservation_guest">Huésped</string>
     <string name="new_reservation_guest_search">Buscar por nombre o documento</string>
     <string name="new_reservation_guest_not_found">Ningún huésped coincide. Créalo con su nombre y su teléfono.</string>
@@ -1163,11 +1174,16 @@
     <string name="check_out_early">Sale antes de lo previsto: la estadía queda en %1$s, por %2$s.</string>
     <string name="check_out_late">Debía salir el %1$s: las noches extra no se cobran.</string>
     <string name="check_out_credit">Pagó %1$s de más. Un administrador registra la devolución antes del check-out.</string>
-    <string name="check_out_balance">Queda un saldo de %1$s. Registra el pago antes del check-out.</string>
     <string name="check_out_balance_admin">Queda un saldo de %1$s. Puedes autorizar la salida con un motivo.</string>
     <string name="check_out_reason">Por qué sale con saldo pendiente</string>
     <string name="check_out_reason_error">Escribe por qué sale con saldo pendiente.</string>
     <string name="check_out_done">Check-out de %1$s. La habitación %2$d queda por limpiar.</string>
+    <string name="check_out_charged_done">Se cobraron %1$s y se hizo el check-out de %2$s. La habitación %3$d queda por limpiar.</string>
+    <string name="check_out_charge_label">Saldo por cobrar</string>
+    <string name="check_out_charge_and_leave">Cobrar %1$s y hacer check-out</string>
+    <string name="check_out_without_charge">Hacer check-out sin cobrar</string>
+    <string name="stay_arrival_charge">Cobro de llegada</string>
+    <string name="stay_arrival_charge_later">Cobrar después</string>
     <string name="refund_amount_help">Hasta %1$s, lo que pagó.</string>
     <string name="refund_reason">Motivo de la devolución</string>
     <string name="refund_reason_error">Escribe el motivo de la devolución.</string>
@@ -1178,6 +1194,7 @@
     <string name="reservation_error_invalid_refund_amount">La devolución debe ser de $1 hasta lo pagado.</string>
     <string name="reservation_error_balance_not_settled">Queda un saldo de %1$s. Registra el pago antes del check-out.</string>
     <string name="reservation_error_credit_to_refund">Pagó %1$s de más: primero se registra la devolución.</string>
+    <string name="reservation_error_paid_but_not_checked_out">Se registró el pago de %1$s, pero el check-out no se hizo: %2$s</string>
     <!-- M12: extend or shorten and room change (RF-EST-05 and RF-EST-06) -->
     <string name="stay_change_dates">Cambiar salida</string>
     <string name="stay_change_room">Cambiar habitación</string>

@@ -123,11 +123,13 @@ fun RoomTile(
 fun RoomChoiceTile(
     number: Int,
     typeName: String,
-    nightlyRate: Long,
+    nightlyRate: Long?,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     status: RoomStatus? = null,
+    /** A line of its own, like the guest in the room; empty keeps its height so the rows stay even. */
+    label: String? = null,
 ) {
     val colors = MajesticTheme.colors
     val typography = MajesticTheme.typography
@@ -163,16 +165,19 @@ fun RoomChoiceTile(
             Text(text = typeName, style = typography.caption, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Down to the smallest letter of the system, so even the largest rate fits three tiles on a
             // phone, keeping the height of the full line so the rows stay even.
-            val rateHeight = with(LocalDensity.current) { typography.label.lineHeight.toDp() }
-            Box(modifier = Modifier.heightIn(min = rateHeight), contentAlignment = Alignment.CenterStart) {
-                AmountText(
-                    amount = nightlyRate,
-                    style = typography.label.copy(fontFeatureSettings = "tnum"),
-                    color = colors.ink,
-                    minFontSize = typography.overline.fontSize,
-                    textAlign = TextAlign.Start,
-                )
+            if (nightlyRate != null) {
+                val rateHeight = with(LocalDensity.current) { typography.label.lineHeight.toDp() }
+                Box(modifier = Modifier.heightIn(min = rateHeight), contentAlignment = Alignment.CenterStart) {
+                    AmountText(
+                        amount = nightlyRate,
+                        style = typography.label.copy(fontFeatureSettings = "tnum"),
+                        color = colors.ink,
+                        minFontSize = typography.overline.fontSize,
+                        textAlign = TextAlign.Start,
+                    )
+                }
             }
+            if (label != null) TileLine(text = label, color = colors.ink)
             if (status != null) {
                 val look = status.look()
                 Row(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space1), verticalAlignment = Alignment.CenterVertically) {
@@ -184,7 +189,10 @@ fun RoomChoiceTile(
     }
 }
 
-/** A line of a [RoomTile] that keeps its height without text, hidden from screen readers then. */
+/**
+ * A line of a tile that keeps its height without text, hidden from screen readers then. It takes
+ * the width of the tile, so an empty line is not a node of no size.
+ */
 @Composable
 private fun TileLine(text: String?, color: Color) {
     Text(
@@ -194,7 +202,7 @@ private fun TileLine(text: String?, color: Color) {
         maxLines = 1,
         minLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = if (text.isNullOrEmpty()) Modifier.clearAndSetSemantics {} else Modifier,
+        modifier = Modifier.fillMaxWidth().then(if (text.isNullOrEmpty()) Modifier.clearAndSetSemantics {} else Modifier),
     )
 }
 

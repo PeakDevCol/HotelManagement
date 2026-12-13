@@ -19,7 +19,6 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
 import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
 import com.peakdevcol.project.hotelmanagement.resources.Res
-import com.peakdevcol.project.hotelmanagement.resources.check_out_balance
 import com.peakdevcol.project.hotelmanagement.resources.check_out_balance_admin
 import com.peakdevcol.project.hotelmanagement.resources.check_out_credit
 import com.peakdevcol.project.hotelmanagement.resources.check_out_early
@@ -38,6 +37,8 @@ import com.peakdevcol.project.hotelmanagement.resources.stay_refund
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.label
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerTone
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AmountRow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonSize
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FieldLabel
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
@@ -47,6 +48,9 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MoneyFi
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
 import org.jetbrains.compose.resources.stringResource
+import com.peakdevcol.project.hotelmanagement.resources.check_out_charge_and_leave
+import com.peakdevcol.project.hotelmanagement.resources.check_out_charge_label
+import com.peakdevcol.project.hotelmanagement.resources.check_out_without_charge
 
 /**
  * RF-EST-07 with decisions 9A and 10A of M12 and 3A of its third PR: what leaving now means, what
@@ -70,7 +74,10 @@ internal fun CheckOutFields(state: StayState, onIntent: (StayIntent) -> Unit) {
                 MajesticButton(text = stringResource(Res.string.stay_refund), onClick = { onIntent(StayIntent.StartRefund) }, style = ButtonStyle.Outline)
             }
         }
-        is CheckOutBlocker.Balance -> if (state.byAdministrator) {
+        is CheckOutBlocker.Balance -> if (!form.withoutCharge) {
+            CheckOutChargeFields(state = state, amount = blocker.amount, form = form, onIntent = onIntent)
+            return
+        } else {
             Banner(tone = BannerTone.Warning, message = stringResource(Res.string.check_out_balance_admin, formatPesos(blocker.amount)))
             MajesticTextField(
                 value = form.reason,
@@ -82,8 +89,6 @@ internal fun CheckOutFields(state: StayState, onIntent: (StayIntent) -> Unit) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth(),
             )
-        } else {
-            Banner(tone = BannerTone.Warning, message = stringResource(Res.string.check_out_balance, formatPesos(blocker.amount)))
         }
         null -> Unit
     }
@@ -95,6 +100,44 @@ internal fun CheckOutFields(state: StayState, onIntent: (StayIntent) -> Unit) {
         onConfirm = { onIntent(StayIntent.ConfirmCheckOut) },
         onIntent = onIntent,
     )
+}
+
+/**
+ * Decisions 1A, 3A and 6A of 2026-12-12: with a balance, the check-out charges it first, with the
+ * method chosen each time. An administrator may still let the guest leave owing, with a reason.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CheckOutChargeFields(state: StayState, amount: Long, form: CheckOutForm, onIntent: (StayIntent) -> Unit) {
+    AmountRow(label = stringResource(Res.string.check_out_charge_label), amount = amount, emphasized = true)
+    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+        FieldLabel(text = stringResource(Res.string.payment_form_method))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+            PaymentMethod.entries.forEach { method ->
+                MajesticChip(text = stringResource(method.label()), selected = form.method == method, onClick = { onIntent(StayIntent.CheckOutMethodSelect(method)) })
+            }
+        }
+    }
+    form.error?.let { error -> Banner(tone = BannerTone.Danger, message = error.text()) }
+    MajesticButton(
+        text = stringResource(Res.string.check_out_charge_and_leave, formatPesos(amount)),
+        onClick = { onIntent(StayIntent.ConfirmCheckOut) },
+        size = ButtonSize.Large,
+        enabled = state.canConfirmCheckOut,
+        loading = state.isSaving,
+        maxLines = 2,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2, Alignment.End)) {
+        if (state.byAdministrator) {
+            MajesticButton(
+                text = stringResource(Res.string.check_out_without_charge),
+                onClick = { onIntent(StayIntent.CheckOutWithoutChargeChange(true)) },
+                style = ButtonStyle.Text,
+            )
+        }
+        MajesticButton(text = stringResource(Res.string.payment_form_back), onClick = { onIntent(StayIntent.DismissForm) }, style = ButtonStyle.Text)
+    }
 }
 
 /** Decision 10A of M12 with 4A of its third PR: an administrator gives back from $1 up to what was paid, with a reason. */

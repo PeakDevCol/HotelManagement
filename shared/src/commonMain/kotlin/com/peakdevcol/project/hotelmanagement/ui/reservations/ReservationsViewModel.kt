@@ -126,6 +126,9 @@ sealed interface ReservationsIntent {
 
     /** RF-EST-01. */
     data object CheckIn : ReservationsIntent
+
+    /** Decision of 2026-12-12: the check-in straight from an arrival of "Hoy", without opening the reservation. */
+    data class CheckInArrival(val reservationId: String) : ReservationsIntent
     data object Retry : ReservationsIntent
 
     /** RF-RES-04. */
@@ -194,6 +197,7 @@ class ReservationsViewModel(
             ReservationsIntent.DismissCancel -> _state.update { it.copy(cancelReason = null, closeError = null) }
             ReservationsIntent.MarkNoShow -> markOpenAsNoShow()
             ReservationsIntent.CheckIn -> checkInOpen()
+            is ReservationsIntent.CheckInArrival -> checkInArrival(intent.reservationId)
             ReservationsIntent.Retry -> {
                 listenToUpcoming()
                 listenToToday()
@@ -301,6 +305,11 @@ class ReservationsViewModel(
         if (!state.canCheckInOpen) return
         close()
         _effects.trySend(ReservationsEffect.NavigateToCheckIn(reservation.id))
+    }
+
+    private fun checkInArrival(reservationId: String) {
+        val arrival = _state.value.today?.arrivals?.firstOrNull { it.reservation.id == reservationId } ?: return
+        _effects.trySend(ReservationsEffect.NavigateToCheckIn(arrival.reservation.id))
     }
 
     private fun cancel() {

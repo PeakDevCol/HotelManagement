@@ -15,6 +15,8 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCa
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
+import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeAndCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindFreeRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
@@ -73,17 +75,21 @@ class StayViewModelTest : MainDispatcherTest() {
     private val checkOuts = FakeCheckOutRepository(reservations, rooms)
     private val changes = FakeStayChangeRepository(reservations, rooms)
 
-    private fun viewModel(userId: String = "reception"): StayViewModel {
+    private fun viewModel(userId: String = "reception", chargeArrival: Boolean = false): StayViewModel {
         val preparer = CheckInPreparer(FakeAuthRepository(userId), users, FakeGuestRepository())
         val payments = FakeStayPaymentRepository(reservations)
         val planner = StayPlanner(rooms, types, FakeTaxRepository(), reservations, settings, clock)
+        val registerStayPayment = RegisterStayPaymentUseCase(preparer, payments, clock)
+        val checkOut = CheckOutUseCase(preparer, settings, checkOuts, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), clock)
         return StayViewModel(
             reservationId = "pedro",
+            chargeArrival = chargeArrival,
             observeStay = ObserveStayUseCase(preparer, reservations, FakeOrderRepository(), settings, clock),
             loadReservationHistory = LoadReservationHistoryUseCase(reservations, users),
-            registerStayPayment = RegisterStayPaymentUseCase(preparer, payments, clock),
+            registerStayPayment = registerStayPayment,
             registerRefund = RegisterRefundUseCase(preparer, payments, clock),
-            checkOut = CheckOutUseCase(preparer, settings, checkOuts, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), clock),
+            checkOut = checkOut,
+            chargeAndCheckOut = ChargeAndCheckOutUseCase(settings, registerStayPayment, checkOut, clock),
             findAvailableRooms = FindAvailableRoomsUseCase(FindFreeRoomsUseCase(rooms, types, FakeTaxRepository(), reservations, settings, clock)),
             changeCheckOut = ChangeCheckOutUseCase(preparer, planner, settings, changes, clock),
             changeRoom = ChangeRoomUseCase(preparer, rooms, types, planner, settings, changes, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), clock),
@@ -142,19 +148,68 @@ class StayViewModelTest : MainDispatcherTest() {
     // ---- RF-EST-07 with decision 9A
 
     @Test
-    fun receptionDoesNotCheckOutAGuestWhoOwes() {
+    fun receptionDoesNotCheckOutAGuestWhoOwesWithoutCharging() {
         val viewModel = viewModel()
         viewModel.onIntent(StayIntent.StartCheckOut)
 
         assertEquals(CheckOutBlocker.Balance(100_000), viewModel.state.value.blocker, "leaving today, one night is charged")
-        assertFalse(viewModel.state.value.canConfirmCheckOut)
+        assertFalse(viewModel.state.value.canConfirmCheckOut, "the charge needs its method (decision 3A of 2026-12-12)")
+
+        viewModel.onIntent(StayIntent.CheckOutWithoutChargeChange(true))
+
+        assertFalse(viewModel.state.value.checkOutForm!!.withoutCharge, "only an administrator lets a guest leave owing")
+        assertEquals(100_000, viewModel.state.value.checkOutCharge)
+    }
+
+    // ---- RF-EST-07 and RF-EST-09 with decisions 1A, 4A and 6A of 2026-12-12
+
+    @Test
+    fun receptionChargesTheBalanceAndChecksOutInOneStep() = runTest {
+        val viewModel = viewModel()
+        viewModel.onIntent(StayIntent.StartCheckOut)
+        viewModel.onIntent(StayIntent.CheckOutMethodSelect(PaymentMethod.TRANSFER))
+        assertTrue(viewModel.state.value.canConfirmCheckOut)
+
+        viewModel.onIntent(StayIntent.ConfirmCheckOut)
+
+        assertEquals(StayEffect.ChargedAndCheckedOut("Pedro Ruiz", 101, 100_000), viewModel.effects.first())
+        val stored = reservations.reservations.value.single()
+        assertEquals(ReservationState.CHECKED_OUT, stored.state)
+        assertEquals(100_000, stored.paidAmount)
+        assertEquals(0, stored.balance)
+        assertFalse(viewModel.state.value.isOver, "checked out here, not on another device")
+    }
+
+    @Test
+    fun aCheckOutThatFailsAfterTheChargeLeavesTheStayPaidAndOnlyTheCheckOutMissing() {
+        checkOuts.failure = ReservationError.Unknown
+        val viewModel = viewModel()
+        viewModel.onIntent(StayIntent.StartCheckOut)
+        viewModel.onIntent(StayIntent.CheckOutMethodSelect(PaymentMethod.CASH))
+
+        viewModel.onIntent(StayIntent.ConfirmCheckOut)
+
+        val state = viewModel.state.value
+        assertEquals(ReservationError.PaidButNotCheckedOut(100_000, ReservationError.Unknown), state.checkOutForm?.error)
+        assertEquals(ReservationState.CHECKED_IN, state.reservation?.state)
+        assertEquals(100_000, state.reservation?.paidAmount)
+        assertNull(state.blocker, "nothing is owed for today now")
+        assertNull(state.checkOutCharge, "the button is only the check-out")
+        assertFalse(state.isOver)
+
+        checkOuts.failure = null
+        viewModel.onIntent(StayIntent.ConfirmCheckOut)
+
+        assertEquals(ReservationState.CHECKED_OUT, reservations.reservations.value.single().state)
     }
 
     @Test
     fun anAdministratorLetsAGuestLeaveOwingWithAReasonAndTheScreenCloses() = runTest {
         val viewModel = viewModel("admin")
         viewModel.onIntent(StayIntent.StartCheckOut)
+        viewModel.onIntent(StayIntent.CheckOutWithoutChargeChange(true))
         assertFalse(viewModel.state.value.canConfirmCheckOut)
+        assertNull(viewModel.state.value.checkOutCharge)
         viewModel.onIntent(StayIntent.CheckOutReasonChange("Paga mañana"))
 
         viewModel.onIntent(StayIntent.ConfirmCheckOut)
@@ -162,6 +217,35 @@ class StayViewModelTest : MainDispatcherTest() {
         assertEquals(StayEffect.CheckedOut("Pedro Ruiz", 101), viewModel.effects.first())
         assertEquals(ReservationState.CHECKED_OUT, reservations.reservations.value.single().state)
         assertFalse(viewModel.state.value.isOver, "checked out here, not on another device")
+    }
+
+    // ---- RF-EST-01 with decision 5A of 2026-12-12
+
+    @Test
+    fun rightAfterTheCheckInThePaymentOpensOnceWithTheBalance() {
+        val viewModel = viewModel(chargeArrival = true)
+
+        val form = viewModel.state.value.paymentForm
+        assertEquals("200000", form?.amountDigits)
+        assertTrue(form!!.atArrival)
+        assertNull(form.method, "the method is chosen each time")
+
+        viewModel.onIntent(StayIntent.DismissForm)
+        reservations.reservations.value = listOf(pedro.copy(notes = "Llega con mascota"))
+
+        assertNull(viewModel.state.value.paymentForm, "\"Ahora no\" is not asked again")
+    }
+
+    @Test
+    fun aStayAlreadyPaidOpensWithoutTheArrivalPayment() {
+        reservations.reservations.value = listOf(pedro.copy(paidAmount = 200_000))
+
+        assertNull(viewModel(chargeArrival = true).state.value.paymentForm)
+    }
+
+    @Test
+    fun aStayOpenedFromTheListDoesNotStartWithThePayment() {
+        assertNull(viewModel().state.value.paymentForm)
     }
 
     @Test

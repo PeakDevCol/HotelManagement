@@ -69,7 +69,7 @@ sealed interface CheckInIntent {
 }
 
 sealed interface CheckInEffect {
-    data class CheckedIn(val guestName: String, val roomNumber: Int) : CheckInEffect
+    data class CheckedIn(val reservationId: String, val guestName: String, val roomNumber: Int) : CheckInEffect
 }
 
 /**
@@ -158,7 +158,7 @@ class CheckInViewModel(
             checkIn(reservation, roomId, details).fold(
                 onSuccess = { checkedIn ->
                     _state.update { it.copy(isCheckingIn = false) }
-                    _effects.send(CheckInEffect.CheckedIn(checkedIn.guestName, checkedIn.roomNumber))
+                    _effects.send(CheckInEffect.CheckedIn(checkedIn.id, checkedIn.guestName, checkedIn.roomNumber))
                 },
                 onFailure = { failure ->
                     val error = failure as? ReservationError ?: ReservationError.Unknown

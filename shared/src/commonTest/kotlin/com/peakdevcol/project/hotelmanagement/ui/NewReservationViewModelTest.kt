@@ -46,6 +46,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.FakeCheckInRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInFormIntent
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
+import com.peakdevcol.project.hotelmanagement.ui.reservations.toOption
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -167,7 +168,7 @@ class NewReservationViewModelTest : MainDispatcherTest() {
 
         val open = viewModel.state.value
         assertEquals(RoomPicker(query = "2", typeId = "double"), open.roomPicker)
-        assertEquals(listOf(204), open.roomPicker!!.narrow(open.availableRooms).map { it.room.number })
+        assertEquals(listOf(204), open.roomPicker!!.narrow(open.availableRooms.map { it.toOption() }).map { it.number })
 
         viewModel.onIntent(NewReservationIntent.SelectRoom("r-204"))
 
@@ -492,7 +493,8 @@ class NewReservationViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(NewReservationIntent.CheckInFormChange(CheckInFormIntent.DataConsentChange(true)))
         viewModel.onIntent(NewReservationIntent.Reserve)
 
-        assertEquals(NewReservationEffect.CheckedIn("Ana María Rojas", 204), viewModel.effects.first())
-        assertEquals(ReservationState.CHECKED_IN, reservations.reservations.value.single().state)
+        val checkedIn = reservations.reservations.value.single()
+        assertEquals(NewReservationEffect.CheckedIn(checkedIn.id, "Ana María Rojas", 204), viewModel.effects.first(), "the stay opens next with its payment (decision 5A of 2026-12-12)")
+        assertEquals(ReservationState.CHECKED_IN, checkedIn.state)
     }
 }

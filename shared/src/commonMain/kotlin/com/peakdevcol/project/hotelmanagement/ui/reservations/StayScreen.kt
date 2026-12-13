@@ -59,13 +59,15 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import com.peakdevcol.project.hotelmanagement.resources.check_out_charged_done
 
 /** RF-EST-05 to RF-EST-07, RF-EST-09 and decision 2A of M12: a stay in the hotel, opened from "En casa", "Hoy" or the board. */
 @Composable
 fun StayScreen(
     reservationId: String,
     onBack: () -> Unit,
-    viewModel: StayViewModel = koinViewModel(key = "stay-$reservationId") { parametersOf(reservationId) },
+    chargeArrival: Boolean = false,
+    viewModel: StayViewModel = koinViewModel(key = "stay-$reservationId") { parametersOf(reservationId, chargeArrival) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val messages = LocalAppMessages.current
@@ -79,6 +81,10 @@ fun StayScreen(
                 is StayEffect.RoomChanged -> messages.show(getString(Res.string.stay_room_done, effect.guestName, effect.roomNumber))
                 is StayEffect.CheckedOut -> {
                     messages.show(getString(Res.string.check_out_done, effect.guestName, effect.roomNumber))
+                    onBack()
+                }
+                is StayEffect.ChargedAndCheckedOut -> {
+                    messages.show(getString(Res.string.check_out_charged_done, formatPesos(effect.amount), effect.guestName, effect.roomNumber))
                     onBack()
                 }
             }

@@ -13,6 +13,20 @@ import com.peakdevcol.project.hotelmanagement.ui.addorder.AddOrderIntent
 import com.peakdevcol.project.hotelmanagement.ui.addorder.AddOrderViewModel
 import com.peakdevcol.project.hotelmanagement.ui.addorder.ProductPickerIntent
 import com.peakdevcol.project.hotelmanagement.ui.addorder.SaveFailure
+import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
+import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
+import com.peakdevcol.project.hotelmanagement.domain.model.Room
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderRoomsUseCase
+import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTypeRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeUserRepository
+import com.peakdevcol.project.hotelmanagement.fakes.employee
+import com.peakdevcol.project.hotelmanagement.fakes.reservation
+import com.peakdevcol.project.hotelmanagement.fakes.room
+import com.peakdevcol.project.hotelmanagement.fakes.roomType
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerIntent
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -31,14 +45,27 @@ class AddOrderViewModelTest : MainDispatcherTest() {
     private val catalog = FakeCatalog(beer, soda)
     private val orders = FakeOrderRepository()
     private val auth = FakeAuthRepository(userId = "uid-1")
+    private val rooms = FakeRoomRepository(occupied(room("r-204", 204)), occupied(room("r-101", 101, roomTypeId = "suite")), room("r-305", 305))
+    private val reservations = FakeReservationRepository(reservation("ana", "r-204", "2026-12-11", "2026-12-14", guestName = "Ana Rojas").copy(state = ReservationState.CHECKED_IN))
+    private val types = FakeRoomTypeRepository(roomType("double", "Doble"), roomType("suite", "Suite"))
 
-    private fun viewModel(saveOrder: SaveOrderUseCase = SaveOrderUseCase(auth, orders)) = AddOrderViewModel(catalog.getProducts, saveOrder)
+    private fun occupied(room: Room) = room.copy(occupancy = Occupancy.OCCUPIED)
+
+    private fun orderRooms(area: UserArea = UserArea.SERVICE) =
+        ObserveOrderRoomsUseCase(auth, FakeUserRepository(employee("uid-1", "Luis Mesero", area = area)), rooms, types, reservations)
+
+    private fun viewModel(saveOrder: SaveOrderUseCase = SaveOrderUseCase(auth, orders), area: UserArea = UserArea.SERVICE) =
+        AddOrderViewModel(catalog.getProducts, saveOrder, orderRooms(area))
 
     private fun AddOrderViewModel.pick(intent: ProductPickerIntent) = onIntent(AddOrderIntent.Picker(intent))
 
     private fun AddOrderViewModel.chooseDestination(kind: DestinationKind, number: String = "") {
         onIntent(AddOrderIntent.OpenDestination)
         onIntent(AddOrderIntent.SelectDestinationKind(kind))
+        if (kind == DestinationKind.ROOM) {
+            onIntent(AddOrderIntent.SelectDestinationRoom("r-$number"))
+            return
+        }
         onIntent(AddOrderIntent.DestinationNumberChange(number))
         onIntent(AddOrderIntent.ConfirmDestination)
     }
@@ -121,14 +148,14 @@ class AddOrderViewModelTest : MainDispatcherTest() {
     }
 
     @Test
-    fun aRoomNeedsItsNumberAndThePoolDoesNot() {
+    fun aTableNeedsItsNumberAndThePoolDoesNot() {
         val viewModel = viewModel()
         viewModel.onIntent(AddOrderIntent.OpenDestination)
 
-        viewModel.onIntent(AddOrderIntent.SelectDestinationKind(DestinationKind.ROOM))
+        viewModel.onIntent(AddOrderIntent.SelectDestinationKind(DestinationKind.TABLE))
         assertNull(viewModel.state.value.destinationDraft?.destination)
-        viewModel.onIntent(AddOrderIntent.DestinationNumberChange("2a04"))
-        assertEquals(OrderDestination.Room(204), viewModel.state.value.destinationDraft?.destination)
+        viewModel.onIntent(AddOrderIntent.DestinationNumberChange("1a2"))
+        assertEquals(OrderDestination.Table(12), viewModel.state.value.destinationDraft?.destination)
 
         viewModel.onIntent(AddOrderIntent.SelectDestinationKind(DestinationKind.POOL))
         viewModel.onIntent(AddOrderIntent.DestinationNumberChange(""))
@@ -136,6 +163,71 @@ class AddOrderViewModelTest : MainDispatcherTest() {
 
         assertEquals(OrderDestination.Pool(), viewModel.state.value.destination)
         assertNull(viewModel.state.value.destinationDraft)
+    }
+
+    @Test
+    fun theRoomIsChosenAmongTheOccupiedOnesWithoutTheirGuestsForService() {
+        val viewModel = viewModel()
+        viewModel.onIntent(AddOrderIntent.OpenDestination)
+
+        viewModel.onIntent(AddOrderIntent.SelectDestinationKind(DestinationKind.ROOM))
+
+        val state = viewModel.state.value
+        assertEquals(listOf(101, 204), state.orderRooms?.map { it.number }, "the 305 is vacant")
+        assertEquals(listOf("Suite", "Doble"), state.orderRooms?.map { it.typeName })
+        assertTrue(state.orderRooms.orEmpty().all { it.guestName == null }, "RNF-14: service does not see the guests")
+        assertFalse(state.roomPicker.byGuest)
+
+        viewModel.onIntent(AddOrderIntent.SelectDestinationRoom("r-204"))
+
+        assertEquals(OrderDestination.Room(204), viewModel.state.value.destination)
+        assertNull(viewModel.state.value.destinationDraft, "choosing the room closes the destination")
+    }
+
+    @Test
+    fun receptionFindsTheRoomByItsGuest() {
+        val viewModel = viewModel(area = UserArea.RECEPTION)
+        viewModel.onIntent(AddOrderIntent.OpenDestination)
+        viewModel.onIntent(AddOrderIntent.SelectDestinationKind(DestinationKind.ROOM))
+
+        viewModel.onIntent(AddOrderIntent.DestinationRoomPicker(RoomPickerIntent.QueryChange("rojas")))
+
+        val state = viewModel.state.value
+        assertTrue(state.roomPicker.byGuest)
+        assertEquals("Ana Rojas", state.orderRooms?.first { it.number == 204 }?.guestName)
+        assertEquals(listOf(204), state.roomPicker.narrow(state.orderRooms.orEmpty()).map { it.number })
+    }
+
+    @Test
+    fun aTypedNumberNeverMakesTheRoomOfAnOrder() {
+        val viewModel = viewModel()
+        viewModel.onIntent(AddOrderIntent.OpenDestination)
+        viewModel.onIntent(AddOrderIntent.SelectDestinationKind(DestinationKind.TABLE))
+        viewModel.onIntent(AddOrderIntent.DestinationNumberChange("999"))
+        viewModel.onIntent(AddOrderIntent.SelectDestinationKind(DestinationKind.ROOM))
+
+        viewModel.onIntent(AddOrderIntent.ConfirmDestination)
+        viewModel.onIntent(AddOrderIntent.SelectDestinationRoom("r-305"))
+
+        assertNull(viewModel.state.value.destination, "the 999 does not exist and the 305 is vacant")
+        assertNotNull(viewModel.state.value.destinationDraft)
+    }
+
+    @Test
+    fun theRoomsAreListenedToOnlyWhileTheRoomIsBeingChosen() {
+        val viewModel = viewModel()
+        viewModel.chooseDestination(DestinationKind.ROOM, "204")
+        assertNull(viewModel.state.value.orderRooms)
+
+        rooms.rooms.value = rooms.rooms.value + occupied(room("r-410", 410))
+        assertNull(viewModel.state.value.orderRooms, "a change after closing reads nothing")
+
+        viewModel.onIntent(AddOrderIntent.OpenDestination)
+
+        assertEquals(listOf(101, 204, 410), viewModel.state.value.orderRooms?.map { it.number })
+        assertEquals("r-204", viewModel.state.value.chosenRoomId, "the room of the order shows chosen")
+        viewModel.onIntent(AddOrderIntent.DismissDestination)
+        assertNull(viewModel.state.value.orderRooms)
     }
 
     @Test

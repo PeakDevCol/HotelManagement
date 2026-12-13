@@ -123,6 +123,8 @@ fun NewReservationScreen(
     start: ReservationStart? = null,
     walkIn: Boolean = false,
     walkInRoomId: String? = null,
+    /** Decision 5A of 2026-12-12: after "Llega ahora", the stay opens next, with its payment ready. */
+    onCheckedIn: (reservationId: String) -> Unit = { onBack() },
     viewModel: NewReservationViewModel = koinViewModel(key = screenKey(reservationId, start, walkIn, walkInRoomId)) {
         parametersOf(NewReservationArguments(reservationId, start, walkIn, walkInRoomId))
     },
@@ -143,7 +145,7 @@ fun NewReservationScreen(
                 }
                 is NewReservationEffect.CheckedIn -> {
                     messages.show(getString(Res.string.check_in_done, effect.guestName, effect.roomNumber))
-                    onBack()
+                    onCheckedIn(effect.reservationId)
                 }
                 is NewReservationEffect.GuestFailed -> messages.show(getString(effect.error.message()))
             }
@@ -197,7 +199,7 @@ fun NewReservationContent(state: NewReservationState, onIntent: (NewReservationI
             title = stringResource(Res.string.new_reservation_pick_room),
             subtitle = freeRoomsText(state.availableRooms.size),
             picker = picker,
-            rooms = state.availableRooms,
+            rooms = state.availableRooms.map { it.toOption() },
             selectedRoomId = state.roomId,
             onPickerIntent = { onIntent(NewReservationIntent.RoomPickerChange(it)) },
             onSelect = { onIntent(NewReservationIntent.SelectRoom(it)) },
@@ -294,7 +296,7 @@ private fun RoomChoice(state: NewReservationState, onIntent: (NewReservationInte
         RoomSearch.Searching -> {
             MajesticProgressBar()
             RoomField(
-                chosen = state.listedRooms.firstOrNull { it.room.id == state.roomId },
+                chosen = state.listedRooms.firstOrNull { it.room.id == state.roomId }?.toOption(),
                 prompt = stringResource(Res.string.new_reservation_pick_room),
                 summary = stringResource(Res.string.new_reservation_searching_rooms),
                 enabled = false,
@@ -311,7 +313,7 @@ private fun RoomChoice(state: NewReservationState, onIntent: (NewReservationInte
             Hint(stringResource(Res.string.new_reservation_rooms_empty))
         } else {
             RoomField(
-                chosen = state.selectedRoom,
+                chosen = state.selectedRoom?.toOption(),
                 prompt = stringResource(Res.string.new_reservation_pick_room),
                 summary = roomSummary(state),
                 enabled = true,

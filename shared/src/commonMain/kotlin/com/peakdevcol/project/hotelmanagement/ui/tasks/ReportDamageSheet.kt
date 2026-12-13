@@ -46,6 +46,18 @@ import com.peakdevcol.project.hotelmanagement.ui.main.LocalWideWindow
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+import androidx.compose.runtime.DisposableEffect
+import org.jetbrains.compose.resources.pluralStringResource
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomField
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomOption
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerFields
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerIntent
+import com.peakdevcol.project.hotelmanagement.resources.payment_form_back
+import com.peakdevcol.project.hotelmanagement.resources.report_pick_room
+import com.peakdevcol.project.hotelmanagement.resources.report_rooms_count
+import com.peakdevcol.project.hotelmanagement.resources.report_rooms_failed
+import com.peakdevcol.project.hotelmanagement.resources.report_rooms_loading
 
 /**
  * RF-MAN-01: reports a damage, of [roomNumber] when it comes from a room of the board (decision 3A
@@ -57,6 +69,7 @@ fun ReportDamageSheet(roomNumber: Int?, onClose: () -> Unit, viewModel: ReportDa
     val messages = LocalAppMessages.current
     val close by rememberUpdatedState(onClose)
 
+    DisposableEffect(viewModel) { onDispose { viewModel.onIntent(ReportDamageIntent.End) } }
     LaunchedEffect(viewModel, roomNumber) {
         viewModel.onIntent(ReportDamageIntent.Begin(roomNumber))
         viewModel.effects.collect { effect ->
@@ -72,12 +85,18 @@ fun ReportDamageSheet(roomNumber: Int?, onClose: () -> Unit, viewModel: ReportDa
     }
 
     TaskSheet(
-        title = stringResource(Res.string.report_title),
+        title = stringResource(if (state.roomPicker != null) Res.string.report_pick_room else Res.string.report_title),
         subtitle = roomNumber?.let { stringResource(Res.string.destination_room_number, it) },
         onDismiss = onClose,
         asDialog = LocalWideWindow.current,
     ) {
-        ReportDamageFields(state = state, onIntent = viewModel::onIntent, onCancel = onClose)
+        val picker = state.roomPicker
+        val rooms = state.rooms
+        if (picker != null && rooms != null) {
+            ReportRoomPicker(picker = picker, rooms = rooms, selectedRoomId = state.chosenRoom?.roomId, onIntent = viewModel::onIntent)
+        } else {
+            ReportDamageFields(state = state, onIntent = viewModel::onIntent, onCancel = onClose)
+        }
     }
     val photo = state.photo
     if (state.isViewingPhoto && photo != null) TaskPhotoViewer(photo = photo, onDismiss = { viewModel.onIntent(ReportDamageIntent.ClosePhoto) })
@@ -90,14 +109,23 @@ fun ReportDamageFields(state: ReportDamageState, onIntent: (ReportDamageIntent) 
     val colors = MajesticTheme.colors
     val typography = MajesticTheme.typography
     if (!state.roomFixed) {
-        MajesticTextField(
-            value = state.roomNumberText,
-            onValueChange = { onIntent(ReportDamageIntent.RoomNumberChange(it)) },
-            label = stringResource(Res.string.report_room),
-            error = state.error.takeIf { it == TaskError.MissingRoom }?.let { stringResource(it.message()) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+            FieldLabel(text = stringResource(Res.string.report_room))
+            RoomField(
+                chosen = state.chosenRoom,
+                prompt = stringResource(Res.string.report_pick_room),
+                summary = when {
+                    state.roomsFailed -> stringResource(Res.string.report_rooms_failed)
+                    state.rooms == null -> stringResource(Res.string.report_rooms_loading)
+                    else -> pluralStringResource(Res.plurals.report_rooms_count, state.rooms.size, state.rooms.size)
+                },
+                enabled = !state.rooms.isNullOrEmpty(),
+                onClick = { onIntent(ReportDamageIntent.RoomPickerChange(RoomPickerIntent.Open)) },
+            )
+            if (state.error == TaskError.MissingRoom) {
+                Text(text = stringResource(TaskError.MissingRoom.message()), style = typography.caption, color = colors.danger)
+            }
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
         FieldLabel(text = stringResource(Res.string.report_category))
@@ -153,6 +181,25 @@ fun ReportDamageFields(state: ReportDamageState, onIntent: (ReportDamageIntent) 
             onClick = { onIntent(ReportDamageIntent.Submit) },
             enabled = !state.isSaving && !state.isPreparingPhoto,
             loading = state.isSaving,
+        )
+    }
+}
+
+/** The decision of 2026-12-12: the room of a damage is chosen among the active ones, inside the same sheet. */
+@Composable
+internal fun ReportRoomPicker(picker: RoomPicker, rooms: List<RoomOption>, selectedRoomId: String?, onIntent: (ReportDamageIntent) -> Unit) {
+    RoomPickerFields(
+        picker = picker,
+        rooms = rooms,
+        selectedRoomId = selectedRoomId,
+        onPickerIntent = { onIntent(ReportDamageIntent.RoomPickerChange(it)) },
+        onSelect = { onIntent(ReportDamageIntent.SelectRoom(it)) },
+    )
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        MajesticButton(
+            text = stringResource(Res.string.payment_form_back),
+            onClick = { onIntent(ReportDamageIntent.RoomPickerChange(RoomPickerIntent.Dismiss)) },
+            style = ButtonStyle.Text,
         )
     }
 }

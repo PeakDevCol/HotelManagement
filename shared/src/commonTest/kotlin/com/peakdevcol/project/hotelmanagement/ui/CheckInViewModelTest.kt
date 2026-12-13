@@ -85,7 +85,7 @@ class CheckInViewModelTest : MainDispatcherTest() {
         assertNull(viewModel.state.value.error, "typing clears the error")
         viewModel.onIntent(CheckInIntent.CheckIn)
 
-        assertEquals(CheckInEffect.CheckedIn("Ana Rojas", 204), viewModel.effects.first())
+        assertEquals(CheckInEffect.CheckedIn("ana", "Ana Rojas", 204), viewModel.effects.first())
         assertEquals(ReservationState.CHECKED_IN, reservations.reservations.value.first { it.id == "ana" }.state)
     }
 
@@ -102,7 +102,7 @@ class CheckInViewModelTest : MainDispatcherTest() {
         viewModel.consent()
         viewModel.onIntent(CheckInIntent.CheckIn)
 
-        assertEquals(CheckInEffect.CheckedIn("Luis Pérez", 206), viewModel.effects.first())
+        assertEquals(CheckInEffect.CheckedIn("luis", "Luis Pérez", 206), viewModel.effects.first())
     }
 
     @Test
@@ -135,7 +135,7 @@ class CheckInViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(CheckInIntent.Form(CheckInFormIntent.HandoverReasonChange("Solo falta tender la cama")))
         viewModel.onIntent(CheckInIntent.CheckIn)
 
-        assertEquals(CheckInEffect.CheckedIn("Luis Pérez", 205), viewModel.effects.first())
+        assertEquals(CheckInEffect.CheckedIn("luis", "Luis Pérez", 205), viewModel.effects.first())
         assertEquals("Solo falta tender la cama", reservations.events.getValue("luis").single().reason)
     }
 

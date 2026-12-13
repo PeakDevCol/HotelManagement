@@ -3,7 +3,6 @@ package com.peakdevcol.project.hotelmanagement.ui.tasks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
-import com.peakdevcol.project.hotelmanagement.domain.model.MAX_ROOM_NUMBER
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_TEXT_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
 import com.peakdevcol.project.hotelmanagement.domain.usecase.PreparePhotoUseCase
@@ -19,14 +18,27 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomsToReportUseCase
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomOption
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerIntent
+import com.peakdevcol.project.hotelmanagement.ui.reservations.reduce
+import com.peakdevcol.project.hotelmanagement.ui.reservations.toOption
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
 
 /**
  * RF-MAN-01: a damage being reported. From the board the room comes already chosen and cannot be
  * changed (decision 3A of M14). The priority follows the category until it is chosen by hand (4A).
  */
 data class ReportDamageState(
-    val roomNumberText: String = "",
+    val roomNumber: Int? = null,
     val roomFixed: Boolean = false,
+    /** The active rooms to choose from (decision of 2026-12-12); null while they load. */
+    val rooms: List<RoomOption>? = null,
+    val roomsFailed: Boolean = false,
+    /** Open while the room is being chosen. */
+    val roomPicker: RoomPicker? = null,
     val category: DamageCategory? = null,
     val priority: TaskPriority = TaskPriority.NORMAL,
     val priorityChosen: Boolean = false,
@@ -38,12 +50,18 @@ data class ReportDamageState(
     /** The field the last attempt to report found wrong. */
     val error: TaskError? = null,
     val isSaving: Boolean = false,
-)
+) {
+    val chosenRoom: RoomOption? get() = roomNumber?.let { number -> rooms?.firstOrNull { it.number == number } }
+}
 
 sealed interface ReportDamageIntent {
     /** Starts a new report, of [roomNumber] when it comes from the board. */
     data class Begin(val roomNumber: Int?) : ReportDamageIntent
-    data class RoomNumberChange(val text: String) : ReportDamageIntent
+
+    /** The sheet closed: the rooms stop being listened to. */
+    data object End : ReportDamageIntent
+    data class RoomPickerChange(val intent: RoomPickerIntent) : ReportDamageIntent
+    data class SelectRoom(val roomId: String) : ReportDamageIntent
     data class SelectCategory(val category: DamageCategory) : ReportDamageIntent
     data class SelectPriority(val priority: TaskPriority) : ReportDamageIntent
     data class DescriptionChange(val text: String) : ReportDamageIntent
@@ -66,6 +84,7 @@ sealed interface ReportDamageEffect {
 class ReportDamageViewModel(
     private val reportDamage: ReportDamageUseCase,
     private val preparePhoto: PreparePhotoUseCase,
+    private val observeRoomsToReport: ObserveRoomsToReportUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ReportDamageState())
@@ -74,14 +93,19 @@ class ReportDamageViewModel(
     private val _effects = Channel<ReportDamageEffect>(Channel.BUFFERED)
     val effects: Flow<ReportDamageEffect> = _effects.receiveAsFlow()
 
+    // RNF-12: the rooms are listened to only while the sheet is open and the room is not given.
+    private var roomsJob: Job? = null
+
     fun onIntent(intent: ReportDamageIntent) {
         when (intent) {
-            is ReportDamageIntent.Begin -> _state.value = ReportDamageState(
-                roomNumberText = intent.roomNumber?.toString().orEmpty(),
-                roomFixed = intent.roomNumber != null,
-            )
-            is ReportDamageIntent.RoomNumberChange -> edit { state ->
-                if (state.roomFixed) state else state.copy(roomNumberText = intent.text.filter(Char::isDigit).take(MAX_ROOM_NUMBER.toString().length))
+            is ReportDamageIntent.Begin -> begin(intent.roomNumber)
+            ReportDamageIntent.End -> stopRooms()
+            is ReportDamageIntent.RoomPickerChange -> _state.update { state ->
+                if (state.roomFixed || state.rooms.isNullOrEmpty()) state else state.copy(roomPicker = state.roomPicker.reduce(intent.intent))
+            }
+            is ReportDamageIntent.SelectRoom -> edit { state ->
+                val room = state.rooms?.firstOrNull { it.roomId == intent.roomId }
+                if (state.roomFixed || room == null) state else state.copy(roomNumber = room.number, roomPicker = null)
             }
             is ReportDamageIntent.SelectCategory -> edit { state ->
                 state.copy(category = intent.category, priority = if (state.priorityChosen) state.priority else intent.category.suggestedPriority)
@@ -97,6 +121,22 @@ class ReportDamageViewModel(
     }
 
     private fun edit(change: (ReportDamageState) -> ReportDamageState) = _state.update { change(it).copy(error = null) }
+
+    private fun begin(roomNumber: Int?) {
+        stopRooms()
+        _state.value = ReportDamageState(roomNumber = roomNumber, roomFixed = roomNumber != null)
+        if (roomNumber != null) return
+        roomsJob = viewModelScope.launch {
+            observeRoomsToReport()
+                .catch { _state.update { it.copy(roomsFailed = true) } }
+                .collect { rooms -> _state.update { it.copy(rooms = rooms.map { room -> room.toOption() }, roomsFailed = false) } }
+        }
+    }
+
+    private fun stopRooms() {
+        roomsJob?.cancel()
+        roomsJob = null
+    }
 
     private fun prepare(image: ByteArray) {
         _state.update { it.copy(isPreparingPhoto = true) }
@@ -114,7 +154,7 @@ class ReportDamageViewModel(
         _state.update { it.copy(isSaving = true) }
         viewModelScope.launch {
             val report = DamageReport(
-                roomNumber = state.roomNumberText.toIntOrNull(),
+                roomNumber = state.roomNumber,
                 category = state.category,
                 priority = state.priority,
                 description = state.description,
