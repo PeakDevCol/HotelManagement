@@ -1,6 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.ui.designsystem.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -347,6 +349,21 @@ fun MajesticChip(
             }
         }
     }
+}
+
+/**
+ * The line between two groups of chips in one row, when each group is a filter of its own and both
+ * apply at once: a chip marked in each group then does not read as two choices of the same one.
+ */
+@Composable
+fun ChipGroupDivider(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .padding(horizontal = MajesticSpacing.space1)
+            .width(1.dp)
+            .height(MajesticSizes.icon)
+            .background(MajesticTheme.colors.lineStrong),
+    )
 }
 
 /**

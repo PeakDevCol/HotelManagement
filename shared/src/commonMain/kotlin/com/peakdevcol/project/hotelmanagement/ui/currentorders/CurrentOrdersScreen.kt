@@ -44,6 +44,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.EmptySt
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListDetailLayout
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListDetailMinWidth
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ChipGroupDivider
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticFloatingActionButton
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticIconButton
@@ -242,7 +243,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.ordersOrEmpty(
     }
 }
 
-/** RF-CUR-02: whose orders and in what state. Each chip says how many orders it would show. */
+/**
+ * RF-CUR-02: whose orders and in what state, two filters that apply together, so a line keeps them
+ * apart (decision of 2026-12-13). Each chip says how many orders it would show.
+ */
 @Composable
 private fun OrderFilters(state: CurrentOrdersState, onIntent: (CurrentOrdersIntent) -> Unit) {
     val filter = state.filter
@@ -259,6 +263,7 @@ private fun OrderFilters(state: CurrentOrdersState, onIntent: (CurrentOrdersInte
             count = state.countWith(filter.copy(owner = OrderOwnerFilter.MINE)),
             onClick = { onIntent(CurrentOrdersIntent.SelectOwner(OrderOwnerFilter.MINE)) },
         )
+        ChipGroupDivider()
         listOf(OrderState.IN_PROGRESS to Res.string.filter_in_progress, OrderState.CLOSED to Res.string.filter_closed).forEach { (orderState, label) ->
             MajesticChip(
                 text = stringResource(label),

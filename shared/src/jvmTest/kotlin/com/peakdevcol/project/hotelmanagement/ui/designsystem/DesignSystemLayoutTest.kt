@@ -75,6 +75,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.CountSt
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomStatusBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomTile
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomTileMinWidth
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ChipGroupDivider
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ScrollingChipRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SearchField
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SegmentedControl
@@ -170,7 +171,8 @@ class DesignSystemLayoutTest {
             ScrollingChipRow {
                 MajesticChip(text = "Todos", selected = true, onClick = {}, count = 7)
                 MajesticChip(text = "Míos", selected = false, onClick = {}, count = 3)
-                MajesticChip(text = "En curso", selected = false, onClick = {}, count = 5)
+                ChipGroupDivider()
+                MajesticChip(text = "En curso", selected = true, onClick = {}, count = 5)
                 MajesticChip(text = "Cerrados", selected = false, onClick = {}, count = 2)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
