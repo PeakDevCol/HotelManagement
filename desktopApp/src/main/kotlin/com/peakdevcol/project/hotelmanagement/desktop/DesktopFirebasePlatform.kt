@@ -1,15 +1,17 @@
 package com.peakdevcol.project.hotelmanagement.desktop
 
 import com.google.firebase.FirebasePlatform
+import com.peakdevcol.project.hotelmanagement.domain.model.AppEnvironment
 import java.io.File
 import java.util.prefs.Preferences
 
 /** Where the JVM Firebase SDK keeps the session and the offline data between launches. */
 internal class DesktopFirebasePlatform(
-    private val dataDirectory: File = appDataDirectory(),
+    appEnvironment: AppEnvironment,
+    private val dataDirectory: File = appDataDirectory(appEnvironment),
 ) : FirebasePlatform() {
 
-    private val session = Preferences.userRoot().node("com/peakdevcol/project/hotelmanagement/firebase")
+    private val session = Preferences.userRoot().node(sessionNode(appEnvironment))
 
     override fun store(key: String, value: String) = session.put(key, value)
 
@@ -27,19 +29,33 @@ internal class DesktopFirebasePlatform(
     }
 }
 
-private const val APP_FOLDER = "HotelManagement"
+/*
+ * RNF-19: each Firebase project keeps its own session and offline data, so a computer that goes from
+ * the testing app to the hotel's never sends the pending orders or the session of one to the other.
+ * Production keeps the names it always had.
+ */
+private fun appFolder(appEnvironment: AppEnvironment): String = when (appEnvironment) {
+    AppEnvironment.Production -> "HotelManagement"
+    AppEnvironment.Development -> "HotelManagement-dev"
+}
+
+private fun sessionNode(appEnvironment: AppEnvironment): String = when (appEnvironment) {
+    AppEnvironment.Production -> "com/peakdevcol/project/hotelmanagement/firebase"
+    AppEnvironment.Development -> "com/peakdevcol/project/hotelmanagement/firebase-dev"
+}
 
 /** The folder each operating system reserves for the data of an application. */
 internal fun appDataDirectory(
+    appEnvironment: AppEnvironment,
     osName: String = System.getProperty("os.name"),
     userHome: String = System.getProperty("user.home"),
-    environment: (String) -> String? = System::getenv,
+    environmentVariable: (String) -> String? = System::getenv,
 ): File {
     val os = osName.lowercase()
     val base = when {
         "mac" in os -> File(userHome, "Library/Application Support")
-        "win" in os -> environment("APPDATA")?.let(::File) ?: File(userHome, "AppData/Roaming")
-        else -> environment("XDG_DATA_HOME")?.let(::File) ?: File(userHome, ".local/share")
+        "win" in os -> environmentVariable("APPDATA")?.let(::File) ?: File(userHome, "AppData/Roaming")
+        else -> environmentVariable("XDG_DATA_HOME")?.let(::File) ?: File(userHome, ".local/share")
     }
-    return File(base, APP_FOLDER)
+    return File(base, appFolder(appEnvironment))
 }

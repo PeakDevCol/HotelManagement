@@ -1,10 +1,13 @@
 # Decision 6A of M16: the Windows installer (.msi) of the desktop app is built here, on Windows.
-# It needs the Firebase configuration of the desktop app as repository secrets, which a person adds
-# (PRD, section 10): FIREBASE_DESKTOP_APP_ID, FIREBASE_DESKTOP_API_KEY, FIREBASE_DESKTOP_PROJECT_ID
-# and FIREBASE_DESKTOP_STORAGE_BUCKET, with the values of desktopApp/firebase.properties. The test
-# installers come from the "Run workflow" button on develop. Every push to a release branch, or the button,
-# leaves the .msi among the artifacts of the run. A pull request that changes the packaging only
-# checks that the installer builds, and without the secrets it builds it with Firebase disabled.
+# It needs the Firebase configuration of the desktop app as repository secrets (PRD, section 10).
+# RNF-19: a release branch builds the hotel's installer, on the production project, with
+# FIREBASE_DESKTOP_APP_ID, FIREBASE_DESKTOP_API_KEY, FIREBASE_DESKTOP_PROJECT_ID and
+# FIREBASE_DESKTOP_STORAGE_BUCKET (the values of desktopApp/firebase.properties). Any other branch
+# builds the testing installer, on the development project, with the same names after FIREBASE_DEV_
+# (the values of desktopApp/firebase.dev.properties). The testing installers come from the
+# "Run workflow" button on develop. Every push to a release branch, or the button, leaves the .msi
+# among the artifacts of the run. A pull request that changes the packaging only checks that the
+# installer builds, and without the secrets it builds it with Firebase disabled.
 name: Windows installer
 
 on:
@@ -25,6 +28,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  FIREBASE_ENV: ${{ startsWith(github.ref, 'refs/heads/release/') && 'prod' || 'dev' }}
+
 jobs:
   msi:
     name: Windows installer
@@ -44,31 +50,45 @@ jobs:
 
       - name: Firebase configuration
         shell: bash
+        # Each set is read on its own: one project's installer never falls back to the other's secrets.
         env:
-          APP_ID: ${{ secrets.FIREBASE_DESKTOP_APP_ID }}
-          API_KEY: ${{ secrets.FIREBASE_DESKTOP_API_KEY }}
-          PROJECT_ID: ${{ secrets.FIREBASE_DESKTOP_PROJECT_ID }}
-          STORAGE_BUCKET: ${{ secrets.FIREBASE_DESKTOP_STORAGE_BUCKET }}
+          PROD_APP_ID: ${{ secrets.FIREBASE_DESKTOP_APP_ID }}
+          PROD_API_KEY: ${{ secrets.FIREBASE_DESKTOP_API_KEY }}
+          PROD_PROJECT_ID: ${{ secrets.FIREBASE_DESKTOP_PROJECT_ID }}
+          PROD_STORAGE_BUCKET: ${{ secrets.FIREBASE_DESKTOP_STORAGE_BUCKET }}
+          DEV_APP_ID: ${{ secrets.FIREBASE_DEV_DESKTOP_APP_ID }}
+          DEV_API_KEY: ${{ secrets.FIREBASE_DEV_DESKTOP_API_KEY }}
+          DEV_PROJECT_ID: ${{ secrets.FIREBASE_DEV_DESKTOP_PROJECT_ID }}
+          DEV_STORAGE_BUCKET: ${{ secrets.FIREBASE_DEV_DESKTOP_STORAGE_BUCKET }}
           EVENT: ${{ github.event_name }}
         run: |
+          if [ "$FIREBASE_ENV" = "prod" ]; then
+            APP_ID=$PROD_APP_ID API_KEY=$PROD_API_KEY PROJECT_ID=$PROD_PROJECT_ID STORAGE_BUCKET=$PROD_STORAGE_BUCKET
+            SECRETS="FIREBASE_DESKTOP_*"
+            FILE=desktopApp/firebase.properties
+          else
+            APP_ID=$DEV_APP_ID API_KEY=$DEV_API_KEY PROJECT_ID=$DEV_PROJECT_ID STORAGE_BUCKET=$DEV_STORAGE_BUCKET
+            SECRETS="FIREBASE_DEV_DESKTOP_*"
+            FILE=desktopApp/firebase.dev.properties
+          fi
           if [ -z "$APP_ID" ] || [ -z "$API_KEY" ] || [ -z "$PROJECT_ID" ]; then
             if [ "$EVENT" = "pull_request" ]; then
               echo "::warning::Sin los secretos de Firebase: el instalador de prueba se genera con Firebase desactivado."
               exit 0
             fi
-            echo "::error::Faltan los secretos FIREBASE_DESKTOP_* del repositorio (PRD, sección 10)."
+            echo "::error::Faltan los secretos $SECRETS del repositorio (PRD, sección 10)."
             exit 1
           fi
-          printf 'applicationId=%s\napiKey=%s\nprojectId=%s\nstorageBucket=%s\n' "$APP_ID" "$API_KEY" "$PROJECT_ID" "$STORAGE_BUCKET" > desktopApp/firebase.properties
+          printf 'applicationId=%s\napiKey=%s\nprojectId=%s\nstorageBucket=%s\n' "$APP_ID" "$API_KEY" "$PROJECT_ID" "$STORAGE_BUCKET" > "$FILE"
 
       - name: Build the installer
-        run: .\gradlew.bat :desktopApp:packageMsi
+        run: .\gradlew.bat :desktopApp:packageMsi "-Pfirebase.env=$env:FIREBASE_ENV"
 
       - name: Keep the installer
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
-          name: HotelManagement-msi
+          name: HotelManagement-msi-${{ env.FIREBASE_ENV }}
           path: desktopApp/build/compose/binaries/main/msi/*.msi
           if-no-files-found: error
           retention-days: 30

@@ -30,14 +30,19 @@ ui/       tema, navegación y pantallas
 
 ## Configuración de Firebase
 
-Los archivos de configuración de Firebase **no se suben al repo** (están en `.gitignore`).
-Descárgalos desde la consola de Firebase del proyecto `hotelmanagementpdc`:
+Hay dos proyectos de Firebase (PRD, RNF-19): **producción**, `hotelmanagementpdc`, el del hotel, y **desarrollo**, `hotelmanagementpdc-dev`, donde se hacen las pruebas.
+La app de desarrollo se instala junto a la del hotel (bundle id con `.dev` y nombre "Hotel Pruebas") y dice "pruebas" junto a la versión.
 
-| Plataforma | Archivo | Ubicación |
+Los archivos de configuración de Firebase **no se suben al repo** (están en `.gitignore`).
+Descárgalos desde la consola de Firebase de cada proyecto:
+
+| Plataforma | Desarrollo | Producción |
 |---|---|---|
-| Android | `google-services.json` | `androidApp/` |
-| Escritorio | `firebase.properties`, con los datos de la app Web "Escritorio" (copia `desktopApp/firebase.properties.example`) | `desktopApp/`. Se lee al compilar y las opciones se generan en `desktopApp/build/`. |
-| iOS | `GoogleService-Info.plist` (app iOS con bundle id `com.peakdevcol.project.hotelmanagement`) | `iosApp/iosApp/` |
+| Android | `androidApp/src/dev/google-services.json` (app `com.peakdevcol.project.hotelmanagement.dev`) | `androidApp/src/prod/google-services.json` (app `com.peakdevcol.project.hotelmanagement`) |
+| Escritorio | `desktopApp/firebase.dev.properties`, con los datos de la app Web "Escritorio" (copia `desktopApp/firebase.properties.example`) | `desktopApp/firebase.properties`, igual |
+| iOS | `iosApp/iosApp/GoogleService-Info-Dev.plist` (bundle id `com.peakdevcol.project.hotelmanagement.dev`), para Debug | `iosApp/iosApp/GoogleService-Info.plist` (bundle id `com.peakdevcol.project.hotelmanagement`), para Release |
+
+El escritorio lee su archivo al compilar y genera las opciones en `desktopApp/build/`.
 
 Cada plataforma tiene su propia API key, restringida a esa plataforma (PRD, S2).
 Sin el archivo, las apps compilan y arrancan igual, pero con Firebase desactivado. Así compila el CI.
@@ -45,17 +50,17 @@ Sin el archivo, las apps compilan y arrancan igual, pero con Firebase desactivad
 ## Ejecutar
 
 ```bash
-# Android
-./gradlew :androidApp:installDebug
+# Android: desarrollo (installProdDebug para producción)
+./gradlew :androidApp:installDevDebug
 
-# Escritorio
+# Escritorio: desarrollo (con -Pfirebase.env=prod, producción)
 ./gradlew :desktopApp:run
 
 # Tests del código compartido
 ./gradlew :shared:allTests :shared:testAndroidHostTest :desktopApp:test
 ```
 
-iOS: abre `iosApp/iosApp.xcodeproj` en Xcode y ejecuta el esquema `iosApp`.
+iOS: abre `iosApp/iosApp.xcodeproj` en Xcode y ejecuta el esquema `iosApp`. En Debug usa desarrollo, y en Release, producción.
 Para un dispositivo físico, pon tu `TEAM_ID` en `iosApp/Configuration/Config.xcconfig`.
 
 ## Flujo de trabajo (Gitflow)

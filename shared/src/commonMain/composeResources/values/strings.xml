@@ -1646,4 +1646,7 @@
     </plurals>
     <!-- M16: versión de la app -->
     <string name="app_version">Versión %1$s</string>
+    <!-- RNF-19: la app del proyecto de desarrollo, donde se hacen las pruebas -->
+    <string name="app_version_development">Versión %1$s · pruebas</string>
+    <string name="app_version_short_development">%1$s · pruebas</string>
 </resources>

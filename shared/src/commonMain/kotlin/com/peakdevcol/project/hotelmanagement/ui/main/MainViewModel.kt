@@ -3,6 +3,7 @@ package com.peakdevcol.project.hotelmanagement.ui.main
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.Access
+import com.peakdevcol.project.hotelmanagement.domain.model.AppEnvironment
 import com.peakdevcol.project.hotelmanagement.domain.model.AppNavigation
 import com.peakdevcol.project.hotelmanagement.domain.model.AppSection
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingAddition
@@ -47,6 +48,8 @@ data class MainState(
     val taskAlerts: TaskAlerts = TaskAlerts(),
     /** RF-INV-10: the products with low stock, only for administrators (decision 4). */
     val lowStockCount: Int = 0,
+    /** RNF-19: shown next to the version, so a tester knows which data they are touching. */
+    val environment: AppEnvironment = AppEnvironment.Production,
 ) {
     /** How many items each section of the navigation shows on its icon. */
     fun badgeOf(section: AppSection): Int = when (section) {
@@ -65,6 +68,7 @@ sealed interface MainIntent {
 }
 
 class MainViewModel(
+    environment: AppEnvironment,
     observePendingOrderCount: ObservePendingOrderCountUseCase,
     observeAccess: ObserveAccessUseCase,
     observeRejectedAdditions: ObserveRejectedAdditionsUseCase,
@@ -75,7 +79,7 @@ class MainViewModel(
     observeLowStock: ObserveLowStockUseCase,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(MainState())
+    private val _state = MutableStateFlow(MainState(environment = environment))
     val state: StateFlow<MainState> = _state.asStateFlow()
     private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 

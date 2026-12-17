@@ -14,7 +14,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Text
-import com.peakdevcol.project.hotelmanagement.resources.app_version
 import androidx.compose.ui.Modifier
 import com.peakdevcol.project.hotelmanagement.domain.model.AppSection
 import com.peakdevcol.project.hotelmanagement.domain.model.SectionGroup
@@ -102,7 +101,7 @@ fun MoreScreen(state: MainState, onOpenSection: (AppSection) -> Unit, onIntent: 
             )
             // Decision of 2026-11-17: during the tests, which version each device has.
             Text(
-                text = stringResource(Res.string.app_version, APP_VERSION_NAME),
+                text = appVersionText(state.environment),
                 style = MajesticTheme.typography.caption,
                 color = MajesticTheme.colors.inkMuted,
                 textAlign = TextAlign.Center,
