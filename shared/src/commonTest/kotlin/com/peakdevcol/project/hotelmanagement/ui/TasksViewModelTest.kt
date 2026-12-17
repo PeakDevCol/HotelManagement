@@ -146,7 +146,7 @@ class TasksViewModelTest : MainDispatcherTest() {
             createDailyCleaningTasks = CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = userId), cleanings, rooms, tasks, reservations, settings, FakeChecklistTemplateRepository(), today),
             minuteTicks = ticks,
             clock = clock,
-        )
+        ).also { it.state.shown() }
     }
 
     @Test
@@ -315,7 +315,7 @@ class TasksViewModelTest : MainDispatcherTest() {
             checkItem = CheckItemUseCase(runner, tasks),
             createDailyCleaningTasks = CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = "carlos"), cleanings, rooms, tasks, reservations, settings, FakeChecklistTemplateRepository(), today),
             minuteTicks = flowOf(ticks),
-        )
+        ).also { it.state.shown() }
 
         assertEquals(ticks, viewModel.state.value.now)
     }

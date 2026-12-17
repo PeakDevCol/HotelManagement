@@ -69,7 +69,7 @@ class ReservationsViewModelTest : MainDispatcherTest() {
         markNoShow = MarkNoShowUseCase(auth, users, reservations, settings, clock),
         observeOccupancy = ObserveOccupancyUseCase(reservations, rooms, types, FakeRoomBlockRepository()),
         getReservationContext = GetReservationContextUseCase(auth, users, settings, clock),
-    )
+    ).also { it.state.shown() }
 
     @Test
     fun theReservationsAreGroupedByArrivalDayAndRoomLive() {

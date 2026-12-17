@@ -1,16 +1,16 @@
 package com.peakdevcol.project.hotelmanagement.ui.addorder
 
-import kotlinx.coroutines.Job
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.Order
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderActionError
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDelivery
-import com.peakdevcol.project.hotelmanagement.domain.model.ProductSelection
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderState
+import com.peakdevcol.project.hotelmanagement.domain.model.ProductSelection
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AddProductsToOrderUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderCatalogUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,15 +54,14 @@ class AddProductsViewModel(
 
     private val _state = MutableStateFlow(AddProductsState())
     val state: StateFlow<AddProductsState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<AddProductsEffect>(Channel.BUFFERED)
     val effects: Flow<AddProductsEffect> = _effects.receiveAsFlow()
 
-    private var catalogJob: Job? = null
-
     init {
         listenToCatalog()
-        viewModelScope.launch {
+        listeners.listen("order") {
             observeOrder(orderId)
                 .catch { emit(null) }
                 .collect { order -> _state.update { it.copy(order = order) } }
@@ -79,8 +78,7 @@ class AddProductsViewModel(
 
     // RF-INV-08: the stock of the picker changes with each sale while it is open.
     private fun listenToCatalog() {
-        catalogJob?.cancel()
-        catalogJob = viewModelScope.launch {
+        listeners.listen("catalog") {
             observeOrderCatalog()
                 .catch { _state.update { it.copy(picker = it.picker.copy(catalogFailed = true)) } }
                 .collect { catalog -> _state.update { it.copy(picker = it.picker.withCatalog(catalog)) } }

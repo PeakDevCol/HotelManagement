@@ -52,7 +52,7 @@ class SchedulesViewModelTest : MainDispatcherTest() {
         deleteShift = DeleteShiftUseCase(shifts),
         copyPreviousWeek = CopyPreviousWeekUseCase(auth, shifts),
         clock = clock,
-    )
+    ).also { it.state.shown() }
 
     @Test
     fun opensOnThisWeekAndWarnsAboutTheShiftsThatCross() {

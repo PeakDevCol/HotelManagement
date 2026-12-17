@@ -24,7 +24,7 @@ class RoomTypesViewModelTest : MainDispatcherTest() {
     private val double = roomType("double", "Doble", taxId = "old")
     private val types = FakeRoomTypeRepository(double)
 
-    private fun viewModel() = RoomTypesViewModel(ObserveRoomTypesUseCase(types, FakeTaxRepository(iva, oldTax)), SaveRoomTypeUseCase(types))
+    private fun viewModel() = RoomTypesViewModel(ObserveRoomTypesUseCase(types, FakeTaxRepository(iva, oldTax)), SaveRoomTypeUseCase(types)).also { it.state.shown() }
 
     @Test
     fun aNewTypeIsSavedWithItsRateAndTax() {

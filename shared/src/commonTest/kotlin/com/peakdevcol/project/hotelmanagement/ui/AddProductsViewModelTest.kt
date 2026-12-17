@@ -36,7 +36,7 @@ class AddProductsViewModelTest : MainDispatcherTest() {
         observeOrder = ObserveOrderUseCase(orders),
         observeOrderCatalog = catalog.observeOrderCatalog,
         addProductsToOrder = AddProductsToOrderUseCase(FakeAuthRepository(userId = "uid-1"), orders, pendingAdditions),
-    )
+    ).also { it.state.shown() }
 
     private fun AddProductsViewModel.pick(intent: ProductPickerIntent) = onIntent(AddProductsIntent.Picker(intent))
 

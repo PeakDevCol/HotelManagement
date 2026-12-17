@@ -8,6 +8,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CashClosingType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCashClosingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCashClosingUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -64,6 +65,7 @@ class CashClosingViewModel(
 
     private val _state = MutableStateFlow(CashClosingState())
     val state: StateFlow<CashClosingState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<CashClosingEffect>(Channel.BUFFERED)
     val effects: Flow<CashClosingEffect> = _effects.receiveAsFlow()
@@ -71,7 +73,7 @@ class CashClosingViewModel(
     private var loadJob: Job? = null
 
     init {
-        viewModelScope.launch {
+        listeners.listen("employees") {
             observeEmployees()
                 .catch { emit(emptyList()) }
                 .collect { employees -> _state.update { it.copy(employeeNames = employees.associate { e -> e.id to e.fullName }) } }

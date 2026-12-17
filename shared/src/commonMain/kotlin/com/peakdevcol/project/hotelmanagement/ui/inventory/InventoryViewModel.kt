@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.Inventory
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryUseCase
-import kotlinx.coroutines.Job
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /** A product open beside the list, on wide windows. A null [productId] is a new product. */
 data class OpenProduct(val productId: String?)
@@ -65,11 +64,10 @@ class InventoryViewModel(
 
     private val _state = MutableStateFlow(InventoryState(lowStockOnly = lowStockOnly))
     val state: StateFlow<InventoryState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<InventoryEffect>(Channel.BUFFERED)
     val effects: Flow<InventoryEffect> = _effects.receiveAsFlow()
-
-    private var inventoryJob: Job? = null
 
     init {
         listenToInventory()
@@ -96,9 +94,8 @@ class InventoryViewModel(
     }
 
     private fun listenToInventory() {
-        inventoryJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false) }
-        inventoryJob = viewModelScope.launch {
+        listeners.listen("inventory") {
             observeInventory()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { inventory -> _state.update { it.copy(isLoading = false, inventory = inventory) } }

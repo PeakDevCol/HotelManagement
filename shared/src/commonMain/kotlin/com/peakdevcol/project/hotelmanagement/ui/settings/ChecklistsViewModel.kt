@@ -11,6 +11,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.SettingsError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveChecklistTemplatesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveChecklistUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,12 +64,13 @@ class ChecklistsViewModel(
 
     private val _state = MutableStateFlow(ChecklistsState())
     val state: StateFlow<ChecklistsState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<ChecklistsEffect>(Channel.BUFFERED)
     val effects: Flow<ChecklistsEffect> = _effects.receiveAsFlow()
 
     init {
-        viewModelScope.launch {
+        listeners.listen("templates") {
             observeTemplates()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { templates -> _state.update { it.copy(isLoading = false, templates = templates) } }

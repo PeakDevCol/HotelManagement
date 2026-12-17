@@ -58,7 +58,7 @@ class MaintenanceViewModelsTest : MainDispatcherTest() {
     private fun maintenance() = MaintenanceViewModel(
         ObserveMaintenancePlansUseCase(plans, rooms, FakeRoomTypeRepository(roomType("suite", "Suite")), settings, clock),
         SaveMaintenancePlanUseCase(FakeAuthRepository(userId = "admin"), plans, HotelToday(settings, clock)),
-    )
+    ).also { it.state.shown() }
 
     @Test
     fun theSectionOpensOnThePlansAndChangesTab() {
@@ -147,7 +147,7 @@ class MaintenanceViewModelsTest : MainDispatcherTest() {
         damageTask("in-401", roomId = "r-401"),
     )
 
-    private fun roomHistory() = RoomHistoryViewModel(ObserveRoomsUseCase(rooms), LoadRoomHistoryUseCase(history, FakeUserRepository(employee("ana", "Ana Rojas"))))
+    private fun roomHistory() = RoomHistoryViewModel(ObserveRoomsUseCase(rooms), LoadRoomHistoryUseCase(history, FakeUserRepository(employee("ana", "Ana Rojas")))).also { it.state.shown() }
 
     @Test
     fun aRoomShowsItsTasksAndMoreOnRequest() {

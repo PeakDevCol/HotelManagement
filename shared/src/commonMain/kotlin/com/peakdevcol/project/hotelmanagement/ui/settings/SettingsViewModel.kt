@@ -6,14 +6,15 @@ import com.peakdevcol.project.hotelmanagement.domain.model.BackupError
 import com.peakdevcol.project.hotelmanagement.domain.model.BackupSummary
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettingsDetail
 import com.peakdevcol.project.hotelmanagement.domain.model.SettingsError
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CleaningSettingsDraft
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ExportBackupUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelSettingsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveAttendanceRulesUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveMaintenanceTimesUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.SavePhotoSettingsUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.CleaningSettingsDraft
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCleaningSettingsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveMaintenanceTimesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveOperationalDayStartUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SavePhotoSettingsUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -116,12 +117,13 @@ class SettingsViewModel(
 
     private val _state = MutableStateFlow(SettingsState(backupAvailable = exportBackup.isAvailable))
     val state: StateFlow<SettingsState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<SettingsEffect>(Channel.BUFFERED)
     val effects: Flow<SettingsEffect> = _effects.receiveAsFlow()
 
     init {
-        viewModelScope.launch {
+        listeners.listen("hotelSettings") {
             observeHotelSettings()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { detail -> _state.update { it.showing(detail) } }

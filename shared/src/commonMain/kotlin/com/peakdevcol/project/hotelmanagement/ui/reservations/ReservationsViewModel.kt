@@ -22,6 +22,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNoShowUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOccupancyUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTodayReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveUpcomingReservationsUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -42,8 +43,6 @@ enum class ReservationsTab {
     UPCOMING,
     CALENDAR,
 }
-
-
 
 /** Decision 4A of the reads plan: how the reservations after the live days are being read. */
 enum class LaterLoad { IDLE, LOADING, FAILED }
@@ -187,14 +186,12 @@ class ReservationsViewModel(
 
     private val _state = MutableStateFlow(ReservationsState())
     val state: StateFlow<ReservationsState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<ReservationsEffect>(Channel.BUFFERED)
     val effects: Flow<ReservationsEffect> = _effects.receiveAsFlow()
 
-    private var upcomingJob: Job? = null
-    private var todayJob: Job? = null
     private var historyJob: Job? = null
-    private var occupancyJob: Job? = null
 
     init {
         listenToUpcoming()
@@ -253,9 +250,8 @@ class ReservationsViewModel(
     }
 
     private fun listenToOccupancy(period: OccupancyPeriod) {
-        occupancyJob?.cancel()
         _state.update { it.copy(occupancyFailed = false) }
-        occupancyJob = viewModelScope.launch {
+        listeners.listen("occupancy") {
             observeOccupancy(period)
                 .catch { _state.update { it.copy(occupancyFailed = true) } }
                 .collect { calendar -> _state.update { it.copy(occupancy = calendar) } }
@@ -270,9 +266,8 @@ class ReservationsViewModel(
     }
 
     private fun listenToUpcoming() {
-        upcomingJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false) }
-        upcomingJob = viewModelScope.launch {
+        listeners.listen("upcoming") {
             observeUpcomingReservations()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { reservations -> _state.update { it.copy(isLoading = false, reservations = reservations) } }
@@ -297,9 +292,8 @@ class ReservationsViewModel(
     private fun forgetLater() = _state.update { it.copy(later = emptyList(), hasMoreLater = true, laterLoad = LaterLoad.IDLE) }
 
     private fun listenToToday() {
-        todayJob?.cancel()
         _state.update { it.copy(todayFailed = false) }
-        todayJob = viewModelScope.launch {
+        listeners.listen("today") {
             observeTodayReservations()
                 .catch { _state.update { it.copy(todayFailed = true) } }
                 .collect { today -> _state.update { it.copy(today = today) } }

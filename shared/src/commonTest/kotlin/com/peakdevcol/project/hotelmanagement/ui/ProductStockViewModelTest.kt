@@ -48,7 +48,7 @@ class ProductStockViewModelTest : MainDispatcherTest() {
         observeIsUpToDate = ObserveInventoryIsUpToDateUseCase(products),
         registerEntry = RegisterStockEntryUseCase(auth, movements),
         adjustByCount = AdjustStockByCountUseCase(auth, movements),
-    )
+    ).also { it.state.shown() }
 
     @Test
     fun showsTheStockAndTheLastMovements() {

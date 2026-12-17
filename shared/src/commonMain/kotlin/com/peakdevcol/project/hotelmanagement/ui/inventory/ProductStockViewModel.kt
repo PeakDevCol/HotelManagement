@@ -11,7 +11,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryIsU
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStockMovementsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStockEntryUseCase
-import kotlinx.coroutines.Job
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,22 +107,21 @@ class ProductStockViewModel(
 
     private val _state = MutableStateFlow(ProductStockState())
     val state: StateFlow<ProductStockState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<ProductStockEffect>(Channel.BUFFERED)
     val effects: Flow<ProductStockEffect> = _effects.receiveAsFlow()
-
-    private var movementsJob: Job? = null
 
     /** Once an older page is read, it says whether there are more, not the live page. */
     private var hasReadOlderPages = false
 
     init {
-        viewModelScope.launch {
+        listeners.listen("inventory") {
             observeInventory()
                 .catch { }
                 .collect { inventory -> _state.update { it.copy(product = inventory.products.firstOrNull { product -> product.id == productId }) } }
         }
-        viewModelScope.launch {
+        listeners.listen("isUpToDate") {
             observeIsUpToDate()
                 .catch { emit(false) }
                 .collect { upToDate -> _state.update { it.copy(isUpToDate = upToDate) } }
@@ -153,9 +152,8 @@ class ProductStockViewModel(
 
     // Decision 6A of the reads plan: only the first page is live; the movements already shown stay.
     private fun listenToMovements() {
-        movementsJob?.cancel()
         _state.update { it.copy(historyFailed = false) }
-        movementsJob = viewModelScope.launch {
+        listeners.listen("movements") {
             observeMovements(productId)
                 .catch { _state.update { it.copy(historyFailed = true) } }
                 .collect { live ->

@@ -41,7 +41,7 @@ class SettingsViewModelTest : MainDispatcherTest() {
         SavePhotoSettingsUseCase(auth, settings),
         SaveCleaningSettingsUseCase(auth, settings),
         ExportBackupUseCase(backups),
-    )
+    ).also { it.state.shown() }
 
     @Test
     fun showsTheCurrentStartOfTheOperationalDay() {

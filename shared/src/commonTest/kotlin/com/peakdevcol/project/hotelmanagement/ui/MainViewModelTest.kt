@@ -63,7 +63,7 @@ class MainViewModelTest : MainDispatcherTest() {
             logOut = LogOutUseCase(auth, orders, pendingAdditions),
             observeTaskAlerts = ObserveTaskAlertsUseCase(auth, users, ObserveTaskBoardUseCase(auth, users, users, rooms, tasks, FakeSettingsRepository(), tasks, FakeReservationRepository())),
             observeLowStock = ObserveLowStockUseCase(auth, users, products),
-        )
+        ).also { it.state.shown() }
 
     @Test
     fun showsHowManyOrdersWaitToBeSent() {

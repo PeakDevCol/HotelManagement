@@ -7,7 +7,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.OrderListing
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderOwnerFilter
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderState
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenOrdersUseCase
-import kotlinx.coroutines.Job
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -80,15 +79,14 @@ class CurrentOrdersViewModel(
 
     private val _state = MutableStateFlow(CurrentOrdersState())
     val state: StateFlow<CurrentOrdersState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<CurrentOrdersEffect>(Channel.BUFFERED)
     val effects: Flow<CurrentOrdersEffect> = _effects.receiveAsFlow()
 
-    private var ordersJob: Job? = null
-
     init {
         listenToOrders()
-        viewModelScope.launch {
+        listeners.listen("minuteTicks") {
             minuteTicks.collect { now -> _state.update { it.copy(now = now) } }
         }
     }
@@ -117,9 +115,8 @@ class CurrentOrdersViewModel(
     }
 
     private fun listenToOrders() {
-        ordersJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false) }
-        ordersJob = viewModelScope.launch {
+        listeners.listen("orders") {
             observeOpenOrders()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { orders -> _state.update { it.copy(isLoading = false, orders = orders) } }

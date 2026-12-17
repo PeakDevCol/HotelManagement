@@ -3,10 +3,10 @@ package com.peakdevcol.project.hotelmanagement.ui.schedules
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.Employee
 import com.peakdevcol.project.hotelmanagement.domain.model.ScheduleError
 import com.peakdevcol.project.hotelmanagement.domain.model.Shift
 import com.peakdevcol.project.hotelmanagement.domain.model.ShiftDraft
-import com.peakdevcol.project.hotelmanagement.domain.model.Employee
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.formatClockTime
 import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
@@ -18,18 +18,13 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDire
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveScheduleWeekUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveShiftUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ScheduleDay
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -102,9 +97,8 @@ sealed interface SchedulesEffect {
 }
 
 /** RF-ASI-01: an administrator plans the shifts of the team, week by week. */
-@OptIn(ExperimentalCoroutinesApi::class)
 class SchedulesViewModel(
-    observeScheduleWeek: ObserveScheduleWeekUseCase,
+    private val observeScheduleWeek: ObserveScheduleWeekUseCase,
     observeEmployees: ObserveEmployeeDirectoryUseCase,
     private val saveShift: SaveShiftUseCase,
     private val deleteShift: DeleteShiftUseCase,
@@ -115,30 +109,18 @@ class SchedulesViewModel(
     private val thisMonday = weekStartOf(operationalDateOf(clock.now(), dayStartMinutes = 0))
     private val _state = MutableStateFlow(SchedulesState(monday = thisMonday, thisMonday = thisMonday))
     val state: StateFlow<SchedulesState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<SchedulesEffect>(Channel.BUFFERED)
     val effects: Flow<SchedulesEffect> = _effects.receiveAsFlow()
 
-    // Bumped by "Reintentar", so the week is read again.
-    private val attempts = MutableStateFlow(0)
-
     init {
-        viewModelScope.launch {
+        listeners.listen("employees") {
             observeEmployees()
                 .catch { emit(emptyList()) }
                 .collect { employees -> _state.update { it.copy(employees = employees.sortedBy { employee -> employee.fullName.lowercase() }) } }
         }
-        viewModelScope.launch {
-            _state.map { it.monday }.distinctUntilChanged()
-                .flatMapLatest { monday ->
-                    attempts.flatMapLatest {
-                        observeScheduleWeek(monday)
-                            .onEach { days -> _state.update { it.copy(isLoading = false, loadFailed = false, days = days) } }
-                            .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
-                    }
-                }
-                .collect()
-        }
+        listenToWeek()
     }
 
     fun onIntent(intent: SchedulesIntent) {
@@ -146,10 +128,7 @@ class SchedulesViewModel(
             SchedulesIntent.PreviousWeek -> showWeek(_state.value.monday.plusDays(-7))
             SchedulesIntent.NextWeek -> showWeek(_state.value.monday.plusDays(7))
             SchedulesIntent.ThisWeek -> showWeek(thisMonday)
-            SchedulesIntent.Retry -> {
-                _state.update { it.copy(isLoading = true, loadFailed = false) }
-                attempts.update { it + 1 }
-            }
+            SchedulesIntent.Retry -> showWeek(_state.value.monday)
             is SchedulesIntent.NewShift -> _state.update { it.copy(form = ShiftForm(day = intent.day ?: it.monday)) }
             is SchedulesIntent.EditShift -> _state.update { it.copy(form = intent.shift.toForm()) }
             is SchedulesIntent.SelectEmployee -> editForm { it.copy(employeeId = intent.employeeId) }
@@ -166,7 +145,20 @@ class SchedulesViewModel(
         }
     }
 
-    private fun showWeek(monday: CalendarDate) = _state.update { it.copy(monday = monday, isLoading = true, loadFailed = false) }
+    private fun showWeek(monday: CalendarDate) {
+        _state.update { it.copy(monday = monday, isLoading = true, loadFailed = false) }
+        listenToWeek()
+    }
+
+    // The week shown replaces the one before, whose shifts stop being listened to.
+    private fun listenToWeek() {
+        val monday = _state.value.monday
+        listeners.listen("week") {
+            observeScheduleWeek(monday)
+                .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
+                .collect { days -> _state.update { it.copy(isLoading = false, loadFailed = false, days = days) } }
+        }
+    }
 
     private fun Shift.toForm(): ShiftForm {
         val draft = ShiftDraft.of(this)

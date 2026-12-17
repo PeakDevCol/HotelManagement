@@ -55,7 +55,7 @@ class AddOrderViewModelTest : MainDispatcherTest() {
         ObserveOrderRoomsUseCase(auth, FakeUserRepository(employee("uid-1", "Luis Mesero", area = area)), rooms, types, reservations)
 
     private fun viewModel(saveOrder: SaveOrderUseCase = SaveOrderUseCase(auth, orders), area: UserArea = UserArea.SERVICE) =
-        AddOrderViewModel(catalog.observeOrderCatalog, saveOrder, orderRooms(area))
+        AddOrderViewModel(catalog.observeOrderCatalog, saveOrder, orderRooms(area)).also { it.state.shown() }
 
     private fun AddOrderViewModel.pick(intent: ProductPickerIntent) = onIntent(AddOrderIntent.Picker(intent))
 

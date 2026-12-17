@@ -11,7 +11,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PlanScope
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveMaintenancePlansUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.PlanDraft
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveMaintenancePlanUseCase
-import kotlinx.coroutines.Job
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,11 +105,10 @@ class MaintenanceViewModel(
 
     private val _state = MutableStateFlow(MaintenanceState())
     val state: StateFlow<MaintenanceState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<MaintenanceEffect>(Channel.BUFFERED)
     val effects: Flow<MaintenanceEffect> = _effects.receiveAsFlow()
-
-    private var plansJob: Job? = null
 
     init {
         listenToPlans()
@@ -139,9 +138,8 @@ class MaintenanceViewModel(
     }
 
     private fun listenToPlans() {
-        plansJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false) }
-        plansJob = viewModelScope.launch {
+        listeners.listen("plans") {
             observePlans()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { board -> _state.update { it.copy(isLoading = false, board = board) } }

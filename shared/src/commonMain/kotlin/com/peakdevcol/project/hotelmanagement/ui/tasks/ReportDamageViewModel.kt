@@ -5,27 +5,27 @@ import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_TEXT_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
-import com.peakdevcol.project.hotelmanagement.domain.usecase.PreparePhotoUseCase
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DamageReport
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ReportDamageUseCase
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomsToReportUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.PreparePhotoUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ReportDamageUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomOption
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerIntent
 import com.peakdevcol.project.hotelmanagement.ui.reservations.reduce
 import com.peakdevcol.project.hotelmanagement.ui.reservations.toOption
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * RF-MAN-01: a damage being reported. From the board the room comes already chosen and cannot be
@@ -89,12 +89,10 @@ class ReportDamageViewModel(
 
     private val _state = MutableStateFlow(ReportDamageState())
     val state: StateFlow<ReportDamageState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<ReportDamageEffect>(Channel.BUFFERED)
     val effects: Flow<ReportDamageEffect> = _effects.receiveAsFlow()
-
-    // RNF-12: the rooms are listened to only while the sheet is open and the room is not given.
-    private var roomsJob: Job? = null
 
     fun onIntent(intent: ReportDamageIntent) {
         when (intent) {
@@ -126,7 +124,8 @@ class ReportDamageViewModel(
         stopRooms()
         _state.value = ReportDamageState(roomNumber = roomNumber, roomFixed = roomNumber != null)
         if (roomNumber != null) return
-        roomsJob = viewModelScope.launch {
+        // RNF-12: the rooms are listened to only while the sheet is open and the room is not given.
+        listeners.listen("rooms") {
             observeRoomsToReport()
                 .catch { _state.update { it.copy(roomsFailed = true) } }
                 .collect { rooms -> _state.update { it.copy(rooms = rooms.map { room -> room.toOption() }, roomsFailed = false) } }
@@ -134,8 +133,7 @@ class ReportDamageViewModel(
     }
 
     private fun stopRooms() {
-        roomsJob?.cancel()
-        roomsJob = null
+        listeners.stop("rooms")
     }
 
     private fun prepare(image: ByteArray) {

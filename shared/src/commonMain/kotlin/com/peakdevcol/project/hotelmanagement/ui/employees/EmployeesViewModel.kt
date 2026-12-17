@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.User
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SyncEmployeeDirectoryUseCase
-import kotlinx.coroutines.Job
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /** An employee open beside the list, on wide windows. A null [employeeId] is a new employee. */
 data class OpenEmployee(val employeeId: String?)
@@ -46,11 +45,10 @@ class EmployeesViewModel(
 
     private val _state = MutableStateFlow(EmployeesState())
     val state: StateFlow<EmployeesState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<EmployeesEffect>(Channel.BUFFERED)
     val effects: Flow<EmployeesEffect> = _effects.receiveAsFlow()
-
-    private var employeesJob: Job? = null
 
     init {
         listenToEmployees()
@@ -74,9 +72,8 @@ class EmployeesViewModel(
     }
 
     private fun listenToEmployees() {
-        employeesJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false) }
-        employeesJob = viewModelScope.launch {
+        listeners.listen("employees") {
             observeEmployees()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { employees ->

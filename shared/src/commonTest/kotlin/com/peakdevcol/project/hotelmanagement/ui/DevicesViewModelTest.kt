@@ -29,7 +29,7 @@ class DevicesViewModelTest : MainDispatcherTest() {
         authorizeThisDevice = AuthorizeThisDeviceUseCase(FakeAuthRepository(userId = "admin"), devices, thisDevice),
         revokeDevice = RevokeDeviceUseCase(devices),
         identifyThisDevice = IdentifyThisDeviceUseCase(thisDevice),
-    )
+    ).also { it.state.shown() }
 
     @Test
     fun theDesktopAuthorizesItselfAndSeesIt() = runTest {

@@ -9,6 +9,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.MoveCategoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MoveDirection
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCategoryUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,12 +58,13 @@ class CategoriesViewModel(
 
     private val _state = MutableStateFlow(CategoriesState())
     val state: StateFlow<CategoriesState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<CategoriesEffect>(Channel.BUFFERED)
     val effects: Flow<CategoriesEffect> = _effects.receiveAsFlow()
 
     init {
-        viewModelScope.launch {
+        listeners.listen("inventory") {
             observeInventory()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { inventory -> _state.update { it.copy(isLoading = false, categories = inventory.categories) } }

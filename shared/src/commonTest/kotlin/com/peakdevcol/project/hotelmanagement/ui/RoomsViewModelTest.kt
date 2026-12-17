@@ -55,7 +55,7 @@ class RoomsViewModelTest : MainDispatcherTest() {
             observeRoomBoard = ObserveRoomBoardUseCase(auth, users, users, rooms, types, reservations, blocks, FakeSettingsRepository(), clockAt("2026-12-03T15:00:00Z")),
             markHousekeeping = MarkHousekeepingUseCase(auth, users, rooms),
             saveRoom = SaveRoomUseCase(rooms, types),
-        )
+        ).also { it.state.shown() }
     }
 
     @Test

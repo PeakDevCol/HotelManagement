@@ -49,7 +49,7 @@ class BalanceViewModelTest : MainDispatcherTest() {
         LoadBalanceUseCase(payments, FakeSettingsRepository(), FakeCashClosingRepository(), now),
         ObservePendingCollectionUseCase(orders),
         ObserveEmployeeDirectoryUseCase(users),
-    )
+    ).also { it.state.shown() }
 
     private fun epochDay(year: Int, month: Int, day: Int) = CalendarDate(year, month, day).epochDay
 

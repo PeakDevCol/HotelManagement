@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveWhoIsWorkingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.WorkingEntry
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.everyMinute
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,7 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -36,14 +36,15 @@ class WhoIsWorkingViewModel(
 
     private val _state = MutableStateFlow(WhoIsWorkingState(now = clock.now()))
     val state: StateFlow<WhoIsWorkingState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     init {
-        viewModelScope.launch {
+        listeners.listen("whoIsWorking") {
             observeWhoIsWorking()
                 .catch { _state.update { it.copy(isVisible = true, loadFailed = true) } }
                 .collect { entries -> _state.update { it.copy(isVisible = entries != null, loadFailed = false, entries = entries.orEmpty()) } }
         }
         // "Lleva 3 h 15 min" stays right, and an entry that becomes forgotten leaves the list.
-        viewModelScope.launch { minuteTicks.collect { now -> _state.update { it.copy(now = now) } } }
+        listeners.listen("minuteTicks") { minuteTicks.collect { now -> _state.update { it.copy(now = now) } } }
     }
 }

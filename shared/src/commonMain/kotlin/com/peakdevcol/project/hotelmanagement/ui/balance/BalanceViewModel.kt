@@ -11,12 +11,13 @@ import com.peakdevcol.project.hotelmanagement.domain.model.BalanceSummary
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.DestinationKind
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
-import com.peakdevcol.project.hotelmanagement.domain.model.PaymentSource
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentReadError
+import com.peakdevcol.project.hotelmanagement.domain.model.PaymentSource
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingCollection
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadBalanceUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObservePendingCollectionUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -91,6 +92,7 @@ class BalanceViewModel(
 
     private val _state = MutableStateFlow(BalanceState())
     val state: StateFlow<BalanceState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<BalanceEffect>(Channel.BUFFERED)
     val effects: Flow<BalanceEffect> = _effects.receiveAsFlow()
@@ -99,7 +101,7 @@ class BalanceViewModel(
     private var loadJob: Job? = null
 
     init {
-        viewModelScope.launch {
+        listeners.listen("employees") {
             observeEmployees()
                 .catch { emit(emptyList()) }
                 .collect { employees ->
@@ -107,7 +109,7 @@ class BalanceViewModel(
                     _state.update { it.summarized() }
                 }
         }
-        viewModelScope.launch {
+        listeners.listen("pendingCollection") {
             observePendingCollection()
                 .catch { }
                 .collect { pending -> _state.update { it.copy(pending = pending) } }

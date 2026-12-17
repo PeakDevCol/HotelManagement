@@ -7,6 +7,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Tax
 import com.peakdevcol.project.hotelmanagement.domain.model.formatTaxRate
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveTaxUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,12 +57,13 @@ class TaxesViewModel(
 
     private val _state = MutableStateFlow(TaxesState())
     val state: StateFlow<TaxesState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<TaxesEffect>(Channel.BUFFERED)
     val effects: Flow<TaxesEffect> = _effects.receiveAsFlow()
 
     init {
-        viewModelScope.launch {
+        listeners.listen("inventory") {
             observeInventory()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { inventory -> _state.update { it.copy(isLoading = false, taxes = inventory.taxes) } }

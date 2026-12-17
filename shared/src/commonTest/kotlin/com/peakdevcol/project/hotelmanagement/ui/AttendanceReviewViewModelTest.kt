@@ -85,7 +85,7 @@ class AttendanceReviewViewModelTest : MainDispatcherTest() {
         registerMissingMarks = RegisterMissingMarksUseCase(auth, corrections, clock),
         clock = clock,
         minuteTicks = minuteTicks,
-    )
+    ).also { it.state.shown() }
 
     @Test
     fun opensOnTheFortnightWithWhatWaitsForTheAdministrator() {

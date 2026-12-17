@@ -6,24 +6,24 @@ import com.peakdevcol.project.hotelmanagement.domain.model.DestinationDraft
 import com.peakdevcol.project.hotelmanagement.domain.model.DestinationKind
 import com.peakdevcol.project.hotelmanagement.domain.model.Order
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDelivery
-import com.peakdevcol.project.hotelmanagement.domain.model.ProductSelection
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDestination
+import com.peakdevcol.project.hotelmanagement.domain.model.ProductSelection
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderCatalogUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderRoomsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.OrderError
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveOrderUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomOption
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerIntent
 import com.peakdevcol.project.hotelmanagement.ui.reservations.reduce
 import com.peakdevcol.project.hotelmanagement.ui.reservations.toOption
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.catch
-import com.peakdevcol.project.hotelmanagement.domain.usecase.OrderError
-import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveOrderUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -84,17 +84,13 @@ class AddOrderViewModel(
 
     private val _state = MutableStateFlow(AddOrderState())
     val state: StateFlow<AddOrderState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<AddOrderEffect>(Channel.BUFFERED)
     val effects: Flow<AddOrderEffect> = _effects.receiveAsFlow()
 
     // Kept between retries so a save that reached the server is overwritten, not duplicated.
     private var draftOrderId = Order.newId()
-
-    // RNF-12: the occupied rooms are listened to only while the room of an order is being chosen.
-    private var roomsJob: Job? = null
-
-    private var catalogJob: Job? = null
 
     init {
         listenToCatalog()
@@ -124,8 +120,7 @@ class AddOrderViewModel(
 
     // RF-INV-08: the stock of the picker changes with each sale while it is open.
     private fun listenToCatalog() {
-        catalogJob?.cancel()
-        catalogJob = viewModelScope.launch {
+        listeners.listen("catalog") {
             observeOrderCatalog()
                 .catch { _state.update { it.copy(picker = it.picker.copy(catalogFailed = true)) } }
                 .collect { catalog -> _state.update { it.copy(picker = it.picker.withCatalog(catalog)) } }
@@ -152,10 +147,11 @@ class AddOrderViewModel(
         _state.update { it.copy(destination = OrderDestination.Room(room.number), destinationDraft = null) }
     }
 
+    // RNF-12: the occupied rooms are listened to only while the room of an order is being chosen.
     private fun listenToRooms() {
-        if (roomsJob?.isActive == true) return
+        if (listeners.isListening("rooms")) return
         _state.update { it.copy(orderRooms = null, orderRoomsFailed = false, roomPicker = RoomPicker()) }
-        roomsJob = viewModelScope.launch {
+        listeners.listen("rooms") {
             observeOrderRooms()
                 .catch { _state.update { it.copy(orderRoomsFailed = true) } }
                 .collect { rooms ->
@@ -171,8 +167,7 @@ class AddOrderViewModel(
     }
 
     private fun stopRooms() {
-        roomsJob?.cancel()
-        roomsJob = null
+        listeners.stop("rooms")
         _state.update { it.copy(orderRooms = null, orderRoomsFailed = false, roomPicker = RoomPicker()) }
     }
 

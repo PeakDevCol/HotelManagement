@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 class ChecklistsViewModelTest : MainDispatcherTest() {
     private val templates = FakeChecklistTemplateRepository()
     // Lazy, so it is created on the test dispatcher that each test sets.
-    private val viewModel by lazy { ChecklistsViewModel(ObserveChecklistTemplatesUseCase(templates), SaveChecklistUseCase(FakeAuthRepository(userId = "admin"), templates)) }
+    private val viewModel by lazy { ChecklistsViewModel(ObserveChecklistTemplatesUseCase(templates), SaveChecklistUseCase(FakeAuthRepository(userId = "admin"), templates)).also { it.state.shown() } }
 
     @Test
     fun eachKindOpensWithItsBasicListUntilOneIsSaved() {

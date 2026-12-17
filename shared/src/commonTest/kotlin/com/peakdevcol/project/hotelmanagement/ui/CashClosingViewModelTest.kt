@@ -34,7 +34,7 @@ class CashClosingViewModelTest : MainDispatcherTest() {
         LoadCashClosingUseCase(closings, payments),
         SaveCashClosingUseCase(FakeAuthRepository(userId = "admin"), users, closings),
         ObserveEmployeeDirectoryUseCase(users),
-    )
+    ).also { it.state.shown() }
 
     private fun CashClosingViewModel.fill(type: CashClosingType? = CashClosingType.DAILY, counted: String = "4000", note: String = "") {
         type?.let { onIntent(CashClosingIntent.SelectType(it)) }

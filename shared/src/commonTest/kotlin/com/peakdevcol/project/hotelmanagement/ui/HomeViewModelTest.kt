@@ -86,7 +86,7 @@ class HomeViewModelTest : MainDispatcherTest() {
             observeLowStock = ObserveLowStockUseCase(auth, users, products),
             clock = clock,
             minuteTicks = MutableStateFlow(now),
-        )
+        ).also { it.state.shown() }
     }
 
     @Test

@@ -44,7 +44,7 @@ class WhoIsWorkingViewModelTest : MainDispatcherTest() {
         observeWhoIsWorking = ObserveWhoIsWorkingUseCase(FakeAuthRepository(userId = userId), users, users, team, FakeSettingsRepository()),
         clock = clock,
         minuteTicks = minuteTicks,
-    )
+    ).also { it.state.shown() }
 
     @Test
     fun receptionSeesWhoHasTheEntryMarkedButNotTheForgottenOnes() {

@@ -8,7 +8,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.AuthorizeThisDevice
 import com.peakdevcol.project.hotelmanagement.domain.usecase.IdentifyThisDeviceUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveDevicesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RevokeDeviceUseCase
-import kotlinx.coroutines.Job
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,11 +60,10 @@ class DevicesViewModel(
     private val identity = identifyThisDevice()
     private val _state = MutableStateFlow(DevicesState(thisDeviceId = identity.id, canAuthorizeThisDevice = identity.canMarkForOthers))
     val state: StateFlow<DevicesState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<DevicesEffect>(Channel.BUFFERED)
     val effects: Flow<DevicesEffect> = _effects.receiveAsFlow()
-
-    private var devicesJob: Job? = null
 
     init {
         listenToDevices()
@@ -82,9 +81,8 @@ class DevicesViewModel(
     }
 
     private fun listenToDevices() {
-        devicesJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false) }
-        devicesJob = viewModelScope.launch {
+        listeners.listen("devices") {
             observeDevices()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { devices -> _state.update { it.copy(isLoading = false, devices = devices) } }

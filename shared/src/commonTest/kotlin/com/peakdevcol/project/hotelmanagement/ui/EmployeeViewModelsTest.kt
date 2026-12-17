@@ -36,7 +36,7 @@ class EmployeeViewModelsTest : MainDispatcherTest() {
     private val users = FakeUserRepository(admin, waiter)
     private val accounts = FakeAccountCreationRepository()
 
-    private fun list() = EmployeesViewModel(ObserveEmployeesUseCase(users), SyncEmployeeDirectoryUseCase(users))
+    private fun list() = EmployeesViewModel(ObserveEmployeesUseCase(users), SyncEmployeeDirectoryUseCase(users)).also { it.state.shown() }
 
     private fun form(employeeId: String?) = EmployeeFormViewModel(
         employeeId = employeeId,
