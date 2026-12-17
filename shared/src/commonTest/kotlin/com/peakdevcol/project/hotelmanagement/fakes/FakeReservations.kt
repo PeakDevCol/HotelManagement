@@ -112,9 +112,24 @@ class FakeReservationRepository(vararg reservations: Reservation) :
     /** Another device that reserves [night] right before this one creates its reservation. */
     var nightTakenMeanwhile: RoomNight? = null
 
-    override fun observeConfirmedFrom(date: CalendarDate): Flow<List<Reservation>> =
+    override fun observeConfirmedBetween(from: CalendarDate, until: CalendarDate): Flow<List<Reservation>> =
         readFailure?.let { error -> flow { throw error } }
-            ?: reservations.map { all -> all.filter { it.state == ReservationState.CONFIRMED && it.stay.checkIn >= date } }
+            ?: reservations.map { all -> all.filter { it.state == ReservationState.CONFIRMED && it.stay.checkIn >= from && it.stay.checkIn < until } }
+
+    /** The pages read from the server, as (first day, the reservation they start after). */
+    val confirmedPageReads = mutableListOf<Pair<CalendarDate, String?>>()
+
+    override suspend fun confirmedFrom(from: CalendarDate, after: Reservation?, limit: Int): Result<List<Reservation>> {
+        readFailure?.let { return Result.failure(it) }
+        confirmedPageReads += from to after?.id
+        val byArrival = reservations.value
+            .filter { it.state == ReservationState.CONFIRMED && it.stay.checkIn >= from }
+            .sortedWith(compareBy({ it.stay.checkIn }, { it.id }))
+        val afterCursor = byArrival.filter { reservation ->
+            after == null || compareValuesBy(reservation, after, { it.stay.checkIn }, { it.id }) > 0
+        }
+        return Result.success(afterCursor.take(limit))
+    }
 
     override fun observeConfirmedUntil(date: CalendarDate): Flow<List<Reservation>> =
         readFailure?.let { error -> flow { throw error } }

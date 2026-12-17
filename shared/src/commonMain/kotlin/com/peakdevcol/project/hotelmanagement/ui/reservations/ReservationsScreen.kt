@@ -1,5 +1,13 @@
 package com.peakdevcol.project.hotelmanagement.ui.reservations
 
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerTone
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
+import com.peakdevcol.project.hotelmanagement.resources.reservations_later_none
+import com.peakdevcol.project.hotelmanagement.resources.reservations_later_error
+import com.peakdevcol.project.hotelmanagement.resources.reservations_later_more
+import com.peakdevcol.project.hotelmanagement.resources.reservations_later_load
+import com.peakdevcol.project.hotelmanagement.resources.reservations_none_soon
+import com.peakdevcol.project.hotelmanagement.domain.usecase.UPCOMING_LIVE_DAYS
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -365,7 +373,7 @@ private fun UpcomingReservations(state: ReservationsState, onIntent: (Reservatio
             onAction = { onIntent(ReservationsIntent.Retry) },
             modifier = modifier,
         )
-        state.reservations.isEmpty() -> EmptyState(
+        state.hasNoUpcoming -> EmptyState(
             icon = MajesticIcons.reservation,
             title = stringResource(Res.string.reservations_empty_title),
             message = stringResource(Res.string.reservations_empty_message),
@@ -387,9 +395,11 @@ private fun UpcomingReservations(state: ReservationsState, onIntent: (Reservatio
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            item(key = "hint") { Hint(stringResource(Res.string.reservations_upcoming_hint)) }
+            item(key = "hint") { Hint(stringResource(Res.string.reservations_upcoming_hint, UPCOMING_LIVE_DAYS)) }
             val days = state.arrivalDays
-            if (days.isEmpty()) {
+            if (days.isEmpty() && state.query.isBlank()) {
+                item(key = "none-soon") { Hint(stringResource(Res.string.reservations_none_soon, UPCOMING_LIVE_DAYS)) }
+            } else if (days.isEmpty()) {
                 item(key = "no-match") {
                     EmptyState(
                         icon = MajesticIcons.search,
@@ -411,7 +421,31 @@ private fun UpcomingReservations(state: ReservationsState, onIntent: (Reservatio
                     }
                 }
             }
+            item(key = "later") { LaterReservations(state = state, onIntent = onIntent) }
         }
+    }
+}
+
+/** Decision 4A of the reads plan: the reservations after the live days are read only when asked for. */
+@Composable
+private fun LaterReservations(state: ReservationsState, onIntent: (ReservationsIntent) -> Unit) {
+    when {
+        state.laterLoad == LaterLoad.FAILED -> Banner(
+            tone = BannerTone.Danger,
+            title = stringResource(Res.string.reservations_later_error),
+            message = stringResource(Res.string.error_check_connection),
+            actionText = stringResource(Res.string.retry),
+            onAction = { onIntent(ReservationsIntent.LoadLater) },
+        )
+        state.hasMoreLater -> MajesticButton(
+            text = stringResource(if (state.later.isEmpty()) Res.string.reservations_later_load else Res.string.reservations_later_more),
+            onClick = { onIntent(ReservationsIntent.LoadLater) },
+            style = ButtonStyle.Outline,
+            loading = state.laterLoad == LaterLoad.LOADING,
+            enabled = state.laterLoad != LaterLoad.LOADING,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        else -> Hint(stringResource(Res.string.reservations_later_none))
     }
 }
 

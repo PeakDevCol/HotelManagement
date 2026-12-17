@@ -1,5 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.data.firebase
 
+import dev.gitlive.firebase.firestore.Query
+import dev.gitlive.firebase.firestore.FieldPath
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.ReservationDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.RoomNightDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.code
@@ -32,20 +34,31 @@ internal class FirestoreReservationRepository(
     private val reservations get() = firestore.value.collection(FirestorePaths.RESERVATIONS)
     private val nights get() = firestore.value.collection(FirestorePaths.ROOM_NIGHTS)
 
-    // RNF-12: only what is open and still to come, up to a limit far above what 30 rooms can hold
-    // in the coming weeks. Needs the index `state` + `checkInDate` (firestore.indexes.json).
-    override fun observeConfirmedFrom(date: CalendarDate): Flow<List<Reservation>> =
-        reservations
-            .where {
-                all(
-                    RESERVATION_STATE_FIELD equalTo ReservationState.CONFIRMED.code(),
-                    RESERVATION_CHECK_IN_FIELD greaterThanOrEqualTo date.isoText,
-                )
-            }
-            .orderBy(RESERVATION_CHECK_IN_FIELD)
-            .limit(UPCOMING_LIMIT)
+    // RNF-12 with decision 4A of the reads plan: only the next days are listened to. Needs the index
+    // `state` + `checkInDate` (firestore.indexes.json).
+    override fun observeConfirmedBetween(from: CalendarDate, until: CalendarDate): Flow<List<Reservation>> =
+        confirmedArrivingFrom(from)
+            .where { RESERVATION_CHECK_IN_FIELD lessThan until.isoText }
             .snapshots
             .map { it.toReservations() }
+
+    // By the id too, so two reservations of the same day never hide each other between pages. The
+    // same index: Firestore adds the id to it.
+    override suspend fun confirmedFrom(from: CalendarDate, after: Reservation?, limit: Int): Result<List<Reservation>> = guarded {
+        val byArrival = confirmedArrivingFrom(from).orderBy(RESERVATION_CHECK_IN_FIELD).orderBy(FieldPath.documentId)
+        val page = if (after != null) byArrival.startAfter(after.stay.checkIn.isoText, after.id) else byArrival
+        withTimeoutOrNull(serverWait) { page.limit(limit).get(Source.SERVER) }
+            ?.let { snapshot -> Result.success(snapshot.toReservations()) }
+            ?: Result.failure(ReservationError.NoConnection)
+    }
+
+    private fun confirmedArrivingFrom(from: CalendarDate): Query =
+        reservations.where {
+            all(
+                RESERVATION_STATE_FIELD equalTo ReservationState.CONFIRMED.code(),
+                RESERVATION_CHECK_IN_FIELD greaterThanOrEqualTo from.isoText,
+            )
+        }
 
     // RF-RES-07 and RF-RES-09: what arrives today and what should have arrived already, a handful
     // of documents. The same index as the upcoming ones.
@@ -93,10 +106,6 @@ internal class FirestoreReservationRepository(
             }
             Result.success(Unit)
         } ?: Result.failure(ReservationError.NoConnection)
-    }
-
-    private companion object {
-        const val UPCOMING_LIMIT = 200
     }
 }
 

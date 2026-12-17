@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.ui.reservations.LaterLoad
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadLaterReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveUpcomingReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
@@ -59,6 +62,7 @@ class ReservationsViewModelTest : MainDispatcherTest() {
 
     private fun viewModel() = ReservationsViewModel(
         observeUpcomingReservations = ObserveUpcomingReservationsUseCase(reservations, settings, clock),
+        loadLaterReservations = LoadLaterReservationsUseCase(reservations, settings, clock),
         observeTodayReservations = ObserveTodayReservationsUseCase(reservations, rooms, settings, clock),
         loadReservationHistory = LoadReservationHistoryUseCase(reservations, users),
         cancelReservation = CancelReservationUseCase(auth, users, reservations),
@@ -247,6 +251,89 @@ class ReservationsViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(ReservationsIntent.Retry)
 
         assertEquals(3, viewModel.state.value.reservations.size)
+    }
+
+    // ---- Decision 4A of the reads plan: only the next 14 days are live
+
+    private fun later(id: String, checkIn: String) =
+        reservation(id, roomId = "r-101", checkIn = checkIn, checkOut = day(checkIn).plusDays(1).isoText, roomNumber = 101, guestName = "Huésped $id")
+
+    @Test
+    fun aReservationAfterTheLiveDaysIsReadOnlyWhenAskedFor() {
+        reservations.reservations.value += later("december", "2026-12-06")
+        val viewModel = viewModel()
+        assertEquals(listOf("ana", "marta", "luis"), viewModel.state.value.arrivalDays.flatMap { it.reservations }.map { it.id })
+        assertTrue(viewModel.state.value.hasMoreLater)
+        assertTrue(reservations.confirmedPageReads.isEmpty())
+
+        viewModel.onIntent(ReservationsIntent.LoadLater)
+
+        assertEquals(day("2026-12-06"), viewModel.state.value.arrivalDays.last().date)
+        assertFalse(viewModel.state.value.hasMoreLater)
+        assertEquals(listOf<Pair<CalendarDate, String?>>(day("2026-12-06") to null), reservations.confirmedPageReads)
+    }
+
+    @Test
+    fun theLaterReservationsComeTwentyAtATimeAfterTheLastOneRead() {
+        reservations.reservations.value += (1..21).map { later("later-" + "$it".padStart(2, '0'), "2026-12-" + "${it + 6}".padStart(2, '0')) }
+        val viewModel = viewModel()
+
+        viewModel.onIntent(ReservationsIntent.LoadLater)
+        assertEquals(20, viewModel.state.value.later.size)
+        assertTrue(viewModel.state.value.hasMoreLater)
+
+        viewModel.onIntent(ReservationsIntent.LoadLater)
+        assertEquals("later-21", viewModel.state.value.later.last().id)
+        assertFalse(viewModel.state.value.hasMoreLater)
+        assertEquals("later-20", reservations.confirmedPageReads.last().second)
+
+        viewModel.onIntent(ReservationsIntent.LoadLater)
+        assertEquals(2, reservations.confirmedPageReads.size, "nothing more to read")
+    }
+
+    @Test
+    fun laterReservationsThatCouldNotBeReadAreAskedForAgain() {
+        reservations.reservations.value += later("december", "2026-12-10")
+        val viewModel = viewModel()
+        reservations.readFailure = ReservationError.NoConnection
+
+        viewModel.onIntent(ReservationsIntent.LoadLater)
+        assertEquals(LaterLoad.FAILED, viewModel.state.value.laterLoad)
+
+        reservations.readFailure = null
+        viewModel.onIntent(ReservationsIntent.LoadLater)
+        assertEquals(listOf("december"), viewModel.state.value.later.map { it.id })
+        assertEquals(LaterLoad.IDLE, viewModel.state.value.laterLoad)
+    }
+
+    @Test
+    fun theUpcomingTabIsEmptyOnlyWhenNothingComesNowNorLater() {
+        reservations.reservations.value = listOf(later("december", "2026-12-10"))
+        val viewModel = viewModel()
+        assertFalse(viewModel.state.value.hasNoUpcoming, "it does not know yet about the later ones")
+
+        viewModel.onIntent(ReservationsIntent.LoadLater)
+        assertFalse(viewModel.state.value.hasNoUpcoming)
+
+        reservations.reservations.value = emptyList()
+        val empty = viewModel()
+        empty.onIntent(ReservationsIntent.LoadLater)
+        assertTrue(empty.state.value.hasNoUpcoming)
+    }
+
+    @Test
+    fun aCancelledLaterReservationLeavesTheList() = runTest {
+        reservations.reservations.value += later("december", "2026-12-10")
+        val viewModel = viewModel()
+        viewModel.onIntent(ReservationsIntent.LoadLater)
+
+        viewModel.onIntent(ReservationsIntent.OpenReservation("december"))
+        viewModel.onIntent(ReservationsIntent.StartCancel)
+        viewModel.onIntent(ReservationsIntent.CancelReasonChange("El huésped canceló"))
+        viewModel.onIntent(ReservationsIntent.ConfirmCancel)
+
+        assertEquals(ReservationsEffect.Cancelled("Huésped december"), viewModel.effects.first())
+        assertTrue(viewModel.state.value.later.isEmpty())
     }
 
     // ---- M12: the check-in (RF-EST-01) and the guests in the hotel (RF-EST-04)

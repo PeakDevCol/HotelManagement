@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.di
 
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadLaterReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCatalogRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.CatalogRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SyncEmployeeDirectoryUseCase
@@ -400,6 +401,7 @@ private val domainModule = module {
     factoryOf(::LoadReservationHistoryUseCase)
     factoryOf(::ObserveOccupancyUseCase)
     factory { ObserveUpcomingReservationsUseCase(reservationRepository = get(), settingsRepository = get()) }
+    factory { LoadLaterReservationsUseCase(reservationRepository = get(), settingsRepository = get()) }
     factoryOf(::CheckInPreparer)
     factory {
         LoadCheckInUseCase(
@@ -471,6 +473,7 @@ private val uiModule = module {
     viewModel {
         ReservationsViewModel(
             observeUpcomingReservations = get(),
+            loadLaterReservations = get(),
             observeTodayReservations = get(),
             loadReservationHistory = get(),
             cancelReservation = get(),

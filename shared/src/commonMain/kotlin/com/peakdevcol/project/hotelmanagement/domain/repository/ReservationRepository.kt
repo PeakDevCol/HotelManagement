@@ -26,8 +26,14 @@ interface GuestRepository {
 
 /** RF-RES-02: the reservations at `Reservations`. They need connection (RNF-04). */
 interface ReservationRepository {
-    /** The confirmed reservations that arrive on [date] or later, and their changes. */
-    fun observeConfirmedFrom(date: CalendarDate): Flow<List<Reservation>>
+    /** The confirmed reservations that arrive from [from] until the day before [until], and their changes. */
+    fun observeConfirmedBetween(from: CalendarDate, until: CalendarDate): Flow<List<Reservation>>
+
+    /**
+     * Up to [limit] confirmed reservations that arrive on [from] or later, by arrival, the ones
+     * after [after] when given, read once from the server.
+     */
+    suspend fun confirmedFrom(from: CalendarDate, after: Reservation?, limit: Int): Result<List<Reservation>>
 
     /** RF-RES-07 and RF-RES-09: the confirmed reservations that arrive on [date] or before, and their changes. */
     fun observeConfirmedUntil(date: CalendarDate): Flow<List<Reservation>>

@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.ui.reservations.LaterLoad
 import com.peakdevcol.project.hotelmanagement.domain.model.toEmployee
 import com.peakdevcol.project.hotelmanagement.ui.inventory.StockSheetKind
 import com.peakdevcol.project.hotelmanagement.ui.inventory.StockSheetFields
@@ -1738,6 +1739,24 @@ class ScreensLayoutTest {
             onIntent = {},
             onBack = {},
         )
+    }
+
+    @Test
+    fun reservationsWithTheLaterOnes() = checkEveryFrame("reservas con las siguientes") {
+        ReservationsContent(
+            state = ReservationsState(
+                tab = ReservationsTab.UPCOMING,
+                isLoading = false,
+                later = reservationsList,
+                laterLoad = LaterLoad.FAILED,
+            ),
+            onIntent = {},
+        )
+    }
+
+    @Test
+    fun reservationsWithoutArrivalsSoon() = checkEveryFrame("reservas sin llegadas pronto") {
+        ReservationsContent(state = ReservationsState(tab = ReservationsTab.UPCOMING, isLoading = false, laterLoad = LaterLoad.LOADING), onIntent = {})
     }
 
     @Test
