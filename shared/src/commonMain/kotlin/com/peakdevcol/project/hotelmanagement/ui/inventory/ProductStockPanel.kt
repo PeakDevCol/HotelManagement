@@ -189,11 +189,20 @@ private fun Movements(state: ProductStockState, onIntent: (ProductStockIntent) -
                         MovementRow(entry = entry, onIntent = onIntent)
                     }
                 }
-                if (history.hasMore) {
+                if (state.olderFailed) {
+                    Banner(
+                        tone = BannerTone.Danger,
+                        message = stringResource(Res.string.inventory_stock_movements_error),
+                        actionText = stringResource(Res.string.retry),
+                        onAction = { onIntent(ProductStockIntent.ShowMoreMovements) },
+                    )
+                } else if (history.hasMore) {
                     MajesticButton(
                         text = stringResource(Res.string.inventory_stock_more_movements),
                         onClick = { onIntent(ProductStockIntent.ShowMoreMovements) },
                         style = ButtonStyle.Text,
+                        loading = state.isLoadingOlder,
+                        enabled = !state.isLoadingOlder,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

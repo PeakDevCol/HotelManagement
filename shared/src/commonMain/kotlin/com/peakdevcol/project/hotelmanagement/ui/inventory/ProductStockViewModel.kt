@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.InventoryError
 import com.peakdevcol.project.hotelmanagement.domain.model.InventoryProduct
 import com.peakdevcol.project.hotelmanagement.domain.model.StockHistory
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AdjustStockByCountUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadOlderStockMovementsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryIsUpToDateUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStockMovementsUseCase
@@ -55,7 +56,9 @@ data class ProductStockState(
     /** Null while the movements are read. */
     val history: StockHistory? = null,
     val historyFailed: Boolean = false,
-    val movementLimit: Int = MOVEMENTS_PAGE,
+    /** Decision 6A of the reads plan: an older page of the history being read once. */
+    val isLoadingOlder: Boolean = false,
+    val olderFailed: Boolean = false,
     /** RF-INV-09: entries and adjustments read the stock of the server, so they need connection. */
     val isUpToDate: Boolean = true,
     val sheet: StockSheet? = null,
@@ -69,11 +72,6 @@ data class ProductStockState(
         }
 
     val canSaveSheet: Boolean get() = sheet != null && !sheet.isSaving && canChangeStock
-
-    companion object {
-        /** Decision 3A of 2026-12-11: the last 20 movements, and 20 more each time. */
-        const val MOVEMENTS_PAGE = 20
-    }
 }
 
 sealed interface ProductStockIntent {
@@ -101,6 +99,7 @@ class ProductStockViewModel(
     private val productId: String,
     private val observeInventory: ObserveInventoryUseCase,
     private val observeMovements: ObserveStockMovementsUseCase,
+    private val loadOlderMovements: LoadOlderStockMovementsUseCase,
     private val observeIsUpToDate: ObserveInventoryIsUpToDateUseCase,
     private val registerEntry: RegisterStockEntryUseCase,
     private val adjustByCount: AdjustStockByCountUseCase,
@@ -113,6 +112,9 @@ class ProductStockViewModel(
     val effects: Flow<ProductStockEffect> = _effects.receiveAsFlow()
 
     private var movementsJob: Job? = null
+
+    /** Once an older page is read, it says whether there are more, not the live page. */
+    private var hasReadOlderPages = false
 
     init {
         viewModelScope.launch {
@@ -136,10 +138,7 @@ class ProductStockViewModel(
             is ProductStockIntent.NoteChange -> editSheet { it.copy(noteText = intent.text.take(MAX_NOTE_LENGTH)) }
             ProductStockIntent.DismissSheet -> _state.update { if (it.sheet?.isSaving == true) it else it.copy(sheet = null) }
             ProductStockIntent.SaveSheet -> saveSheet()
-            ProductStockIntent.ShowMoreMovements -> {
-                _state.update { it.copy(movementLimit = it.movementLimit + ProductStockState.MOVEMENTS_PAGE) }
-                listenToMovements()
-            }
+            ProductStockIntent.ShowMoreMovements -> showOlderMovements()
             ProductStockIntent.RetryMovements -> listenToMovements()
             is ProductStockIntent.OpenOrder -> _effects.trySend(ProductStockEffect.OpenOrder(intent.orderId))
         }
@@ -152,14 +151,37 @@ class ProductStockViewModel(
     private fun editSheet(change: (StockSheet) -> StockSheet) =
         _state.update { state -> state.copy(sheet = state.sheet?.let { change(it).copy(fieldError = null) }) }
 
-    // The movements already shown stay while more are read, so "Ver más" does not empty the list.
+    // Decision 6A of the reads plan: only the first page is live; the movements already shown stay.
     private fun listenToMovements() {
         movementsJob?.cancel()
         _state.update { it.copy(historyFailed = false) }
         movementsJob = viewModelScope.launch {
-            observeMovements(productId, _state.value.movementLimit)
+            observeMovements(productId)
                 .catch { _state.update { it.copy(historyFailed = true) } }
-                .collect { history -> _state.update { it.copy(history = history, historyFailed = false) } }
+                .collect { live ->
+                    _state.update { state ->
+                        val shown = state.history
+                        val history = shown?.including(live.entries, hasMore = if (hasReadOlderPages) shown.hasMore else live.hasMore) ?: live
+                        state.copy(history = history, historyFailed = false)
+                    }
+                }
+        }
+    }
+
+    private fun showOlderMovements() {
+        val state = _state.value
+        val history = state.history ?: return
+        val oldest = history.entries.lastOrNull()?.movement ?: return
+        if (state.isLoadingOlder || !history.hasMore) return
+        _state.update { it.copy(isLoadingOlder = true, olderFailed = false) }
+        viewModelScope.launch {
+            loadOlderMovements(productId, before = oldest).fold(
+                onSuccess = { page ->
+                    hasReadOlderPages = true
+                    _state.update { it.copy(history = it.history?.including(page.entries, page.hasMore) ?: page, isLoadingOlder = false) }
+                },
+                onFailure = { _state.update { it.copy(isLoadingOlder = false, olderFailed = true) } },
+            )
         }
     }
 

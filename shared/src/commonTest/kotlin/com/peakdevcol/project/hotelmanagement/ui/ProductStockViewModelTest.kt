@@ -6,10 +6,12 @@ import com.peakdevcol.project.hotelmanagement.domain.model.InventoryProduct
 import com.peakdevcol.project.hotelmanagement.domain.model.StockMovementType
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AdjustStockByCountUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadOlderStockMovementsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryIsUpToDateUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStockMovementsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStockEntryUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.STOCK_MOVEMENTS_PAGE
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCategoryRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeProductRepository
@@ -42,6 +44,7 @@ class ProductStockViewModelTest : MainDispatcherTest() {
         productId = "beer",
         observeInventory = ObserveInventoryUseCase(products, FakeCategoryRepository(Category("drinks", "Bebidas", 0)), FakeTaxRepository()),
         observeMovements = ObserveStockMovementsUseCase(movements, users),
+        loadOlderMovements = LoadOlderStockMovementsUseCase(movements, users),
         observeIsUpToDate = ObserveInventoryIsUpToDateUseCase(products),
         registerEntry = RegisterStockEntryUseCase(auth, movements),
         adjustByCount = AdjustStockByCountUseCase(auth, movements),
@@ -57,7 +60,7 @@ class ProductStockViewModelTest : MainDispatcherTest() {
         assertEquals(47, state.product?.stockQuantity)
         assertEquals(listOf(-3, 50), state.history?.entries?.map { it.movement.quantity })
         assertEquals("Laura Méndez", state.history?.entries?.first()?.employeeName)
-        assertEquals(ProductStockState.MOVEMENTS_PAGE + 1, movements.lastLimit)
+        assertEquals(STOCK_MOVEMENTS_PAGE + 1, movements.lastLimit)
     }
 
     @Test
@@ -144,14 +147,59 @@ class ProductStockViewModelTest : MainDispatcherTest() {
         assertEquals("15", viewModel.state.value.sheet?.quantityText)
     }
 
+    // ---- Decision 6A of the reads plan: only the first page is live
+
+    private fun recordEntries(count: Int) = repeat(count) { movements.record("beer", StockMovementType.ENTRY, it + 1) }
+
     @Test
-    fun seeMoreListensToTwentyMoreMovements() {
+    fun seeMoreReadsTwentyOlderMovementsOnceAfterTheOldestShown() {
+        recordEntries(2 * STOCK_MOVEMENTS_PAGE + 1)
         val viewModel = viewModel()
+        assertEquals(STOCK_MOVEMENTS_PAGE, viewModel.state.value.history?.entries?.size)
 
         viewModel.onIntent(ProductStockIntent.ShowMoreMovements)
 
-        assertEquals(2 * ProductStockState.MOVEMENTS_PAGE, viewModel.state.value.movementLimit)
-        assertEquals(2 * ProductStockState.MOVEMENTS_PAGE + 1, movements.lastLimit)
+        val history = viewModel.state.value.history
+        assertEquals(2 * STOCK_MOVEMENTS_PAGE, history?.entries?.size)
+        assertEquals(true, history?.hasMore)
+        assertEquals(listOf("m22"), movements.olderPageReads)
+        assertEquals(STOCK_MOVEMENTS_PAGE + 1, movements.lastLimit, "the live page does not grow")
+
+        viewModel.onIntent(ProductStockIntent.ShowMoreMovements)
+        assertEquals((2 * STOCK_MOVEMENTS_PAGE + 1 downTo 1).toList(), viewModel.state.value.history?.entries?.map { it.movement.quantity })
+        assertEquals(false, viewModel.state.value.history?.hasMore)
+    }
+
+    @Test
+    fun aMovementThatLeavesTheLivePageStaysShown() {
+        recordEntries(STOCK_MOVEMENTS_PAGE + 5)
+        val viewModel = viewModel()
+        viewModel.onIntent(ProductStockIntent.ShowMoreMovements)
+        assertEquals(STOCK_MOVEMENTS_PAGE + 5, viewModel.state.value.history?.entries?.size)
+
+        movements.record("beer", StockMovementType.SALE, -2, orderId = "o9")
+
+        val history = viewModel.state.value.history
+        assertEquals(STOCK_MOVEMENTS_PAGE + 6, history?.entries?.size)
+        assertEquals(-2, history?.entries?.first()?.movement?.quantity)
+        assertEquals(history?.entries?.map { it.movement.id }?.distinct(), history?.entries?.map { it.movement.id })
+        assertEquals(false, history?.hasMore, "the older pages already reached the first movement")
+    }
+
+    @Test
+    fun anOlderPageThatCouldNotBeReadIsAskedForAgain() {
+        recordEntries(STOCK_MOVEMENTS_PAGE + 1)
+        val viewModel = viewModel()
+        movements.readFailure = InventoryError.NoConnection
+
+        viewModel.onIntent(ProductStockIntent.ShowMoreMovements)
+        assertTrue(viewModel.state.value.olderFailed)
+        assertEquals(STOCK_MOVEMENTS_PAGE, viewModel.state.value.history?.entries?.size, "what was shown stays")
+
+        movements.readFailure = null
+        viewModel.onIntent(ProductStockIntent.ShowMoreMovements)
+        assertFalse(viewModel.state.value.olderFailed)
+        assertEquals(STOCK_MOVEMENTS_PAGE + 1, viewModel.state.value.history?.entries?.size)
     }
 
     @Test

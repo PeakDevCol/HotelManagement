@@ -719,6 +719,11 @@ class ScreensLayoutTest {
     }
 
     @Test
+    fun productStockOlderMovementsFailed() = checkEveryFrame("existencias del producto, movimientos anteriores sin cargar") {
+        EditorFrame { ProductStockContent(state = stockState.copy(olderFailed = true), onIntent = {}) }
+    }
+
+    @Test
     fun stockEntry() = checkEveryFrame("registrar entrada") {
         EditorFrame {
             StockSheetFields(

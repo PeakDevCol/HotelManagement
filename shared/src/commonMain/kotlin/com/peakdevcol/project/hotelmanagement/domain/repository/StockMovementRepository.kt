@@ -8,6 +8,9 @@ interface StockMovementRepository {
     /** The last [limit] movements of the product, the most recent first, and their changes. */
     fun observeMovements(productId: String, limit: Int): Flow<List<StockMovement>>
 
+    /** Up to [limit] movements of the product older than [before], the most recent first, read once from the server. */
+    suspend fun movementsBefore(productId: String, before: StockMovement, limit: Int): Result<List<StockMovement>>
+
     /** Adds [quantity] units that came in. It reads the stock of the server, so it needs connection. */
     suspend fun registerEntry(productId: String, quantity: Int, note: String?, employeeId: String): Result<Unit>
 
