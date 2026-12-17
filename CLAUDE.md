@@ -9,6 +9,7 @@ App interna de gestión hotelera del Hotel Juan Majestic: pedidos, balance, asis
 - Backend: Firebase Authentication y Cloud Firestore, a través de GitLive `firebase-kotlin-sdk`.
 - Inyección de dependencias: Koin.
 - Plan de Firebase: **Spark (gratuito)**. No usar Cloud Functions, Cloud Storage ni nada que exija el plan Blaze (PRD, sección 7).
+- Dos proyectos de Firebase (RNF-19): producción, `hotelmanagementpdc`, el del hotel; y desarrollo, `hotelmanagementpdc-dev`, donde se hacen las pruebas. Cada plataforma elige el proyecto al compilar, y si no se dice otra cosa, es desarrollo.
 
 ## El PRD es la fuente de verdad
 - Cada requisito tiene un ID: `RF-ORD-04`, `RNF-10`, `S7`, `V2`, etc.
@@ -71,15 +72,15 @@ Capas dentro de `shared`, con las dependencias apuntando hacia el dominio: `pres
 # Tests: obligatorio antes de dar por terminada cualquier tarea
 ./gradlew :shared:allTests :shared:testAndroidHostTest :desktopApp:test
 
-# Compilar
-./gradlew :androidApp:assembleDebug
-./gradlew :desktopApp:assemble
+# Compilar (RNF-19: Android tiene los flavors dev y prod)
+./gradlew :androidApp:assembleDevDebug                  # desarrollo; assembleProdRelease es el APK del hotel
+./gradlew :desktopApp:assemble                          # desarrollo; con -Pfirebase.env=prod, producción
 ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64   # código común para iOS, solo en macOS
 
-# Ejecutar la app de escritorio
+# Ejecutar la app de escritorio (desarrollo; con -Pfirebase.env=prod, producción)
 ./gradlew :desktopApp:run
 ```
-La app iOS completa se compila desde Xcode (`iosApp/`) en macOS. Si no estás en macOS, dilo en vez de asumir que compila.
+La app iOS completa se compila desde Xcode (`iosApp/`) en macOS: Debug usa desarrollo y Release, producción. Si no estás en macOS, dilo en vez de asumir que compila.
 El CI (`.github/workflows/ci.yml`) corre los tests y compila Android y escritorio en cada PR hacia `develop`, sin `google-services.json`.
 
 ## Sesiones en la nube (claude.ai/code y la app móvil)
@@ -87,8 +88,8 @@ Una sesión en la nube parte de un clon limpio del repo: no tiene los archivos i
 
 - **Entorno:** el script `scripts/cloud-setup.sh` instala el SDK de Android. El entorno debe permitir el dominio `dl.google.com` y definir `ANDROID_HOME=/opt/android-sdk`.
 - **Qué se puede hacer:** código, tests (`./gradlew :shared:allTests :shared:testAndroidHostTest :desktopApp:test`), compilar Android y escritorio, y abrir PR. iOS no compila ahí: dilo en el PR.
-- **Firebase:** sin `google-services.json` ni `desktopApp/firebase.properties`, las apps arrancan con Firebase desactivado. Si el entorno define `FIREBASE_DESKTOP_APP_ID`, `FIREBASE_DESKTOP_API_KEY`, `FIREBASE_DESKTOP_PROJECT_ID` y `FIREBASE_DESKTOP_STORAGE_BUCKET`, crea `desktopApp/firebase.properties` con ellas (ver `desktopApp/firebase.properties.example`) y nunca lo subas.
-- **Lo que queda para una sesión en el computador:** publicar reglas (lo hace una persona), comprobarlas con peticiones reales, probar los casos de uso contra Firestore y revisar las pantallas. Un PR hecho en la nube lo dice en "No verificado" y no se fusiona hasta esa comprobación.
+- **Firebase:** sin los archivos de configuración, las apps arrancan con Firebase desactivado. Una sesión en la nube solo trabaja con el proyecto de desarrollo: si el entorno define `FIREBASE_DEV_DESKTOP_APP_ID`, `FIREBASE_DEV_DESKTOP_API_KEY`, `FIREBASE_DEV_DESKTOP_PROJECT_ID` y `FIREBASE_DEV_DESKTOP_STORAGE_BUCKET`, crea `desktopApp/firebase.dev.properties` con ellas (ver `desktopApp/firebase.properties.example`) y nunca lo subas.
+- **Lo que queda para una sesión en el computador:** publicar reglas, comprobarlas con peticiones reales, probar los casos de uso contra Firestore y revisar las pantallas. Un PR hecho en la nube lo dice en "No verificado" y no se fusiona hasta esa comprobación.
 - **Contexto:** el estado del proyecto está en la sección 10 del PRD y las decisiones en la 13. No hay más memoria que la del repo.
 
 ## Convenciones
@@ -104,6 +105,7 @@ Una sesión en la nube parte de un clon limpio del repo: no tiene los archivos i
 ## Firestore
 - Las reglas van en `firestore.rules` y los índices en `firestore.indexes.json`, en la raíz del repo. Se crean en el hito M2 (S3). Si un cambio necesita un permiso o un índice nuevo, actualízalos en el mismo PR.
 - No hay tests automáticos de las reglas (S7, descartados). Cuando cambien, deja en el PR la lista de casos por rol y por cambio de estado que una persona debe revisar en el simulador de reglas de la consola antes de publicarlas.
+- Las reglas y los índices nuevos van primero al proyecto de desarrollo, donde Claude puede publicarlos y comprobarlos con peticiones reales (RNF-19). Después, una persona los publica en producción.
 - Los permisos se aplican en las reglas, no solo en la UI.
 
 ## Tests
@@ -122,8 +124,8 @@ Una sesión en la nube parte de un clon limpio del repo: no tiene los archivos i
 - Al terminar, cumple la definición de terminado (PRD, sección 11) y actualiza en el PRD el estado de los requisitos.
 
 ## Nunca
-- Subir secretos: `google-services.json`, `GoogleService-Info.plist`, keystores, tokens o claves.
-- Desplegar reglas o índices, borrar datos o cambiar la configuración de Firebase. Eso lo hace una persona.
+- Subir secretos: `google-services.json`, `GoogleService-Info.plist` y `GoogleService-Info-Dev.plist`, `firebase.properties` y `firebase.dev.properties`, keystores, tokens o claves.
+- Desplegar reglas o índices, borrar datos o cambiar la configuración del proyecto de Firebase de producción. Eso lo hace una persona. En el de desarrollo, Claude puede publicar reglas e índices, cambiar la configuración y borrar los datos que dejen sus comprobaciones (decisión del 2026-12-17).
 - Hacer push directo a `main` o `develop`, forzar un push o reescribir el historial.
 - Agregar una dependencia sin preguntar. Si se aprueba, tiene que soportar Android, iOS y JVM.
 - Usar Cloud Functions, Cloud Storage u otro servicio que exija el plan Blaze.
