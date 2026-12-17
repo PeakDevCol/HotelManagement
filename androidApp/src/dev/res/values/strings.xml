@@ -1,0 +1,4 @@
+<resources>
+    <!-- RNF-19: the app of the development project, installed next to the hotel's app. -->
+    <string name="app_name">Hotel Pruebas</string>
+</resources>

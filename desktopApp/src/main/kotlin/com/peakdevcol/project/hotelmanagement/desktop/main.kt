@@ -5,6 +5,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import com.google.firebase.FirebasePlatform
 import com.peakdevcol.project.hotelmanagement.AppConfig
+import com.peakdevcol.project.hotelmanagement.domain.model.AppEnvironment
 import com.peakdevcol.project.hotelmanagement.di.initKoin
 import com.peakdevcol.project.hotelmanagement.ui.App
 import dev.gitlive.firebase.Firebase
@@ -15,6 +16,7 @@ fun main() {
     initKoin(
         AppConfig(
             firebaseEnabled = firebaseEnabled,
+            environment = AppEnvironment.Production,
             localDataDirectory = appDataDirectory().path,
             platformContext = Application(),
         ),

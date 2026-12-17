@@ -557,7 +557,10 @@ fun initKoin(config: AppConfig, appDeclaration: KoinAppDeclaration = {}) {
     startKoin {
         appDeclaration()
         modules(
-            module { single { config } },
+            module {
+                single { config }
+                single { config.environment }
+            },
             dataModule,
             domainModule,
             uiModule,

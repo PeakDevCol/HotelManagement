@@ -10,7 +10,7 @@ struct iOSApp: App {
         if hasFirebaseConfig {
             FirebaseApp.configure()
         }
-        KoinIosKt.doInitKoinIos(firebaseEnabled: hasFirebaseConfig)
+        KoinIosKt.doInitKoinIos(firebaseEnabled: hasFirebaseConfig, development: false)
     }
 
     var body: some Scene {

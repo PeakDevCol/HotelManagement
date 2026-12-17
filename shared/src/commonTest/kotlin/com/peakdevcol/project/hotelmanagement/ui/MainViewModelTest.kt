@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.InventoryProduct
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
+import com.peakdevcol.project.hotelmanagement.domain.model.AppEnvironment
 import com.peakdevcol.project.hotelmanagement.domain.model.AppSection
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDestination
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderState
@@ -53,8 +54,9 @@ class MainViewModelTest : MainDispatcherTest() {
         InventoryProduct(id = "beer", name = "Cerveza", unitPrice = 6_000, categoryId = "drinks", tracksStock = true, stockQuantity = 4, lowStockThreshold = 10),
     )
 
-    private fun viewModel() =
+    private fun viewModel(environment: AppEnvironment = AppEnvironment.Production) =
         MainViewModel(
+            environment = environment,
             observePendingOrderCount = ObservePendingOrderCountUseCase(auth, orders),
             observeAccess = ObserveAccessUseCase(auth, users),
             observeRejectedAdditions = ObserveRejectedAdditionsUseCase(pendingAdditions),
@@ -64,6 +66,13 @@ class MainViewModelTest : MainDispatcherTest() {
             observeTaskAlerts = ObserveTaskAlertsUseCase(auth, users, ObserveTaskBoardUseCase(auth, users, users, rooms, tasks, FakeSettingsRepository(), tasks, FakeReservationRepository())),
             observeLowStock = ObserveLowStockUseCase(auth, users, products),
         ).also { it.state.shown() }
+
+    // RNF-19: the version tells a tester they are on the development project.
+    @Test
+    fun showsTheEnvironmentItWasBuiltFor() {
+        assertEquals(AppEnvironment.Development, viewModel(AppEnvironment.Development).state.value.environment)
+        assertEquals(AppEnvironment.Production, viewModel(AppEnvironment.Production).state.value.environment)
+    }
 
     @Test
     fun showsHowManyOrdersWaitToBeSent() {

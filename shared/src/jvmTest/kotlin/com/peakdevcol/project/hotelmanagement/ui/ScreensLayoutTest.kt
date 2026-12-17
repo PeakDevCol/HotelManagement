@@ -41,6 +41,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.peakdevcol.project.hotelmanagement.domain.model.AppEnvironment
 import com.peakdevcol.project.hotelmanagement.domain.model.AttendanceData
 import com.peakdevcol.project.hotelmanagement.domain.model.AttendanceError
 import com.peakdevcol.project.hotelmanagement.domain.model.AttendancePeriod
@@ -1941,6 +1942,12 @@ class ScreensLayoutTest {
     @Test
     fun more() = checkEveryFrame("más") {
         MoreScreen(state = MainState(employee = admin, navigation = navigationFor(admin)), onOpenSection = {}, onIntent = {})
+    }
+
+    // RNF-19: on the development project the version says "pruebas".
+    @Test
+    fun moreOnDevelopment() = checkEveryFrame("más en pruebas") {
+        MoreScreen(state = MainState(employee = admin, navigation = navigationFor(admin), environment = AppEnvironment.Development), onOpenSection = {}, onIntent = {})
     }
 
     // Decision 7A of 2026-12-11: each row of "Más" shows what its icon would warn about.

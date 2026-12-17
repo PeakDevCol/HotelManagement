@@ -1,6 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
 import com.peakdevcol.project.hotelmanagement.AppConfig
+import com.peakdevcol.project.hotelmanagement.domain.model.AppEnvironment
 import com.peakdevcol.project.hotelmanagement.domain.model.User
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
@@ -88,7 +89,7 @@ class AppViewModelTest : MainDispatcherTest() {
 
     private fun TestScope.viewModel(auth: FakeAuthRepository, firebaseEnabled: Boolean = true): AppViewModel {
         val viewModel = AppViewModel(
-            config = AppConfig(firebaseEnabled = firebaseEnabled, localDataDirectory = ""),
+            config = AppConfig(firebaseEnabled = firebaseEnabled, environment = AppEnvironment.Development, localDataDirectory = ""),
             observeAccess = ObserveAccessUseCase(auth, users),
             logOut = LogOutUseCase(auth, FakeOrderRepository(), FakePendingAdditionRepository()),
         )

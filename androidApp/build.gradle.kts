@@ -1,3 +1,4 @@
+import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -5,14 +6,19 @@ plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.googleGmsGoogleServices)
 }
 
-// google-services.json is a secret kept out of the repo. Builds without it, like CI, still
-// compile, and the app starts with Firebase disabled, as the desktop app does.
-val firebaseConfigured = file("google-services.json").exists()
-if (firebaseConfigured) {
-    apply(plugin = libs.plugins.googleGmsGoogleServices.get().pluginId)
+/*
+ * RNF-19: one flavor per Firebase project, each with its google-services.json in src/<flavor>/.
+ * The files are secrets kept out of the repo. A build without its file, like CI, still compiles,
+ * and the app starts with Firebase disabled, as the desktop app does.
+ */
+googleServices {
+    missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN
 }
+
+fun firebaseConfigured(flavor: String): String = file("src/$flavor/google-services.json").exists().toString()
 
 /*
  * Decision of 2026-11-17: the production APK is signed with a key a person creates, with its own
@@ -34,7 +40,23 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = providers.gradleProperty("app.versionCode").get().toInt()
         versionName = providers.gradleProperty("app.versionName").get()
-        buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseConfigured.toString())
+    }
+    flavorDimensions += "environment"
+    productFlavors {
+        // Android Studio opens on dev, so a build from the IDE never writes on the hotel's data.
+        create("dev") {
+            dimension = "environment"
+            isDefault = true
+            // Must match the Android app registered in the dev project; installs next to the hotel's app.
+            applicationIdSuffix = ".dev"
+            buildConfigField("boolean", "DEVELOPMENT", "true")
+            buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseConfigured("dev"))
+        }
+        create("prod") {
+            dimension = "environment"
+            buildConfigField("boolean", "DEVELOPMENT", "false")
+            buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseConfigured("prod"))
+        }
     }
     buildFeatures {
         buildConfig = true

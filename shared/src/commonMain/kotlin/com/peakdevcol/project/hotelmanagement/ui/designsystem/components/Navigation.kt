@@ -263,7 +263,8 @@ data class NavigationSection<T>(val title: String, val destinations: List<Naviga
 /**
  * All the sections of the role on desktop and tablets, on the brand color. When the window is
  * short, the sections scroll and the footer with the employee stays at the bottom. [compact] shows
- * only icons with a short label, for widths between 600 and 839 dp. [version] goes last, small.
+ * only icons with a short label, for widths between 600 and 839 dp. [version] goes last, small,
+ * and in two lines when compact, so that a version with the environment (RNF-19) fits.
  */
 @Composable
 fun <T> SideNavigation(
@@ -342,7 +343,7 @@ fun <T> SideNavigation(
                 text = it,
                 style = typography.caption,
                 color = colors.onBrandMuted,
-                maxLines = 1,
+                maxLines = if (compact) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = MajesticSpacing.space2, top = MajesticSpacing.space2),
             )
