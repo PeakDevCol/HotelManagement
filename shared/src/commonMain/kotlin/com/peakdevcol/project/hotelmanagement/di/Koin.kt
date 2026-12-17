@@ -1,5 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.di
 
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCatalogRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.CatalogRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SyncEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreEmployeeDirectoryRepository
@@ -111,7 +113,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ExportBackupUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindFreeRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationContextUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.GetProductsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderCatalogUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.IdentifyThisDeviceUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadAttendanceReportUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadBalanceUseCase
@@ -214,6 +216,7 @@ private const val PENDING_ADDITIONS_FILE = "pending-additions"
 private const val ACCOUNT_CREATION_APP = "account-creation"
 private const val RECEPTION_MARKING_APP = "reception-marking"
 private const val THIS_DEVICE_FILE = "this-device"
+private const val CATALOG_SYNC_FILE = "catalog-sync"
 
 private val dataModule = module {
     single<AuthRepository> { FirebaseAuthRepository(auth = lazy { Firebase.auth }) }
@@ -234,6 +237,13 @@ private val dataModule = module {
     single<ProductRepository> { FirestoreProductRepository(firestore = lazy { Firebase.firestore }) }
     single<CategoryRepository> { FirestoreCategoryRepository(firestore = lazy { Firebase.firestore }) }
     single<TaxRepository> { FirestoreTaxRepository(firestore = lazy { Firebase.firestore }) }
+    single<CatalogRepository> {
+        val config = get<AppConfig>()
+        FirestoreCatalogRepository(
+            firestore = lazy { Firebase.firestore },
+            syncStore = lazy { localTextStore(config.localDataDirectory, CATALOG_SYNC_FILE) },
+        )
+    }
     single<SettingsRepository> { FirestoreSettingsRepository(firestore = lazy { Firebase.firestore }) }
     single<ShiftRepository> { FirestoreShiftRepository(firestore = lazy { Firebase.firestore }) }
     single<AttendanceRepository> { FirestoreAttendanceRepository(firestore = lazy { Firebase.firestore }) }
@@ -300,7 +310,7 @@ private val domainModule = module {
     factoryOf(::DismissRejectedAdditionsUseCase)
     factoryOf(::ObservePendingOrderCountUseCase)
     factoryOf(::SaveOrderUseCase)
-    factoryOf(::GetProductsUseCase)
+    factoryOf(::ObserveOrderCatalogUseCase)
     factoryOf(::ObserveInventoryUseCase)
     factoryOf(::ObserveInventoryIsUpToDateUseCase)
     factoryOf(::SaveProductUseCase)
@@ -536,7 +546,7 @@ private val uiModule = module {
         )
     }
     viewModel { parameters ->
-        AddProductsViewModel(orderId = parameters.get(), observeOrder = get(), getProducts = get(), addProductsToOrder = get())
+        AddProductsViewModel(orderId = parameters.get(), observeOrder = get(), observeOrderCatalog = get(), addProductsToOrder = get())
     }
 }
 

@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.ui.addorder
 
+import kotlinx.coroutines.Job
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.Order
@@ -8,7 +9,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.OrderDelivery
 import com.peakdevcol.project.hotelmanagement.domain.model.ProductSelection
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderState
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AddProductsToOrderUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.GetProductsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderCatalogUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -47,7 +48,7 @@ sealed interface AddProductsEffect {
 class AddProductsViewModel(
     private val orderId: String,
     observeOrder: ObserveOrderUseCase,
-    private val getProducts: GetProductsUseCase,
+    private val observeOrderCatalog: ObserveOrderCatalogUseCase,
     private val addProductsToOrder: AddProductsToOrderUseCase,
 ) : ViewModel() {
 
@@ -57,8 +58,10 @@ class AddProductsViewModel(
     private val _effects = Channel<AddProductsEffect>(Channel.BUFFERED)
     val effects: Flow<AddProductsEffect> = _effects.receiveAsFlow()
 
+    private var catalogJob: Job? = null
+
     init {
-        loadCatalog()
+        listenToCatalog()
         viewModelScope.launch {
             observeOrder(orderId)
                 .catch { emit(null) }
@@ -68,17 +71,19 @@ class AddProductsViewModel(
 
     fun onIntent(intent: AddProductsIntent) {
         when (intent) {
-            AddProductsIntent.RetryCatalog -> loadCatalog()
+            AddProductsIntent.RetryCatalog -> listenToCatalog()
             is AddProductsIntent.Picker -> _state.update { it.copy(picker = it.picker.after(intent.intent)) }
             AddProductsIntent.Confirm -> confirm()
         }
     }
 
-    private fun loadCatalog() {
-        viewModelScope.launch {
-            getProducts()
-                .onSuccess { catalog -> _state.update { it.copy(picker = it.picker.withCatalog(catalog)) } }
-                .onFailure { _state.update { it.copy(picker = it.picker.copy(catalogFailed = true)) } }
+    // RF-INV-08: the stock of the picker changes with each sale while it is open.
+    private fun listenToCatalog() {
+        catalogJob?.cancel()
+        catalogJob = viewModelScope.launch {
+            observeOrderCatalog()
+                .catch { _state.update { it.copy(picker = it.picker.copy(catalogFailed = true)) } }
+                .collect { catalog -> _state.update { it.copy(picker = it.picker.withCatalog(catalog)) } }
         }
     }
 

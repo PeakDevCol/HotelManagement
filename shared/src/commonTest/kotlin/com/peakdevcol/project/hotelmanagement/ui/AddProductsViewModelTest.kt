@@ -34,7 +34,7 @@ class AddProductsViewModelTest : MainDispatcherTest() {
     private fun viewModel(orderId: String = "open") = AddProductsViewModel(
         orderId = orderId,
         observeOrder = ObserveOrderUseCase(orders),
-        getProducts = catalog.getProducts,
+        observeOrderCatalog = catalog.observeOrderCatalog,
         addProductsToOrder = AddProductsToOrderUseCase(FakeAuthRepository(userId = "uid-1"), orders, pendingAdditions),
     )
 

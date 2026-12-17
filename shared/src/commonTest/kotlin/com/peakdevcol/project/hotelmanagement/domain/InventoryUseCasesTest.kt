@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.launch
 import com.peakdevcol.project.hotelmanagement.domain.model.CatalogGroup
 import com.peakdevcol.project.hotelmanagement.domain.model.Category
 import com.peakdevcol.project.hotelmanagement.domain.model.InventoryError
@@ -7,7 +10,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.InventoryProduct
 import com.peakdevcol.project.hotelmanagement.domain.model.Product
 import com.peakdevcol.project.hotelmanagement.domain.model.Tax
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteCategoryUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.GetProductsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderCatalogUseCase
+import com.peakdevcol.project.hotelmanagement.fakes.FakeCatalogRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MoveCategoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MoveDirection
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryUseCase
@@ -26,6 +30,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class InventoryUseCasesTest {
     private val snacks = Category(id = "snacks", name = "Snacks", position = 1)
     private val drinks = Category(id = "drinks", name = "Bebidas", position = 0)
@@ -42,13 +47,15 @@ class InventoryUseCasesTest {
     private val taxes = FakeTaxRepository(iva, consumption)
     private val auth = FakeAuthRepository(userId = "admin")
 
+    private suspend fun orderCatalog() = ObserveOrderCatalogUseCase(FakeCatalogRepository(products, categories, taxes), products)().first()
+
     private fun categoryNames() = categories.categories.value.sortedBy { it.position }.map { it.name }
 
     // ---- RF-ORD-07: what can be ordered
 
     @Test
     fun theCatalogIsGroupedByCategoryInTheOrderOfTheAdministrator() = runTest {
-        val catalog = GetProductsUseCase(products, categories, taxes)().getOrThrow()
+        val catalog = orderCatalog()
 
         assertEquals(listOf("Bebidas", "Snacks"), catalog.map { it.categoryName })
         assertEquals(listOf("Agua", "cerveza Aguila"), catalog.first().products.map { it.name })
@@ -56,7 +63,7 @@ class InventoryUseCasesTest {
 
     @Test
     fun inactiveProductsAndEmptyCategoriesAreNotOffered() = runTest {
-        val catalog = GetProductsUseCase(products, categories, taxes)().getOrThrow()
+        val catalog = orderCatalog()
 
         assertTrue(catalog.none { group -> group.products.any { it.id == "juice" } })
         assertTrue(catalog.none { it.categoryName == "Piscina" })
@@ -64,7 +71,7 @@ class InventoryUseCasesTest {
 
     @Test
     fun aCatalogProductIsReadyToBeAddedToAnOrder() = runTest {
-        val offered = GetProductsUseCase(products, categories, taxes)().getOrThrow().last().products.single()
+        val offered = orderCatalog().last().products.single()
 
         assertEquals(Product(id = "chips", name = "Papas", unitPrice = 2_500, quantity = 1), offered)
     }
@@ -73,7 +80,7 @@ class InventoryUseCasesTest {
     fun aProductWhoseCategoryIsGoneIsStillOffered() = runTest {
         categories.categories.value = listOf(drinks)
 
-        val catalog = GetProductsUseCase(products, categories, taxes)().getOrThrow()
+        val catalog = orderCatalog()
 
         assertEquals(CatalogGroup(null, listOf(Product(id = "chips", name = "Papas", unitPrice = 2_500))), catalog.last())
     }
@@ -82,7 +89,7 @@ class InventoryUseCasesTest {
     fun anInventoryThatCannotBeReadIsAFailure() = runTest {
         products.readFailure = IllegalStateException("permission denied")
 
-        assertTrue(GetProductsUseCase(products, categories, taxes)().isFailure)
+        assertTrue(runCatching { orderCatalog() }.isFailure)
     }
 
     // ---- RF-INV-01
@@ -212,10 +219,28 @@ class InventoryUseCasesTest {
     fun theCatalogCarriesTheStockOfTheProductsThatKeepOne() = runTest {
         products.products.value = listOf(beer.copy(tracksStock = true, stockQuantity = -2), water, chips)
 
-        val drinksGroup = GetProductsUseCase(products, categories, taxes)().getOrThrow().first()
+        val drinksGroup = orderCatalog().first()
 
         assertEquals(mapOf("beer" to -2), drinksGroup.stockByProductId)
         assertEquals(null, drinksGroup.stockOf(drinksGroup.products.single { it.id == "water" }))
+    }
+
+    // Decision 1A of the reads plan: a sale changes the stock, not the catalog, so the stock is listened to apart.
+    @Test
+    fun theStockOfThePickerFollowsEachSaleWhileItIsOpen() = runTest {
+        products.products.value = listOf(beer.copy(tracksStock = true, stockQuantity = 5), water, chips)
+        val stockOfBeer = mutableListOf<Int?>()
+        val listening = launch(UnconfinedTestDispatcher(testScheduler)) {
+            ObserveOrderCatalogUseCase(FakeCatalogRepository(products, categories, taxes), products)()
+                .collect { catalog -> stockOfBeer += catalog.first().stockByProductId["beer"] }
+        }
+
+        products.products.value = listOf(beer.copy(tracksStock = true, stockQuantity = 4), water, chips)
+        listening.cancel()
+
+        assertEquals(5, stockOfBeer.first())
+        assertEquals(4, stockOfBeer.last())
+        assertEquals(1, products.trackedProductListens)
     }
 
     // ---- RF-INV-04
@@ -300,7 +325,7 @@ class InventoryUseCasesTest {
     fun aProductCarriesTheRateOfItsTaxIntoTheOrder() = runTest {
         products.products.value = listOf(beer.copy(taxId = "iva"), water)
 
-        val offered = GetProductsUseCase(products, categories, taxes)().getOrThrow().single().products
+        val offered = orderCatalog().single().products
 
         assertEquals(listOf("Agua" to 0, "cerveza Aguila" to 19_00), offered.map { it.name to it.taxRate })
     }
@@ -309,7 +334,7 @@ class InventoryUseCasesTest {
     fun anInactiveTaxIsNotAppliedToNewOrders() = runTest {
         products.products.value = listOf(beer.copy(taxId = "consumption"))
 
-        val offered = GetProductsUseCase(products, categories, taxes)().getOrThrow().single().products.single()
+        val offered = orderCatalog().single().products.single()
 
         assertEquals(0, offered.taxRate)
     }

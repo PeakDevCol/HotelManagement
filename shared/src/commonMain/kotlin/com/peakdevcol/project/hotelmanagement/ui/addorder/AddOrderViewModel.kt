@@ -8,7 +8,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Order
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDelivery
 import com.peakdevcol.project.hotelmanagement.domain.model.ProductSelection
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDestination
-import com.peakdevcol.project.hotelmanagement.domain.usecase.GetProductsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderCatalogUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomOption
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
@@ -77,7 +77,7 @@ sealed interface AddOrderEffect {
 
 /** RF-ORD-01 to RF-ORD-05. */
 class AddOrderViewModel(
-    private val getProducts: GetProductsUseCase,
+    private val observeOrderCatalog: ObserveOrderCatalogUseCase,
     private val saveOrder: SaveOrderUseCase,
     private val observeOrderRooms: ObserveOrderRoomsUseCase,
 ) : ViewModel() {
@@ -94,13 +94,15 @@ class AddOrderViewModel(
     // RNF-12: the occupied rooms are listened to only while the room of an order is being chosen.
     private var roomsJob: Job? = null
 
+    private var catalogJob: Job? = null
+
     init {
-        loadCatalog()
+        listenToCatalog()
     }
 
     fun onIntent(intent: AddOrderIntent) {
         when (intent) {
-            AddOrderIntent.RetryCatalog -> loadCatalog()
+            AddOrderIntent.RetryCatalog -> listenToCatalog()
             is AddOrderIntent.Picker -> _state.update { it.copy(picker = it.picker.after(intent.intent)) }
             AddOrderIntent.OpenDestination -> openDestination()
             is AddOrderIntent.SelectDestinationKind -> {
@@ -120,11 +122,13 @@ class AddOrderViewModel(
         }
     }
 
-    private fun loadCatalog() {
-        viewModelScope.launch {
-            getProducts()
-                .onSuccess { catalog -> _state.update { it.copy(picker = it.picker.withCatalog(catalog)) } }
-                .onFailure { _state.update { it.copy(picker = it.picker.copy(catalogFailed = true)) } }
+    // RF-INV-08: the stock of the picker changes with each sale while it is open.
+    private fun listenToCatalog() {
+        catalogJob?.cancel()
+        catalogJob = viewModelScope.launch {
+            observeOrderCatalog()
+                .catch { _state.update { it.copy(picker = it.picker.copy(catalogFailed = true)) } }
+                .collect { catalog -> _state.update { it.copy(picker = it.picker.withCatalog(catalog)) } }
         }
     }
 

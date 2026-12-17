@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.fakes
 
+import kotlinx.coroutines.flow.combine
+import com.peakdevcol.project.hotelmanagement.domain.model.Inventory
+import com.peakdevcol.project.hotelmanagement.domain.repository.CatalogRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.CatalogGroup
 import com.peakdevcol.project.hotelmanagement.domain.model.Category
 import com.peakdevcol.project.hotelmanagement.domain.model.InventoryError
@@ -9,7 +12,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Tax
 import com.peakdevcol.project.hotelmanagement.domain.repository.CategoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ProductRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaxRepository
-import com.peakdevcol.project.hotelmanagement.domain.usecase.GetProductsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderCatalogUseCase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -86,12 +89,27 @@ class FakeTaxRepository(vararg taxes: Tax) : TaxRepository {
     }
 }
 
+/**
+ * The catalog the device kept, which in a test is always the one of the inventory: the products,
+ * categories and taxes as their fakes have them now.
+ */
+class FakeCatalogRepository(
+    private val products: FakeProductRepository = FakeProductRepository(),
+    private val categories: FakeCategoryRepository = FakeCategoryRepository(),
+    private val taxes: FakeTaxRepository = FakeTaxRepository(),
+) : CatalogRepository {
+    override fun observeCatalog(): Flow<Inventory> =
+        combine(products.observeProducts(), categories.observeCategories(), taxes.observeTaxes()) { all, groups, rates ->
+            Inventory(categories = groups, products = all, taxes = rates)
+        }
+}
+
 /** An inventory with a single category, for the screens that only need something to order. */
 class FakeCatalog(vararg products: Product) {
     val categoryName = "Bebidas"
     val productRepository = FakeProductRepository()
     private val categoryRepository = FakeCategoryRepository(Category(id = "drinks", name = categoryName, position = 0))
-    val getProducts = GetProductsUseCase(productRepository, categoryRepository, FakeTaxRepository())
+    val observeOrderCatalog = ObserveOrderCatalogUseCase(FakeCatalogRepository(productRepository, categoryRepository), productRepository)
 
     init {
         offer(products.toList())

@@ -45,6 +45,12 @@ service cloud.firestore {
       return timestamp.date(int(text[0:4]), int(text[5:7]), int(text[8:10]));
     }
 
+    // Decision 2A of the reads plan: every change of a product, a category or a tax also writes
+    // Settings/catalog in the same request, so no device keeps reading an old catalog from its cache.
+    function touchesCatalogVersion() {
+      return getAfter(/databases/$(database)/documents/Settings/catalog).data.updatedAt == request.time;
+    }
+
     function isValidProfile(profile) {
       return profile.keys().hasAll(['fullName', 'email', 'type', 'area', 'active'])
         && profile.keys().hasOnly(['fullName', 'email', 'type', 'area', 'active', 'createdAt', 'createdBy'])
@@ -323,9 +329,9 @@ service cloud.firestore {
       }
 
       allow read: if isActiveEmployee();
-      allow create, update: if isAdmin() && isValidCategory(request.resource.data);
+      allow create, update: if isAdmin() && isValidCategory(request.resource.data) && touchesCatalogVersion();
       // The app only deletes a category that has no products (RF-INV-04).
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() && touchesCatalogVersion();
     }
 
     // RF-INV-07: optional taxes. The rate is a whole number of hundredths of a point: 19 % is 1900.
@@ -341,7 +347,7 @@ service cloud.firestore {
       }
 
       allow read: if isActiveEmployee();
-      allow create, update: if isAdmin() && isValidTax(request.resource.data);
+      allow create, update: if isAdmin() && isValidTax(request.resource.data) && touchesCatalogVersion();
       // A tax is deactivated, never deleted: products may still point to it.
       allow delete: if false;
     }
@@ -386,6 +392,13 @@ service cloud.firestore {
           && (tracksStock(after) == tracksStock(before) || !tracksStock(after));
       }
 
+      // What the order picker shows of a product. A sale changes none of it, so charging never
+      // touches the version of the catalog (decisions 1A and 2A of the reads plan).
+      function keepsCatalogUpToDate(before, after) {
+        return !after.diff(before).affectedKeys().hasAny(['name', 'unitPrice', 'categoryId', 'taxId', 'active'])
+          || touchesCatalogVersion();
+      }
+
       // RF-INV-08: whoever charges an order lowers the stock of its products. The sale movement
       // checks that its order is paid in this same transaction.
       function isSale(before, after, movement) {
@@ -414,7 +427,7 @@ service cloud.firestore {
           && movement.createdAt == request.time
           && (movement.type == 'sale'
             ? isSale(before, after, movement)
-            : isAdmin() && isValidProduct(after) && isCount(before, after, movement));
+            : isAdmin() && isValidProduct(after) && isCount(before, after, movement) && keepsCatalogUpToDate(before, after));
       }
 
       allow read: if isActiveEmployee();
@@ -422,10 +435,11 @@ service cloud.firestore {
         && isValidProduct(request.resource.data)
         && (tracksStock(request.resource.data)
           ? isStockChange({}, request.resource.data)
-          : stockOf(request.resource.data) == 0 && lastMovementOf(request.resource.data) == null);
+          : stockOf(request.resource.data) == 0 && lastMovementOf(request.resource.data) == null && touchesCatalogVersion());
       allow update: if isActiveEmployee()
         && (lastMovementOf(request.resource.data) == lastMovementOf(resource.data)
           ? isAdmin() && isValidProduct(request.resource.data) && isCatalogEdit(resource.data, request.resource.data)
+            && keepsCatalogUpToDate(resource.data, request.resource.data)
           : isStockChange(resource.data, request.resource.data));
       // RF-INV-03: a product is deactivated, never deleted, so the history keeps it.
       allow delete: if false;
@@ -2040,11 +2054,19 @@ service cloud.firestore {
           && directory.updatedAt == request.time;
       }
 
+      // Decisions 1A and 2A of the reads plan: when an administrator last changed the catalog, so each
+      // device knows whether the products, categories and taxes it kept are still the ones of the server.
+      function isValidCatalogVersion(version) {
+        return version.keys().hasOnly(['updatedAt']) && version.updatedAt == request.time;
+      }
+
       allow read: if isActiveEmployee();
       allow create, update: if isAdmin()
         && (settingsId == 'hotel'
           ? isValidHotelSettings(request.resource.data)
-          : settingsId == 'employees' && isValidEmployeeDirectory(request.resource.data));
+          : settingsId == 'employees'
+            ? isValidEmployeeDirectory(request.resource.data)
+            : settingsId == 'catalog' && isValidCatalogVersion(request.resource.data));
       allow delete: if false;
     }
   }
