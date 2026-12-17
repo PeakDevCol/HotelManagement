@@ -16,8 +16,8 @@ fun main() {
     initKoin(
         AppConfig(
             firebaseEnabled = firebaseEnabled,
-            environment = AppEnvironment.Production,
-            localDataDirectory = appDataDirectory().path,
+            environment = generatedEnvironment,
+            localDataDirectory = appDataDirectory(generatedEnvironment).path,
             platformContext = Application(),
         ),
     )
@@ -25,21 +25,27 @@ fun main() {
     application {
         Window(
             onCloseRequest = ::exitApplication,
-            title = "Hotel Management",
+            title = windowTitle(generatedEnvironment),
         ) {
             App()
         }
     }
 }
 
+/** RNF-19: the testing app says so in its window, as next to the version. */
+private fun windowTitle(environment: AppEnvironment): String = when (environment) {
+    AppEnvironment.Production -> "Hotel Management"
+    AppEnvironment.Development -> "Hotel Management · pruebas"
+}
+
 /** Starts the JVM Firebase SDK. Returns false when there is no configuration. */
 private fun initFirebase(): Boolean {
     val options = generatedFirebaseOptions ?: run {
-        System.err.println("Firebase disabled: desktopApp/firebase.properties was not found at build time.")
+        System.err.println("Firebase disabled: $generatedFirebaseConfigFile was not found at build time.")
         return false
     }
 
-    FirebasePlatform.initializeFirebasePlatform(DesktopFirebasePlatform())
+    FirebasePlatform.initializeFirebasePlatform(DesktopFirebasePlatform(generatedEnvironment))
     Firebase.initialize(Application(), options)
     return true
 }
