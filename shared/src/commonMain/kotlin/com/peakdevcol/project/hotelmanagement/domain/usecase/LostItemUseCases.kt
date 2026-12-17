@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
+import com.peakdevcol.project.hotelmanagement.domain.repository.EmployeeDirectoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.LostItem
 import com.peakdevcol.project.hotelmanagement.domain.model.LostItemBoard
 import com.peakdevcol.project.hotelmanagement.domain.model.LostItemError
@@ -84,13 +85,13 @@ class RegisterLostItemUseCase(
 class ObserveLostItemsUseCase(
     private val lostItemRepository: LostItemRepository,
     private val roomRepository: RoomRepository,
-    private val userRepository: UserRepository,
+    private val employeeDirectoryRepository: EmployeeDirectoryRepository,
     private val settingsRepository: SettingsRepository,
 ) {
     operator fun invoke(): Flow<LostItemBoard> = combine(
         lostItemRepository.observeStored(),
         roomRepository.observeRooms(),
-        userRepository.observeEmployees(),
+        employeeDirectoryRepository.observeDirectory(),
         settingsRepository.observeSettings(),
     ) { items, rooms, employees, settings ->
         val names = employees.associate { it.id to it.fullName }
@@ -103,7 +104,7 @@ class ObserveLostItemsUseCase(
 class LoadClosedLostItemsUseCase(
     private val lostItemRepository: LostItemRepository,
     private val roomRepository: RoomRepository,
-    private val userRepository: UserRepository,
+    private val employeeDirectoryRepository: EmployeeDirectoryRepository,
     private val settingsRepository: SettingsRepository,
 ) {
     suspend operator fun invoke(month: ReportMonth): Result<List<LostItemListing>> {
@@ -111,7 +112,7 @@ class LoadClosedLostItemsUseCase(
         val items = lostItemRepository.closedBetween(startOfOperationalDay(month.firstDay, dayStart), startOfOperationalDay(month.endDay, dayStart))
             .getOrElse { return Result.failure(it) }
         val rooms = roomRepository.observeRooms().first()
-        val names = userRepository.observeEmployees().first().associate { it.id to it.fullName }
+        val names = employeeDirectoryRepository.observeDirectory().first().associate { it.id to it.fullName }
         return Result.success(items.map { listingOf(it, rooms, names) }.sortedByDescending { it.item.closedAt })
     }
 }

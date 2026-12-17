@@ -27,6 +27,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHist
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStayUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterRefundUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStayPaymentUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -209,11 +210,11 @@ class StayViewModel(
 
     private val _state = MutableStateFlow(StayState())
     val state: StateFlow<StayState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<StayEffect>(Channel.BUFFERED)
     val effects: Flow<StayEffect> = _effects.receiveAsFlow()
 
-    private var stayJob: Job? = null
     private var historyJob: Job? = null
     private var checkingOut = false
     private var arrivalChargeOffered = !chargeArrival
@@ -259,9 +260,8 @@ class StayViewModel(
     }
 
     private fun listen() {
-        stayJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false) }
-        stayJob = viewModelScope.launch {
+        listeners.listen("stay") {
             observeStay(reservationId)
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { view ->

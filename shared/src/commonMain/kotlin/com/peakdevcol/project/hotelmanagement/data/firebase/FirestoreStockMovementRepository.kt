@@ -11,10 +11,14 @@ import com.peakdevcol.project.hotelmanagement.domain.model.StockMovement
 import com.peakdevcol.project.hotelmanagement.domain.model.newId
 import com.peakdevcol.project.hotelmanagement.domain.repository.StockMovementRepository
 import dev.gitlive.firebase.firestore.Direction
+import dev.gitlive.firebase.firestore.FieldPath
 import dev.gitlive.firebase.firestore.FirebaseFirestore
 import dev.gitlive.firebase.firestore.FirebaseFirestoreException
 import dev.gitlive.firebase.firestore.FirestoreExceptionCode
+import dev.gitlive.firebase.firestore.QuerySnapshot
 import dev.gitlive.firebase.firestore.ServerTimestampBehavior
+import dev.gitlive.firebase.firestore.Source
+import dev.gitlive.firebase.firestore.Timestamp
 import dev.gitlive.firebase.firestore.Transaction
 import dev.gitlive.firebase.firestore.code
 import kotlinx.coroutines.CancellationException
@@ -33,13 +37,31 @@ internal class FirestoreStockMovementRepository(
 
     // RNF-13: only the movements shown, with the index productId + createdAt descending.
     override fun observeMovements(productId: String, limit: Int): Flow<List<StockMovement>> =
+        newestFirst(productId).limit(limit).snapshots.map { it.toMovements() }
+
+    // Decision 6A of the reads plan: the older pages are read once, after the oldest movement shown.
+    override suspend fun movementsBefore(productId: String, before: StockMovement, limit: Int): Result<List<StockMovement>> = try {
+        val createdAt = before.createdAt ?: return Result.failure(InventoryError.Unknown)
+        withTimeoutOrNull(transactionWait) {
+            newestFirst(productId).startAfter(Timestamp(createdAt.epochSeconds, createdAt.nanosecondsOfSecond), before.id).limit(limit).get(Source.SERVER)
+        }
+            ?.let { Result.success(it.toMovements()) }
+            ?: Result.failure(InventoryError.NoConnection)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(InventoryError.Unknown)
+    }
+
+    // By the id too, so two movements of the same moment never hide each other between pages. The
+    // same index: Firestore adds the id to it.
+    private fun newestFirst(productId: String) =
         movements.where { PRODUCT_FIELD equalTo productId }
             .orderBy(CREATED_AT_FIELD, Direction.DESCENDING)
-            .limit(limit)
-            .snapshots
-            .map { snapshot ->
-                snapshot.documents.mapNotNull { it.data<StockMovementDto>(ServerTimestampBehavior.ESTIMATE).toMovement(it.id) }
-            }
+            .orderBy(FieldPath.documentId, Direction.DESCENDING)
+
+    private fun QuerySnapshot.toMovements(): List<StockMovement> =
+        documents.mapNotNull { it.data<StockMovementDto>(ServerTimestampBehavior.ESTIMATE).toMovement(it.id) }
 
     override suspend fun registerEntry(productId: String, quantity: Int, note: String?, employeeId: String): Result<Unit> =
         changeStock(productId) { stockBefore, movementId ->

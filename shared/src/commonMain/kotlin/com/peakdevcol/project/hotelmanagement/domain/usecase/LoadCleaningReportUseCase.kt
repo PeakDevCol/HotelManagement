@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
+import com.peakdevcol.project.hotelmanagement.domain.repository.EmployeeDirectoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.CLEANING_REPORT_CARRY_OVER_DAYS
 import com.peakdevcol.project.hotelmanagement.domain.model.CleaningReport
 import com.peakdevcol.project.hotelmanagement.domain.model.CleaningReportData
@@ -11,7 +12,6 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.SettingsRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaskReportRepository
-import com.peakdevcol.project.hotelmanagement.domain.repository.UserRepository
 import kotlinx.coroutines.flow.first
 import kotlin.time.Clock
 
@@ -24,7 +24,7 @@ class LoadCleaningReportUseCase(
     private val taskReportRepository: TaskReportRepository,
     private val roomTaskRepository: RoomTaskRepository,
     private val roomRepository: RoomRepository,
-    private val userRepository: UserRepository,
+    private val employeeDirectoryRepository: EmployeeDirectoryRepository,
     private val settingsRepository: SettingsRepository,
     private val clock: Clock = Clock.System,
 ) {
@@ -38,7 +38,7 @@ class LoadCleaningReportUseCase(
         val data = CleaningReportData(
             cleanings = (created + open).distinctBy { it.id },
             rooms = roomRepository.observeRooms().first(),
-            names = userRepository.observeEmployees().first().associate { it.id to it.fullName },
+            names = employeeDirectoryRepository.observeDirectory().first().associate { it.id to it.fullName },
         )
         cleaningReport(month, data, settings, clock.now())
     }

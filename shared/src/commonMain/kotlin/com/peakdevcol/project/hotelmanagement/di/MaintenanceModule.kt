@@ -59,7 +59,7 @@ internal val maintenanceModule = module {
             taskReportRepository = get(),
             roomTaskRepository = get(),
             roomRepository = get(),
-            userRepository = get(),
+            employeeDirectoryRepository = get(),
             settingsRepository = get(),
         )
     }

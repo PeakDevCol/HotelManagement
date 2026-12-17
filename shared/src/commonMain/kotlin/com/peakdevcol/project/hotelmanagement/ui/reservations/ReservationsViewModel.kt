@@ -3,24 +3,26 @@ package com.peakdevcol.project.hotelmanagement.ui.reservations
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.OccupancyCalendar
+import com.peakdevcol.project.hotelmanagement.domain.model.OccupancyPeriod
+import com.peakdevcol.project.hotelmanagement.domain.model.OccupancySpan
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationHistory
+import com.peakdevcol.project.hotelmanagement.domain.model.ReservationStart
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.TodayReservations
 import com.peakdevcol.project.hotelmanagement.domain.model.isOverdue
 import com.peakdevcol.project.hotelmanagement.domain.model.matches
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelReservationUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationContextUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadLaterReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNoShowUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOccupancyUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTodayReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveUpcomingReservationsUseCase
-import com.peakdevcol.project.hotelmanagement.domain.model.OccupancyCalendar
-import com.peakdevcol.project.hotelmanagement.domain.model.OccupancyPeriod
-import com.peakdevcol.project.hotelmanagement.domain.model.OccupancySpan
-import com.peakdevcol.project.hotelmanagement.domain.model.ReservationStart
-import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationContextUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOccupancyUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -42,7 +44,8 @@ enum class ReservationsTab {
     CALENDAR,
 }
 
-
+/** Decision 4A of the reads plan: how the reservations after the live days are being read. */
+enum class LaterLoad { IDLE, LOADING, FAILED }
 
 /** The reservations that arrive on one day. */
 data class ArrivalDay(val date: CalendarDate, val reservations: List<Reservation>)
@@ -58,8 +61,13 @@ data class ReservationsState(
     val tab: ReservationsTab = ReservationsTab.TODAY,
     val isLoading: Boolean = true,
     val loadFailed: Boolean = false,
-    /** "Próximas": by arrival and room. */
+    /** "Próximas": the ones of the live days, by arrival and room. */
     val reservations: List<Reservation> = emptyList(),
+    /** Decision 4A of the reads plan: the ones after the live days, read on demand, as the server gave them. */
+    val later: List<Reservation> = emptyList(),
+    val laterLoad: LaterLoad = LaterLoad.IDLE,
+    /** Until the first page is read, there may be more. */
+    val hasMoreLater: Boolean = true,
     /** Narrows "Próximas" by the name of the guest or the number of the room. */
     val query: String = "",
     /** "Hoy": null while it is read. */
@@ -81,15 +89,20 @@ data class ReservationsState(
     /** The operational day, so the calendar marks today and does not offer nights that are over. */
     val calendarToday: CalendarDate? = null,
 ) {
+    /** Nothing confirmed in the live days, nor after them. */
+    val hasNoUpcoming: Boolean get() = reservations.isEmpty() && later.isEmpty() && !hasMoreLater
+
     val arrivalDays: List<ArrivalDay>
-        get() = reservations
+        get() = (reservations + later)
+            .distinctBy { it.id }
             .filter { it.matches(query) }
+            .sortedWith(compareBy({ it.stay.checkIn }, { it.roomNumber }))
             .groupBy { it.stay.checkIn }
             .map { (date, reservations) -> ArrivalDay(date, reservations) }
 
     val openReservation: Reservation?
         get() = openReservationId?.let { id ->
-            today?.reservationOf(id) ?: reservations.firstOrNull { it.id == id } ?: occupancy?.reservationOf(id)
+            today?.reservationOf(id) ?: (reservations + later).firstOrNull { it.id == id } ?: occupancy?.reservationOf(id)
         }
 
     /** Only a confirmed reservation is changed or cancelled; the stays of the hotel belong to M12. */
@@ -114,6 +127,9 @@ data class ReservationsState(
 sealed interface ReservationsIntent {
     data class SelectTab(val tab: ReservationsTab) : ReservationsIntent
     data class QueryChange(val text: String) : ReservationsIntent
+
+    /** Decision 4A of the reads plan: the next page of the reservations after the live days. */
+    data object LoadLater : ReservationsIntent
     data class OpenReservation(val reservationId: String) : ReservationsIntent
     data object CloseReservation : ReservationsIntent
     data object NewReservation : ReservationsIntent
@@ -159,6 +175,7 @@ sealed interface ReservationsEffect {
  */
 class ReservationsViewModel(
     private val observeUpcomingReservations: ObserveUpcomingReservationsUseCase,
+    private val loadLaterReservations: LoadLaterReservationsUseCase,
     private val observeTodayReservations: ObserveTodayReservationsUseCase,
     private val loadReservationHistory: LoadReservationHistoryUseCase,
     private val cancelReservation: CancelReservationUseCase,
@@ -169,14 +186,12 @@ class ReservationsViewModel(
 
     private val _state = MutableStateFlow(ReservationsState())
     val state: StateFlow<ReservationsState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<ReservationsEffect>(Channel.BUFFERED)
     val effects: Flow<ReservationsEffect> = _effects.receiveAsFlow()
 
-    private var upcomingJob: Job? = null
-    private var todayJob: Job? = null
     private var historyJob: Job? = null
-    private var occupancyJob: Job? = null
 
     init {
         listenToUpcoming()
@@ -187,6 +202,7 @@ class ReservationsViewModel(
         when (intent) {
             is ReservationsIntent.SelectTab -> selectTab(intent.tab)
             is ReservationsIntent.QueryChange -> _state.update { it.copy(query = intent.text) }
+            ReservationsIntent.LoadLater -> loadLater()
             is ReservationsIntent.OpenReservation -> open(intent.reservationId)
             ReservationsIntent.CloseReservation -> close()
             ReservationsIntent.NewReservation -> _effects.trySend(ReservationsEffect.NavigateToNewReservation())
@@ -234,9 +250,8 @@ class ReservationsViewModel(
     }
 
     private fun listenToOccupancy(period: OccupancyPeriod) {
-        occupancyJob?.cancel()
         _state.update { it.copy(occupancyFailed = false) }
-        occupancyJob = viewModelScope.launch {
+        listeners.listen("occupancy") {
             observeOccupancy(period)
                 .catch { _state.update { it.copy(occupancyFailed = true) } }
                 .collect { calendar -> _state.update { it.copy(occupancy = calendar) } }
@@ -251,19 +266,34 @@ class ReservationsViewModel(
     }
 
     private fun listenToUpcoming() {
-        upcomingJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false) }
-        upcomingJob = viewModelScope.launch {
+        listeners.listen("upcoming") {
             observeUpcomingReservations()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { reservations -> _state.update { it.copy(isLoading = false, reservations = reservations) } }
         }
     }
 
+    // A page is read once: what changes after it shows when the pages are read again.
+    private fun loadLater() {
+        val state = _state.value
+        if (state.laterLoad == LaterLoad.LOADING || !state.hasMoreLater) return
+        _state.update { it.copy(laterLoad = LaterLoad.LOADING) }
+        viewModelScope.launch {
+            loadLaterReservations(after = state.later.lastOrNull())
+                .onSuccess { page ->
+                    _state.update { it.copy(later = it.later + page.reservations, hasMoreLater = page.hasMore, laterLoad = LaterLoad.IDLE) }
+                }
+                .onFailure { _state.update { it.copy(laterLoad = LaterLoad.FAILED) } }
+        }
+    }
+
+    /** A change made elsewhere leaves the pages read before old, so they are read again on demand. */
+    private fun forgetLater() = _state.update { it.copy(later = emptyList(), hasMoreLater = true, laterLoad = LaterLoad.IDLE) }
+
     private fun listenToToday() {
-        todayJob?.cancel()
         _state.update { it.copy(todayFailed = false) }
-        todayJob = viewModelScope.launch {
+        listeners.listen("today") {
             observeTodayReservations()
                 .catch { _state.update { it.copy(todayFailed = true) } }
                 .collect { today -> _state.update { it.copy(today = today) } }
@@ -296,6 +326,7 @@ class ReservationsViewModel(
         val reservation = state.openReservation ?: return
         if (!state.canChangeOpenReservation) return
         close()
+        forgetLater()
         _effects.trySend(ReservationsEffect.NavigateToChange(reservation.id))
     }
 
@@ -334,7 +365,9 @@ class ReservationsViewModel(
             val error = action().exceptionOrNull()?.let { it as? ReservationError ?: ReservationError.Unknown }
             _state.update { it.copy(isClosing = false, closeError = error) }
             if (error == null) {
+                val closedId = _state.value.openReservationId
                 close()
+                _state.update { state -> state.copy(later = state.later.filterNot { it.id == closedId }) }
                 _effects.send(done)
             }
         }

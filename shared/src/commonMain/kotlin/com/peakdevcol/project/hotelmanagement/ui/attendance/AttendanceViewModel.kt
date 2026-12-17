@@ -16,8 +16,8 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.LocationAccessUseCa
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkWithPhoneUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveMyScheduleUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenEntryUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.everyMinute
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -88,15 +88,14 @@ class AttendanceViewModel(
         AttendanceState(marking = if (locationAccess() == LocationAccess.UNAVAILABLE) null else PhoneMarking(now = clock.now())),
     )
     val state: StateFlow<AttendanceState> = _state.asStateFlow()
-
-    private var scheduleJob: Job? = null
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     init {
         listenToSchedule()
         if (_state.value.marking != null) {
             listenToOpenEntry()
             // "Llevas 3 h 15 min" stays right, and a forgotten entry stops being the one to close.
-            viewModelScope.launch { minuteTicks.collect { now -> updateMarking { it.copy(now = now) } } }
+            listeners.listen("minuteTicks") { minuteTicks.collect { now -> updateMarking { it.copy(now = now) } } }
         }
     }
 
@@ -114,9 +113,8 @@ class AttendanceViewModel(
     }
 
     private fun listenToSchedule() {
-        scheduleJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false, today = operationalDateOf(clock.now(), dayStartMinutes = 0)) }
-        scheduleJob = viewModelScope.launch {
+        listeners.listen("schedule") {
             observeMySchedule()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { shifts -> _state.update { it.copy(isLoading = false, days = shifts.byStartDay()) } }
@@ -125,7 +123,7 @@ class AttendanceViewModel(
 
     // Without the open entry, marking still works: the use case reads it again before writing.
     private fun listenToOpenEntry() {
-        viewModelScope.launch {
+        listeners.listen("openEntry") {
             observeOpenEntry()
                 .catch { updateMarking { it.copy(isLoading = false) } }
                 .collect { entry -> updateMarking { it.copy(isLoading = false, openEntry = entry) } }

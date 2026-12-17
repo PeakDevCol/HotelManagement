@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
+import com.peakdevcol.project.hotelmanagement.domain.repository.EmployeeDirectoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.Guest
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
@@ -9,7 +10,6 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.repository.GuestRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationHistoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationRepository
-import com.peakdevcol.project.hotelmanagement.domain.repository.UserRepository
 import kotlinx.coroutines.flow.first
 
 /** A confirmed reservation about to be changed, with its guest, who does not change (decision 2A). */
@@ -33,11 +33,11 @@ class LoadReservationToChangeUseCase(
 /** Decision 1A: the history of a reservation, from its creation, with who made each change. */
 class LoadReservationHistoryUseCase(
     private val historyRepository: ReservationHistoryRepository,
-    private val userRepository: UserRepository,
+    private val employeeDirectoryRepository: EmployeeDirectoryRepository,
 ) {
     suspend operator fun invoke(reservation: Reservation): Result<ReservationHistory> {
         val events = historyRepository.events(reservation.id).getOrElse { return Result.failure(it) }
-        val names = userRepository.observeEmployees().first().associate { it.id to it.fullName }
+        val names = employeeDirectoryRepository.observeDirectory().first().associate { it.id to it.fullName }
         return Result.success(
             ReservationHistory(
                 createdByName = reservation.createdBy?.let(names::get),

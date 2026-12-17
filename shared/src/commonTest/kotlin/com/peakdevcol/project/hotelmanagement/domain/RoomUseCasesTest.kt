@@ -165,7 +165,7 @@ class RoomUseCasesTest {
 
     // ---- RF-HAB-04: the board
 
-    private fun board(userId: String) = ObserveRoomBoardUseCase(FakeAuthRepository(userId = userId), users, rooms, types, FakeReservationRepository(), FakeRoomBlockRepository(), FakeSettingsRepository())
+    private fun board(userId: String) = ObserveRoomBoardUseCase(FakeAuthRepository(userId = userId), users, users, rooms, types, FakeReservationRepository(), FakeRoomBlockRepository(), FakeSettingsRepository())
 
     @Test
     fun everyEmployeeSeesTheActiveRoomsByFloorAndNumberWithTheirType() = runTest {

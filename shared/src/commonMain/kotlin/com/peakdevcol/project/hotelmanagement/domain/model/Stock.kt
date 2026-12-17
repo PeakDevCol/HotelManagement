@@ -70,4 +70,17 @@ data class StockHistory(
     val entries: List<StockMovementEntry>,
     /** Whether there are older movements than the ones in [entries]. */
     val hasMore: Boolean,
-)
+) {
+    /**
+     * Decision 6A of the reads plan: these entries together with [read], which win when they repeat
+     * one. Movements are never deleted, so one that leaves the live page stays shown.
+     */
+    fun including(read: List<StockMovementEntry>, hasMore: Boolean): StockHistory =
+        StockHistory(entries = (read + entries).distinctBy { it.movement.id }.sortedWith(newestFirst), hasMore = hasMore)
+
+    private companion object {
+        // A movement the server has not dated yet is the newest one.
+        val newestFirst = compareByDescending<StockMovementEntry> { it.movement.createdAt ?: Instant.DISTANT_FUTURE }
+            .thenByDescending { it.movement.id }
+    }
+}

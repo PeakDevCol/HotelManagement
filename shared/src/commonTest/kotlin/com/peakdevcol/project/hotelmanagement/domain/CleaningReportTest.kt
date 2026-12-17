@@ -117,7 +117,7 @@ class CleaningReportTest {
             taskReportRepository = queries,
             roomTaskRepository = FakeRoomTaskRepository(cleaning("open", TaskType.STAYOVER, createdAt = at("2026-10-01T12:00:00Z"))),
             roomRepository = FakeRoomRepository(*rooms.toTypedArray()),
-            userRepository = FakeUserRepository(housekeeper("rosa", "Rosa Díaz")),
+            employeeDirectoryRepository = FakeUserRepository(housekeeper("rosa", "Rosa Díaz")),
             settingsRepository = FakeSettingsRepository(),
             clock = clockAt("2026-12-05T15:00:00Z"),
         )

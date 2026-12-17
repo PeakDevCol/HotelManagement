@@ -164,7 +164,7 @@ class TaskAssignmentUseCasesTest {
         fun alerts(userId: String) = ObserveTaskAlertsUseCase(
             FakeAuthRepository(userId = userId),
             users,
-            ObserveTaskBoardUseCase(FakeAuthRepository(userId = userId), users, FakeRoomRepository(room("r-305", 305)), tasks, settings, tasks, FakeReservationRepository()),
+            ObserveTaskBoardUseCase(FakeAuthRepository(userId = userId), users, users, FakeRoomRepository(room("r-305", 305)), tasks, settings, tasks, FakeReservationRepository()),
         ).invoke()
 
         assertEquals(TaskAlerts(urgentNotStarted = 1, needingAttention = 2), alerts("carlos").first())

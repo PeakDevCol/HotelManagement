@@ -36,7 +36,7 @@ class ReceptionMarkingViewModelTest : MainDispatcherTest() {
             FakeSettingsRepository(),
             thisDevice,
         ),
-    )
+    ).also { it.state.shown() }
 
     private fun ReceptionMarkingViewModel.type(email: String, password: String) {
         onIntent(ReceptionMarkingIntent.EmailChange(email))

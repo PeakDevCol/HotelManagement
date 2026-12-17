@@ -6,9 +6,11 @@ import com.peakdevcol.project.hotelmanagement.domain.model.InventoryProduct
 import com.peakdevcol.project.hotelmanagement.domain.model.StockMovementType
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AdjustStockByCountUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadOlderStockMovementsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLowStockUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStockMovementsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStockEntryUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.STOCK_MOVEMENTS_PAGE
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeProductRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeStockMovementRepository
@@ -120,14 +122,16 @@ class StockUseCasesTest {
     @Test
     fun theHistoryIsTheMostRecentFirstWithWhoMadeEachMovement() = runTest {
         movements.record("beer", StockMovementType.INITIAL_COUNT, 50, employeeId = "admin")
+        repeat(STOCK_MOVEMENTS_PAGE - 2) { movements.record("beer", StockMovementType.ENTRY, 1) }
         movements.record("beer", StockMovementType.SALE, -3, employeeId = "ana", orderId = "o1")
         movements.record("beer", StockMovementType.ENTRY, 24, employeeId = "gone")
         movements.record("water", StockMovementType.ENTRY, 6)
 
-        val history = ObserveStockMovementsUseCase(movements, users)("beer", limit = 2).first()
+        val history = ObserveStockMovementsUseCase(movements, users)("beer").first()
 
-        assertEquals(listOf(24, -3), history.entries.map { it.movement.quantity })
-        assertEquals(listOf(null, "Ana Rojas"), history.entries.map { it.employeeName })
+        assertEquals(STOCK_MOVEMENTS_PAGE, history.entries.size)
+        assertEquals(listOf(24, -3), history.entries.take(2).map { it.movement.quantity })
+        assertEquals(listOf(null, "Ana Rojas"), history.entries.take(2).map { it.employeeName })
         assertTrue(history.hasMore)
     }
 
@@ -135,10 +139,33 @@ class StockUseCasesTest {
     fun theHistoryTellsWhenThereIsNothingOlder() = runTest {
         movements.record("beer", StockMovementType.INITIAL_COUNT, 50)
 
-        val history = ObserveStockMovementsUseCase(movements, users)("beer", limit = 20).first()
+        val history = ObserveStockMovementsUseCase(movements, users)("beer").first()
 
         assertEquals(1, history.entries.size)
         assertEquals(false, history.hasMore)
+    }
+
+    @Test
+    fun anOlderPageStartsAfterTheMovementGivenWithWhoMadeEachOne() = runTest {
+        movements.record("beer", StockMovementType.INITIAL_COUNT, 50, employeeId = "ana")
+        repeat(STOCK_MOVEMENTS_PAGE + 1) { movements.record("beer", StockMovementType.ENTRY, 1) }
+        val newest = ObserveStockMovementsUseCase(movements, users)("beer").first()
+
+        val older = LoadOlderStockMovementsUseCase(movements, users)("beer", before = newest.entries.last().movement).getOrThrow()
+
+        assertEquals(listOf(1, 50), older.entries.map { it.movement.quantity })
+        assertEquals("Ana Rojas", older.entries.last().employeeName)
+        assertEquals(false, older.hasMore)
+    }
+
+    @Test
+    fun anOlderPageThatCouldNotBeReadFails() = runTest {
+        movements.record("beer", StockMovementType.INITIAL_COUNT, 50)
+        movements.readFailure = InventoryError.NoConnection
+
+        val result = LoadOlderStockMovementsUseCase(movements, users)("beer", before = movements.movements.value.last())
+
+        assertEquals(InventoryError.NoConnection, result.exceptionOrNull())
     }
 
     // ---- RF-INV-10: low stock

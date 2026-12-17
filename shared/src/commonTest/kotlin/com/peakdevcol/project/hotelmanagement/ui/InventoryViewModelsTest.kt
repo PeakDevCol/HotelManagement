@@ -54,7 +54,7 @@ class InventoryViewModelsTest : MainDispatcherTest() {
 
     // ---- inventory list
 
-    private fun inventory(lowStockOnly: Boolean = false) = InventoryViewModel(lowStockOnly, observeInventory)
+    private fun inventory(lowStockOnly: Boolean = false) = InventoryViewModel(lowStockOnly, observeInventory).also { it.state.shown() }
 
     // ---- RF-INV-10: the filter "Stock bajo"
 
@@ -161,7 +161,7 @@ class InventoryViewModelsTest : MainDispatcherTest() {
         observeInventory = observeInventory,
         saveProduct = SaveProductUseCase(products, FakeAuthRepository(userId = "admin")),
         observeIsUpToDate = ObserveInventoryIsUpToDateUseCase(products),
-    )
+    ).also { it.state.shown() }
 
     // ---- RF-INV-05: the stock control in the form
 
@@ -323,7 +323,7 @@ class InventoryViewModelsTest : MainDispatcherTest() {
         SaveCategoryUseCase(categories),
         MoveCategoryUseCase(categories),
         DeleteCategoryUseCase(categories, products),
-    )
+    ).also { it.state.shown() }
 
     private fun CategoriesViewModel.names() = state.value.categories.map { it.name }
 
@@ -453,7 +453,7 @@ class InventoryViewModelsTest : MainDispatcherTest() {
 
     // ---- taxes screen
 
-    private fun taxesScreen() = TaxesViewModel(observeInventory, SaveTaxUseCase(taxes))
+    private fun taxesScreen() = TaxesViewModel(observeInventory, SaveTaxUseCase(taxes)).also { it.state.shown() }
 
     @Test
     fun createsATax() {

@@ -33,7 +33,7 @@ class HotelZoneViewModelTest : MainDispatcherTest() {
         saveHotelZone = SaveHotelZoneUseCase(FakeAuthRepository(userId = "admin"), settings),
         locateThisDevice = LocateThisDeviceUseCase(location),
         locationAccess = LocationAccessUseCase(location),
-    )
+    ).also { it.state.shown() }
 
     @Test
     fun withoutALocationTheFieldsStartEmptyWithTheDefaultSizes() {

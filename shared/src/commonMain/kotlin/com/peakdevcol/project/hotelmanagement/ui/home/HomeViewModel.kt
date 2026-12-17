@@ -1,6 +1,5 @@
 package com.peakdevcol.project.hotelmanagement.ui.home
 
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLowStockUseCase
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.AppSection
@@ -10,6 +9,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.HotelDaySources
 import com.peakdevcol.project.hotelmanagement.domain.model.at
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadDayMoneyUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelDayUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLowStockUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.everyMinute
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -70,22 +71,22 @@ class HomeViewModel(
 
     private val _state = MutableStateFlow(HomeState(now = clock.now()))
     val state: StateFlow<HomeState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<HomeEffect>(Channel.BUFFERED)
     val effects: Flow<HomeEffect> = _effects.receiveAsFlow()
 
-    private var observeJob: Job? = null
     private var moneyJob: Job? = null
 
     init {
         observe()
-        viewModelScope.launch {
+        listeners.listen("lowStock") {
             // Without the count the panel still works: the inventory shows the low stock too.
             observeLowStock()
                 .catch { emit(emptyList()) }
                 .collect { products -> _state.update { it.copy(lowStockCount = products.size) } }
         }
-        viewModelScope.launch { minuteTicks.collect { now -> _state.update { it.copy(now = now) } } }
+        listeners.listen("minuteTicks") { minuteTicks.collect { now -> _state.update { it.copy(now = now) } } }
     }
 
     fun onIntent(intent: HomeIntent) {
@@ -99,9 +100,8 @@ class HomeViewModel(
     }
 
     private fun observe() {
-        observeJob?.cancel()
         _state.update { it.copy(loadFailed = false) }
-        observeJob = viewModelScope.launch {
+        listeners.listen("hotelDay") {
             observeHotelDay()
                 .catch { _state.update { it.copy(loadFailed = true) } }
                 .collect { sources -> _state.update { it.copy(sources = sources, loadFailed = false) } }

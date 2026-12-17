@@ -31,12 +31,25 @@ class CurrentOrdersViewModelTest : MainDispatcherTest() {
     private val users = FakeUserRepository(employee("uid-1", "Ana Gómez"), employee("uid-2", "Luis Pérez"))
 
     // A fixed time: the real one ticks forever, and a test has to end.
-    private fun viewModel() = CurrentOrdersViewModel(
+    private fun viewModel() = hiddenViewModel().also { it.state.shown() }
+
+    private fun hiddenViewModel() = CurrentOrdersViewModel(
         observeOpenOrders = ObserveOpenOrdersUseCase(FakeAuthRepository(userId = "uid-1"), orders, users),
         minuteTicks = flowOf(Instant.parse("2026-11-15T06:00:00Z")),
     )
 
     private fun CurrentOrdersViewModel.visibleIds() = state.value.visibleOrders.map { it.order.id }
+
+    @Test
+    fun theOrdersAreListenedToOnlyOnceTheScreenIsShown() {
+        val viewModel = hiddenViewModel()
+        assertTrue(viewModel.state.value.isLoading, "decision 5A of the reads plan: nobody sees it yet")
+
+        viewModel.state.shown()
+
+        assertFalse(viewModel.state.value.isLoading)
+        assertEquals(3, viewModel.visibleIds().size)
+    }
 
     @Test
     fun startsShowingEveryOpenOrder() {

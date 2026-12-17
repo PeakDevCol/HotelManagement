@@ -14,6 +14,10 @@ class FakeStockMovementRepository(private val products: FakeProductRepository) :
     /** Every movement, the oldest first. */
     val movements = MutableStateFlow<List<StockMovement>>(emptyList())
     var writeFailure: InventoryError? = null
+    var readFailure: InventoryError? = null
+
+    /** The movements each older page was read after. */
+    val olderPageReads = mutableListOf<String>()
 
     /** The limit of the last listening to the history. */
     var lastLimit: Int? = null
@@ -22,6 +26,13 @@ class FakeStockMovementRepository(private val products: FakeProductRepository) :
     override fun observeMovements(productId: String, limit: Int): Flow<List<StockMovement>> {
         lastLimit = limit
         return movements.map { all -> all.filter { it.productId == productId }.reversed().take(limit) }
+    }
+
+    override suspend fun movementsBefore(productId: String, before: StockMovement, limit: Int): Result<List<StockMovement>> {
+        readFailure?.let { return Result.failure(it) }
+        olderPageReads += before.id
+        val newestFirst = movements.value.filter { it.productId == productId }.reversed()
+        return Result.success(newestFirst.drop(newestFirst.indexOfFirst { it.id == before.id } + 1).take(limit))
     }
 
     override suspend fun registerEntry(productId: String, quantity: Int, note: String?, employeeId: String): Result<Unit> =

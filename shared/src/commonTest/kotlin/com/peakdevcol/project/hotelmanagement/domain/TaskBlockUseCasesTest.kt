@@ -223,7 +223,7 @@ class TaskBlockUseCasesTest {
     @Test
     fun theBoardShowsInMaintenanceOnlyTheNightsTheBlockHolds() = runTest {
         val types = FakeRoomTypeRepository(roomType("double", "Doble"))
-        fun board() = ObserveRoomBoardUseCase(FakeAuthRepository("rita"), users, rooms, types, reservations, tasks, settings, clock)
+        fun board() = ObserveRoomBoardUseCase(FakeAuthRepository("rita"), users, users, rooms, types, reservations, tasks, settings, clock)
         tasks.blocks.value = listOf(RoomBlock("b", "r-305", Stay(day("2026-12-03"), day("2026-12-05")), "Aire", "mine", "carlos"))
 
         assertEquals(RoomStatus.AVAILABLE, board().invoke().first().roomOf("r-305")?.status)

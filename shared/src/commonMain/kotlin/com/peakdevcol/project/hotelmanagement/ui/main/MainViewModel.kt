@@ -4,20 +4,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.Access
 import com.peakdevcol.project.hotelmanagement.domain.model.AppNavigation
-import com.peakdevcol.project.hotelmanagement.domain.model.PendingAddition
-import com.peakdevcol.project.hotelmanagement.domain.model.User
 import com.peakdevcol.project.hotelmanagement.domain.model.AppSection
+import com.peakdevcol.project.hotelmanagement.domain.model.PendingAddition
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAlerts
+import com.peakdevcol.project.hotelmanagement.domain.model.User
 import com.peakdevcol.project.hotelmanagement.domain.model.navigationFor
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLowStockUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskAlertsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DismissRejectedAdditionsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LogOutOutcome
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LogOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveAccessUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLowStockUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObservePendingOrderCountUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRejectedAdditionsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskAlertsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ReconcilePendingAdditionsUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,9 +77,10 @@ class MainViewModel(
 
     private val _state = MutableStateFlow(MainState())
     val state: StateFlow<MainState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     init {
-        viewModelScope.launch {
+        listeners.listen("pendingOrderCount") {
             // Without the count the app still works; logging out checks the pending orders again.
             observePendingOrderCount()
                 .catch { emit(0) }
@@ -90,7 +92,7 @@ class MainViewModel(
         // This is what opens after starting the app, so this is where it finds out what the server
         // did with the products that were added without connection.
         viewModelScope.launch { runCatching { reconcilePendingAdditions() } }
-        viewModelScope.launch {
+        listeners.listen("access") {
             observeAccess()
                 .catch { emit(Access.Denied) }
                 .collect { access ->
@@ -98,19 +100,19 @@ class MainViewModel(
                     _state.update { it.copy(employee = employee, navigation = employee?.let(::navigationFor)) }
                 }
         }
-        viewModelScope.launch {
+        listeners.listen("taskAlerts") {
             // Without the alerts the app still works: the list of tasks shows them too.
             observeTaskAlerts()
                 .catch { emit(TaskAlerts()) }
                 .collect { alerts -> _state.update { it.copy(taskAlerts = alerts) } }
         }
-        viewModelScope.launch {
+        listeners.listen("lowStock") {
             // Without the count the app still works: the inventory shows the low stock too.
             observeLowStock()
                 .catch { emit(emptyList()) }
                 .collect { products -> _state.update { it.copy(lowStockCount = products.size) } }
         }
-        viewModelScope.launch {
+        listeners.listen("rejectedAdditions") {
             observeRejectedAdditions()
                 .catch { emit(emptyList()) }
                 .collect { rejected -> _state.update { it.copy(rejectedAdditions = rejected) } }

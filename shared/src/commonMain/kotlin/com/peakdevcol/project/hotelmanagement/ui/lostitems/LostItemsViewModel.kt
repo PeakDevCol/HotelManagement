@@ -16,6 +16,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadClosedLostItems
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadPhotoUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLostItemsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ReturnLostItemUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.everyMinute
 import com.peakdevcol.project.hotelmanagement.ui.tasks.PhotoLoad
 import kotlinx.coroutines.Job
@@ -130,17 +131,17 @@ class LostItemsViewModel(
 
     private val _state = MutableStateFlow(LostItemsState())
     val state: StateFlow<LostItemsState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<LostItemsEffect>(Channel.BUFFERED)
     val effects: Flow<LostItemsEffect> = _effects.receiveAsFlow()
 
-    private var storedJob: Job? = null
     private var closedJob: Job? = null
     private var photoJob: Job? = null
 
     init {
         listenToStored()
-        viewModelScope.launch { minuteTicks.collect { now -> _state.update { it.copy(now = now) } } }
+        listeners.listen("minuteTicks") { minuteTicks.collect { now -> _state.update { it.copy(now = now) } } }
     }
 
     fun onIntent(intent: LostItemsIntent) {
@@ -169,9 +170,8 @@ class LostItemsViewModel(
     }
 
     private fun listenToStored() {
-        storedJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false) }
-        storedJob = viewModelScope.launch {
+        listeners.listen("stored") {
             observeLostItems()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { board -> _state.update { it.copy(isLoading = false, board = board) } }

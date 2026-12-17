@@ -179,7 +179,7 @@ fun User.sees(task: RoomTask): Boolean =
     seesEveryTask || (doesTasksOf(task.kind) && (task.isFree || task.assignedTo == id))
 
 /** RF-TAR-02 with decision 1A of the second PR of M14: who a task of [kind] is assigned to, an active basic employee of its area. */
-fun User.canBeAssigned(kind: TaskKind): Boolean = active && type == UserType.BASIC && area == kind.area
+fun Employee.canBeAssigned(kind: TaskKind): Boolean = active && type == UserType.BASIC && area == kind.area
 
 /** What can be done with a task, in the order the detail offers it. */
 enum class TaskAction {

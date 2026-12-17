@@ -10,6 +10,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryIsU
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveProductUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.StockControl
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,13 +85,14 @@ class ProductFormViewModel(
 
     private val _state = MutableStateFlow(ProductFormState(isNew = productId == null))
     val state: StateFlow<ProductFormState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<ProductFormEffect>(Channel.BUFFERED)
     val effects: Flow<ProductFormEffect> = _effects.receiveAsFlow()
 
     init {
         loadForm()
-        viewModelScope.launch {
+        listeners.listen("isUpToDate") {
             observeIsUpToDate()
                 .catch { emit(false) }
                 .collect { upToDate -> _state.update { it.copy(isUpToDate = upToDate) } }

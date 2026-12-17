@@ -1,11 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.di
 
 import com.peakdevcol.project.hotelmanagement.AppConfig
-import com.peakdevcol.project.hotelmanagement.data.firebase.FirestorePaymentTotalsRepository
-import com.peakdevcol.project.hotelmanagement.domain.repository.PaymentTotalsRepository
-import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadDayMoneyUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelDayUseCase
-import com.peakdevcol.project.hotelmanagement.ui.home.HomeViewModel
 import com.peakdevcol.project.hotelmanagement.data.backup.backupRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirebaseAccountCreationRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirebaseAuthRepository
@@ -13,16 +8,17 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.FirebaseReceptionMar
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreAttendanceCorrectionRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreAttendanceRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCashClosingRepository
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCatalogRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCategoryRepository
-import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreDeviceRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCheckInRepository
-import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreStayPaymentRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreCheckOutRepository
-import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreStayChangeRepository
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreDeviceRepository
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreEmployeeDirectoryRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreGuestRepository
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreHousekeepingRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreOrderRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestorePaymentRepository
-import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreHousekeepingRepository
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestorePaymentTotalsRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreProductRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreReservationChangeRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreReservationHistoryRepository
@@ -32,6 +28,8 @@ import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreRoomReposit
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreRoomTypeRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreSettingsRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreShiftRepository
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreStayChangeRepository
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreStayPaymentRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreTaxRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreTeamAttendanceRepository
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreUserRepository
@@ -46,17 +44,18 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.AttendanceReposi
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.BackupRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.CashClosingRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.CatalogRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.CategoryRepository
-import com.peakdevcol.project.hotelmanagement.domain.repository.DeviceRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.CheckInRepository
-import com.peakdevcol.project.hotelmanagement.domain.repository.StayPaymentRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.CheckOutRepository
-import com.peakdevcol.project.hotelmanagement.domain.repository.StayChangeRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.DeviceRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.EmployeeDirectoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.GuestRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.HousekeepingRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.LocationProvider
 import com.peakdevcol.project.hotelmanagement.domain.repository.OrderRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.PaymentRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.PaymentTotalsRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.PendingAdditionRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ProductRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReceptionMarkingRepository
@@ -68,6 +67,8 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTypeRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.SettingsRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ShiftRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.StayChangeRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.StayPaymentRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaxRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TeamAttendanceRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ThisDevice
@@ -75,31 +76,19 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.UserRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AddProductsToOrderUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AuthorizeThisDeviceUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelOrderUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelReservationUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeRoomUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeAndCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeOrderUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CloseOrderUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CopyPreviousWeekUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CorrectMarkUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelReservationUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
-import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCheckInUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.WalkInUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStayPaymentUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeRoomUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeAndCheckOutUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStayUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterRefundUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateReservationUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationToChangeUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNoShowUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ModifyReservationUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOccupancyUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTodayReservationsUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.StayPlanner
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateEmployeeUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateReservationUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteCategoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteShiftUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DismissRejectedAdditionsUseCase
@@ -107,45 +96,59 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ExportBackupUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindFreeRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationContextUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.GetProductsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.IdentifyThisDeviceUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadAttendanceReportUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadBalanceUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCashClosingUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCheckInUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadDayMoneyUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadLaterReservationsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationToChangeUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LocateThisDeviceUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LocationAccessUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LogOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoginUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkAtReceptionUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkHousekeepingUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNoShowUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkWithPhoneUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ModifyReservationUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MoveCategoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveAccessUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveDevicesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelDayUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelSettingsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelZoneUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryIsUpToDateUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveMyScheduleUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOccupancyUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenEntriesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenEntryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenOrdersUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderCatalogUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderDetailUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObservePendingCollectionUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObservePendingOrderCountUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveReceptionMarkingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRejectedAdditionsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomBoardUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderRoomsUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomsToReportUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomTypesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomsToReportUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveScheduleWeekUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStayUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTodayReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveUpcomingReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveWhoIsWorkingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ReconcilePendingAdditionsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterMissingMarksUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterRefundUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStayPaymentUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RemoveProductFromOrderUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ReopenOrderUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RevokeDeviceUseCase
@@ -163,7 +166,10 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveShiftUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveTaxUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SearchGuestsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SendPasswordEmailUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.StayPlanner
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SyncEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.UpdateEmployeeUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.WalkInUseCase
 import com.peakdevcol.project.hotelmanagement.ui.AppViewModel
 import com.peakdevcol.project.hotelmanagement.ui.addorder.AddOrderViewModel
 import com.peakdevcol.project.hotelmanagement.ui.addorder.AddProductsViewModel
@@ -178,6 +184,7 @@ import com.peakdevcol.project.hotelmanagement.ui.currentorders.OrderDetailViewMo
 import com.peakdevcol.project.hotelmanagement.ui.devices.DevicesViewModel
 import com.peakdevcol.project.hotelmanagement.ui.employees.EmployeeFormViewModel
 import com.peakdevcol.project.hotelmanagement.ui.employees.EmployeesViewModel
+import com.peakdevcol.project.hotelmanagement.ui.home.HomeViewModel
 import com.peakdevcol.project.hotelmanagement.ui.hotelzone.HotelZoneViewModel
 import com.peakdevcol.project.hotelmanagement.ui.inventory.CategoriesViewModel
 import com.peakdevcol.project.hotelmanagement.ui.inventory.InventoryViewModel
@@ -187,9 +194,9 @@ import com.peakdevcol.project.hotelmanagement.ui.login.LoginViewModel
 import com.peakdevcol.project.hotelmanagement.ui.main.MainViewModel
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInViewModel
 import com.peakdevcol.project.hotelmanagement.ui.reservations.NewReservationArguments
-import com.peakdevcol.project.hotelmanagement.ui.reservations.StayViewModel
 import com.peakdevcol.project.hotelmanagement.ui.reservations.NewReservationViewModel
 import com.peakdevcol.project.hotelmanagement.ui.reservations.ReservationsViewModel
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StayViewModel
 import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomTypesViewModel
 import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomsViewModel
 import com.peakdevcol.project.hotelmanagement.ui.schedules.SchedulesViewModel
@@ -210,6 +217,7 @@ private const val PENDING_ADDITIONS_FILE = "pending-additions"
 private const val ACCOUNT_CREATION_APP = "account-creation"
 private const val RECEPTION_MARKING_APP = "reception-marking"
 private const val THIS_DEVICE_FILE = "this-device"
+private const val CATALOG_SYNC_FILE = "catalog-sync"
 
 private val dataModule = module {
     single<AuthRepository> { FirebaseAuthRepository(auth = lazy { Firebase.auth }) }
@@ -222,6 +230,7 @@ private val dataModule = module {
         )
     }
     single<UserRepository> { FirestoreUserRepository(firestore = lazy { Firebase.firestore }) }
+    single<EmployeeDirectoryRepository> { FirestoreEmployeeDirectoryRepository(firestore = lazy { Firebase.firestore }) }
     single<OrderRepository> { FirestoreOrderRepository(firestore = lazy { Firebase.firestore }) }
     single<PaymentRepository> { FirestorePaymentRepository(firestore = lazy { Firebase.firestore }) }
     single<CashClosingRepository> { FirestoreCashClosingRepository(firestore = lazy { Firebase.firestore }) }
@@ -229,6 +238,13 @@ private val dataModule = module {
     single<ProductRepository> { FirestoreProductRepository(firestore = lazy { Firebase.firestore }) }
     single<CategoryRepository> { FirestoreCategoryRepository(firestore = lazy { Firebase.firestore }) }
     single<TaxRepository> { FirestoreTaxRepository(firestore = lazy { Firebase.firestore }) }
+    single<CatalogRepository> {
+        val config = get<AppConfig>()
+        FirestoreCatalogRepository(
+            firestore = lazy { Firebase.firestore },
+            syncStore = lazy { localTextStore(config.localDataDirectory, CATALOG_SYNC_FILE) },
+        )
+    }
     single<SettingsRepository> { FirestoreSettingsRepository(firestore = lazy { Firebase.firestore }) }
     single<ShiftRepository> { FirestoreShiftRepository(firestore = lazy { Firebase.firestore }) }
     single<AttendanceRepository> { FirestoreAttendanceRepository(firestore = lazy { Firebase.firestore }) }
@@ -272,6 +288,8 @@ private val domainModule = module {
     factoryOf(::LoginUseCase)
     factoryOf(::SendPasswordEmailUseCase)
     factoryOf(::ObserveEmployeesUseCase)
+    factoryOf(::ObserveEmployeeDirectoryUseCase)
+    factoryOf(::SyncEmployeeDirectoryUseCase)
     factoryOf(::CreateEmployeeUseCase)
     factoryOf(::UpdateEmployeeUseCase)
     factoryOf(::ObserveHotelSettingsUseCase)
@@ -293,7 +311,7 @@ private val domainModule = module {
     factoryOf(::DismissRejectedAdditionsUseCase)
     factoryOf(::ObservePendingOrderCountUseCase)
     factoryOf(::SaveOrderUseCase)
-    factoryOf(::GetProductsUseCase)
+    factoryOf(::ObserveOrderCatalogUseCase)
     factoryOf(::ObserveInventoryUseCase)
     factoryOf(::ObserveInventoryIsUpToDateUseCase)
     factoryOf(::SaveProductUseCase)
@@ -344,6 +362,7 @@ private val domainModule = module {
         ObserveRoomBoardUseCase(
             authRepository = get(),
             userRepository = get(),
+            employeeDirectoryRepository = get(),
             roomRepository = get(),
             roomTypeRepository = get(),
             reservationRepository = get(),
@@ -382,6 +401,7 @@ private val domainModule = module {
     factoryOf(::LoadReservationHistoryUseCase)
     factoryOf(::ObserveOccupancyUseCase)
     factory { ObserveUpcomingReservationsUseCase(reservationRepository = get(), settingsRepository = get()) }
+    factory { LoadLaterReservationsUseCase(reservationRepository = get(), settingsRepository = get()) }
     factoryOf(::CheckInPreparer)
     factory {
         LoadCheckInUseCase(
@@ -453,6 +473,7 @@ private val uiModule = module {
     viewModel {
         ReservationsViewModel(
             observeUpcomingReservations = get(),
+            loadLaterReservations = get(),
             observeTodayReservations = get(),
             loadReservationHistory = get(),
             cancelReservation = get(),
@@ -528,7 +549,7 @@ private val uiModule = module {
         )
     }
     viewModel { parameters ->
-        AddProductsViewModel(orderId = parameters.get(), observeOrder = get(), getProducts = get(), addProductsToOrder = get())
+        AddProductsViewModel(orderId = parameters.get(), observeOrder = get(), observeOrderCatalog = get(), addProductsToOrder = get())
     }
 }
 

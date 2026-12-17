@@ -45,7 +45,10 @@ internal class FirestoreProductRepository(
 
     // Merging leaves the stock and its last movement as the server has them (decision 2A of 2026-12-11).
     override suspend fun save(product: InventoryProduct): Result<Unit> = inventoryWrite(serverWait) {
-        products.document(product.id).set(product.toCatalogDto(), merge = true)
+        firestore.value.batch()
+            .set(products.document(product.id), product.toCatalogDto(), merge = true)
+            .touchCatalogVersion(firestore.value)
+            .commit()
     }
 
     // RF-INV-05: a transaction cannot run without the server, so a count never lands late on top of
@@ -55,6 +58,7 @@ internal class FirestoreProductRepository(
         withTimeoutOrNull(transactionWait) {
             firestore.value.runTransaction {
                 set(products.document(product.id), product.toStockStartDto(movementId), merge = true)
+                touchCatalogVersion(firestore.value)
                 set(
                     firestore.value.collection(FirestorePaths.STOCK_MOVEMENTS).document(movementId),
                     initialCountDto(product.id, countedQuantity, employeeId),

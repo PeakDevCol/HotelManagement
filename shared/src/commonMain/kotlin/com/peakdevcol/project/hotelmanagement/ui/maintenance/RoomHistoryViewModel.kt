@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Room
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomHistoryEntry
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadRoomHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomsUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,11 +45,12 @@ class RoomHistoryViewModel(
 
     private val _state = MutableStateFlow(RoomHistoryState())
     val state: StateFlow<RoomHistoryState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private var pageJob: Job? = null
 
     init {
-        viewModelScope.launch {
+        listeners.listen("rooms") {
             observeRooms()
                 .catch { emit(emptyList()) }
                 .collect { rooms -> _state.update { it.copy(rooms = rooms.sortedBy(Room::number)) } }

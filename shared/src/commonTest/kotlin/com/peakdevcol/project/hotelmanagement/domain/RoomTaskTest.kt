@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.domain.model.toEmployee
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAction
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskBoard
@@ -153,10 +154,10 @@ class RoomTaskTest {
 
     @Test
     fun onlyActiveBasicEmployeesOfMaintenanceAreAssigned() {
-        assertTrue(carlos.canBeAssigned(TaskKind.MAINTENANCE))
-        assertFalse(carlos.copy(active = false).canBeAssigned(TaskKind.MAINTENANCE))
-        assertFalse(admin.copy(area = UserArea.MAINTENANCE).canBeAssigned(TaskKind.MAINTENANCE))
-        assertFalse(waiter.canBeAssigned(TaskKind.MAINTENANCE))
+        assertTrue(carlos.toEmployee().canBeAssigned(TaskKind.MAINTENANCE))
+        assertFalse(carlos.copy(active = false).toEmployee().canBeAssigned(TaskKind.MAINTENANCE))
+        assertFalse(admin.copy(area = UserArea.MAINTENANCE).toEmployee().canBeAssigned(TaskKind.MAINTENANCE))
+        assertFalse(waiter.toEmployee().canBeAssigned(TaskKind.MAINTENANCE))
     }
 
     @Test

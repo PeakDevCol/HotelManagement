@@ -5,7 +5,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CashClosingType
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentReadError
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCashClosingUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCashClosingUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCashClosingRepository
@@ -33,8 +33,8 @@ class CashClosingViewModelTest : MainDispatcherTest() {
     private fun viewModel() = CashClosingViewModel(
         LoadCashClosingUseCase(closings, payments),
         SaveCashClosingUseCase(FakeAuthRepository(userId = "admin"), users, closings),
-        ObserveEmployeesUseCase(users),
-    )
+        ObserveEmployeeDirectoryUseCase(users),
+    ).also { it.state.shown() }
 
     private fun CashClosingViewModel.fill(type: CashClosingType? = CashClosingType.DAILY, counted: String = "4000", note: String = "") {
         type?.let { onIntent(CashClosingIntent.SelectType(it)) }

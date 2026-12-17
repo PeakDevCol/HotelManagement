@@ -1,30 +1,30 @@
 package com.peakdevcol.project.hotelmanagement.fakes
 
-import com.peakdevcol.project.hotelmanagement.domain.model.DepartureCleaning
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.DepartureCleaning
 import com.peakdevcol.project.hotelmanagement.domain.model.Guest
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.domain.model.Payment
-import com.peakdevcol.project.hotelmanagement.domain.model.Room
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationSource
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
+import com.peakdevcol.project.hotelmanagement.domain.model.Room
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.searchKeys
 import com.peakdevcol.project.hotelmanagement.domain.repository.CheckInRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.CheckOutRepository
-import com.peakdevcol.project.hotelmanagement.domain.repository.StayChangeRepository
-import com.peakdevcol.project.hotelmanagement.domain.repository.StayPaymentRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.GuestRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationChangeRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationHistoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomNightRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.StayChangeRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.StayPaymentRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -112,9 +112,24 @@ class FakeReservationRepository(vararg reservations: Reservation) :
     /** Another device that reserves [night] right before this one creates its reservation. */
     var nightTakenMeanwhile: RoomNight? = null
 
-    override fun observeConfirmedFrom(date: CalendarDate): Flow<List<Reservation>> =
+    override fun observeConfirmedBetween(from: CalendarDate, until: CalendarDate): Flow<List<Reservation>> =
         readFailure?.let { error -> flow { throw error } }
-            ?: reservations.map { all -> all.filter { it.state == ReservationState.CONFIRMED && it.stay.checkIn >= date } }
+            ?: reservations.map { all -> all.filter { it.state == ReservationState.CONFIRMED && it.stay.checkIn >= from && it.stay.checkIn < until } }
+
+    /** The pages read from the server, as (first day, the reservation they start after). */
+    val confirmedPageReads = mutableListOf<Pair<CalendarDate, String?>>()
+
+    override suspend fun confirmedFrom(from: CalendarDate, after: Reservation?, limit: Int): Result<List<Reservation>> {
+        readFailure?.let { return Result.failure(it) }
+        confirmedPageReads += from to after?.id
+        val byArrival = reservations.value
+            .filter { it.state == ReservationState.CONFIRMED && it.stay.checkIn >= from }
+            .sortedWith(compareBy({ it.stay.checkIn }, { it.id }))
+        val afterCursor = byArrival.filter { reservation ->
+            after == null || compareValuesBy(reservation, after, { it.stay.checkIn }, { it.id }) > 0
+        }
+        return Result.success(afterCursor.take(limit))
+    }
 
     override fun observeConfirmedUntil(date: CalendarDate): Flow<List<Reservation>> =
         readFailure?.let { error -> flow { throw error } }

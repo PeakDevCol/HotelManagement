@@ -56,7 +56,7 @@ class AttendanceViewModelTest : MainDispatcherTest() {
         locationAccess = LocationAccessUseCase(location),
         clock = clock,
         minuteTicks = minuteTicks,
-    )
+    ).also { it.state.shown() }
 
     @Test
     fun showsMyShiftsByDayAndKnowsWhichDayIsToday() {

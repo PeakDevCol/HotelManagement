@@ -919,7 +919,12 @@
     <string name="nav_reservations">Reservas</string>
     <string name="reservations_new">Nueva reserva</string>
     <string name="reservations_search">Buscar por huésped o habitación</string>
-    <string name="reservations_upcoming_hint">Las reservas confirmadas desde hoy, por día de llegada.</string>
+    <string name="reservations_upcoming_hint">Las reservas confirmadas de los próximos %1$d días, por día de llegada.</string>
+    <string name="reservations_none_soon">No hay llegadas en los próximos %1$d días.</string>
+    <string name="reservations_later_load">Ver más adelante</string>
+    <string name="reservations_later_more">Ver más</string>
+    <string name="reservations_later_error">No se pudieron cargar las reservas siguientes.</string>
+    <string name="reservations_later_none">No hay más reservas confirmadas.</string>
     <string name="reservations_error">No se pudieron cargar las reservas.</string>
     <string name="reservations_empty_title">No hay reservas próximas</string>
     <string name="reservations_empty_message">Cuando reserves una habitación, aparece aquí en su día de llegada.</string>

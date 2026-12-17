@@ -93,7 +93,7 @@ class StayViewModelTest : MainDispatcherTest() {
             findAvailableRooms = FindAvailableRoomsUseCase(FindFreeRoomsUseCase(rooms, types, FakeTaxRepository(), reservations, settings, clock)),
             changeCheckOut = ChangeCheckOutUseCase(preparer, planner, settings, changes, clock),
             changeRoom = ChangeRoomUseCase(preparer, rooms, types, planner, settings, changes, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), clock),
-        )
+        ).also { it.state.shown() }
     }
 
     // ---- RF-EST-09 with decisions 1A and 2A of the second PR of M12

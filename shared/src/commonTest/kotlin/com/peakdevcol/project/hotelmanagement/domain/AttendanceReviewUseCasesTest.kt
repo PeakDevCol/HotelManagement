@@ -195,7 +195,7 @@ class AttendanceReviewUseCasesTest {
         val team = FakeTeamAttendanceRepository(attendance)
         attendance.records.value += bogotaRecord("a-3", "ana", "2026-11-21 06:00")
 
-        val entries = ObserveWhoIsWorkingUseCase(FakeAuthRepository(userId = "recepcion"), users, team, FakeSettingsRepository())().first()!!
+        val entries = ObserveWhoIsWorkingUseCase(FakeAuthRepository(userId = "recepcion"), users, users, team, FakeSettingsRepository())().first()!!
 
         assertEquals(listOf("Ana Rojas", "Luis Pérez"), entries.map { it.employeeName })
         assertEquals(bogota("2026-11-21 06:00") + 16.hours, entries.first().entry.forgottenAt)
@@ -205,7 +205,7 @@ class AttendanceReviewUseCasesTest {
     fun aBasicEmployeeDoesNotSeeWhoIsWorking() = runTest {
         val users = FakeUserRepository(employee("ana", "Ana Rojas"))
 
-        assertNull(ObserveWhoIsWorkingUseCase(FakeAuthRepository(userId = "ana"), users, FakeTeamAttendanceRepository(attendance), FakeSettingsRepository())().first())
-        assertNull(ObserveWhoIsWorkingUseCase(FakeAuthRepository(userId = null), users, FakeTeamAttendanceRepository(attendance), FakeSettingsRepository())().first())
+        assertNull(ObserveWhoIsWorkingUseCase(FakeAuthRepository(userId = "ana"), users, users, FakeTeamAttendanceRepository(attendance), FakeSettingsRepository())().first())
+        assertNull(ObserveWhoIsWorkingUseCase(FakeAuthRepository(userId = null), users, users, FakeTeamAttendanceRepository(attendance), FakeSettingsRepository())().first())
     }
 }

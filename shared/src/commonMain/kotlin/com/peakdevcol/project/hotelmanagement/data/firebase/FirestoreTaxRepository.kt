@@ -21,6 +21,9 @@ internal class FirestoreTaxRepository(
         taxes.snapshots.map { snapshot -> snapshot.documents.map { it.data<TaxDto>().toTax(it.id) } }
 
     override suspend fun save(tax: Tax): Result<Unit> = inventoryWrite(serverWait) {
-        taxes.document(tax.id).set(tax.toDto())
+        firestore.value.batch()
+            .set(taxes.document(tax.id), tax.toDto())
+            .touchCatalogVersion(firestore.value)
+            .commit()
     }
 }

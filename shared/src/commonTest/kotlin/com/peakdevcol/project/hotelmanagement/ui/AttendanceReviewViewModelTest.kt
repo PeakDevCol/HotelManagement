@@ -13,7 +13,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReportError
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CorrectMarkUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadAttendanceReportUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenEntriesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterMissingMarksUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAttendanceCorrectionRepository
@@ -80,12 +80,12 @@ class AttendanceReviewViewModelTest : MainDispatcherTest() {
     private fun viewModel() = AttendanceReviewViewModel(
         loadAttendanceReport = LoadAttendanceReportUseCase(shifts, team, FakeSettingsRepository()),
         observeOpenEntries = ObserveOpenEntriesUseCase(team),
-        observeEmployees = ObserveEmployeesUseCase(users),
+        observeEmployees = ObserveEmployeeDirectoryUseCase(users),
         correctMark = CorrectMarkUseCase(auth, corrections, clock),
         registerMissingMarks = RegisterMissingMarksUseCase(auth, corrections, clock),
         clock = clock,
         minuteTicks = minuteTicks,
-    )
+    ).also { it.state.shown() }
 
     @Test
     fun opensOnTheFortnightWithWhatWaitsForTheAdministrator() {

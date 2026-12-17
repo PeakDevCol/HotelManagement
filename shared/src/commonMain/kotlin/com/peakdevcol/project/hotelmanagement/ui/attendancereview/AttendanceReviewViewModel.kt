@@ -8,13 +8,14 @@ import com.peakdevcol.project.hotelmanagement.domain.model.AttendanceRecord
 import com.peakdevcol.project.hotelmanagement.domain.model.AttendanceReport
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.CorrectionError
+import com.peakdevcol.project.hotelmanagement.domain.model.Employee
 import com.peakdevcol.project.hotelmanagement.domain.model.EmployeeHours
+import com.peakdevcol.project.hotelmanagement.domain.model.MAX_REASON_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.MarkKind
 import com.peakdevcol.project.hotelmanagement.domain.model.MarkTimeChoice
 import com.peakdevcol.project.hotelmanagement.domain.model.PeriodPreset
 import com.peakdevcol.project.hotelmanagement.domain.model.ReportError
 import com.peakdevcol.project.hotelmanagement.domain.model.Shift
-import com.peakdevcol.project.hotelmanagement.domain.model.User
 import com.peakdevcol.project.hotelmanagement.domain.model.entryNear
 import com.peakdevcol.project.hotelmanagement.domain.model.exitAfter
 import com.peakdevcol.project.hotelmanagement.domain.model.formatClockTime
@@ -24,12 +25,12 @@ import com.peakdevcol.project.hotelmanagement.domain.model.parseClockTime
 import com.peakdevcol.project.hotelmanagement.domain.model.pendingExits
 import com.peakdevcol.project.hotelmanagement.domain.model.report
 import com.peakdevcol.project.hotelmanagement.domain.model.shiftAmong
-import com.peakdevcol.project.hotelmanagement.domain.model.MAX_REASON_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CorrectMarkUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadAttendanceReportUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenEntriesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterMissingMarksUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.everyMinute
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -110,7 +111,7 @@ data class AttendanceReviewState(
     val openEntries: List<AttendanceRecord> = emptyList(),
     /** RF-ASI-06: the forgotten ones among [openEntries], from any day. */
     val pendingExits: List<AttendanceRecord> = emptyList(),
-    val employees: List<User> = emptyList(),
+    val employees: List<Employee> = emptyList(),
     val isPickingDays: Boolean = false,
     val editor: RecordEditor? = null,
     val isSaving: Boolean = false,
@@ -168,7 +169,7 @@ sealed interface AttendanceReviewEffect {
 class AttendanceReviewViewModel(
     private val loadAttendanceReport: LoadAttendanceReportUseCase,
     observeOpenEntries: ObserveOpenEntriesUseCase,
-    observeEmployees: ObserveEmployeesUseCase,
+    observeEmployees: ObserveEmployeeDirectoryUseCase,
     private val correctMark: CorrectMarkUseCase,
     private val registerMissingMarks: RegisterMissingMarksUseCase,
     private val clock: Clock = Clock.System,
@@ -177,6 +178,7 @@ class AttendanceReviewViewModel(
 
     private val _state = MutableStateFlow(initialState(clock.now()))
     val state: StateFlow<AttendanceReviewState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<AttendanceReviewEffect>(Channel.BUFFERED)
     val effects: Flow<AttendanceReviewEffect> = _effects.receiveAsFlow()
@@ -185,14 +187,14 @@ class AttendanceReviewViewModel(
 
     init {
         load()
-        viewModelScope.launch {
+        listeners.listen("employees") {
             observeEmployees().catch { emit(emptyList()) }.collect { employees -> _state.update { it.copy(employees = employees) } }
         }
-        viewModelScope.launch {
+        listeners.listen("openEntries") {
             observeOpenEntries().catch { emit(emptyList()) }.collect { entries -> updateDerived { it.copy(openEntries = entries) } }
         }
         // A forgotten entry becomes a pending exit while the screen is open (RF-ASI-06).
-        viewModelScope.launch { minuteTicks.collect { now -> updateDerived { it.copy(now = now) } } }
+        listeners.listen("minuteTicks") { minuteTicks.collect { now -> updateDerived { it.copy(now = now) } } }
     }
 
     fun onIntent(intent: AttendanceReviewIntent) {

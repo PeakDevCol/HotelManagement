@@ -28,3 +28,14 @@ internal object FirestorePaths {
     const val CHECKLIST_TEMPLATES = "ChecklistTemplates"
     const val LOST_ITEMS = "LostItems"
 }
+
+/** The documents of `Settings` (PRD, section 8). Every active employee reads them; only an administrator writes them. */
+internal object SettingsDocuments {
+    const val HOTEL = "hotel"
+
+    /** RNF-12: the names, roles and areas of every employee, in one document (decision 3A of the reads plan). */
+    const val EMPLOYEE_DIRECTORY = "employees"
+
+    /** RNF-12: when the products, categories or taxes last changed (decisions 1A and 2A of the reads plan). */
+    const val CATALOG_VERSION = "catalog"
+}

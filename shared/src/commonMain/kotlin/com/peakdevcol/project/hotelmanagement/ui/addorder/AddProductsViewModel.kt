@@ -5,11 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.Order
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderActionError
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDelivery
-import com.peakdevcol.project.hotelmanagement.domain.model.ProductSelection
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderState
+import com.peakdevcol.project.hotelmanagement.domain.model.ProductSelection
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AddProductsToOrderUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.GetProductsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderCatalogUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOrderUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,19 +48,20 @@ sealed interface AddProductsEffect {
 class AddProductsViewModel(
     private val orderId: String,
     observeOrder: ObserveOrderUseCase,
-    private val getProducts: GetProductsUseCase,
+    private val observeOrderCatalog: ObserveOrderCatalogUseCase,
     private val addProductsToOrder: AddProductsToOrderUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AddProductsState())
     val state: StateFlow<AddProductsState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<AddProductsEffect>(Channel.BUFFERED)
     val effects: Flow<AddProductsEffect> = _effects.receiveAsFlow()
 
     init {
-        loadCatalog()
-        viewModelScope.launch {
+        listenToCatalog()
+        listeners.listen("order") {
             observeOrder(orderId)
                 .catch { emit(null) }
                 .collect { order -> _state.update { it.copy(order = order) } }
@@ -68,17 +70,18 @@ class AddProductsViewModel(
 
     fun onIntent(intent: AddProductsIntent) {
         when (intent) {
-            AddProductsIntent.RetryCatalog -> loadCatalog()
+            AddProductsIntent.RetryCatalog -> listenToCatalog()
             is AddProductsIntent.Picker -> _state.update { it.copy(picker = it.picker.after(intent.intent)) }
             AddProductsIntent.Confirm -> confirm()
         }
     }
 
-    private fun loadCatalog() {
-        viewModelScope.launch {
-            getProducts()
-                .onSuccess { catalog -> _state.update { it.copy(picker = it.picker.withCatalog(catalog)) } }
-                .onFailure { _state.update { it.copy(picker = it.picker.copy(catalogFailed = true)) } }
+    // RF-INV-08: the stock of the picker changes with each sale while it is open.
+    private fun listenToCatalog() {
+        listeners.listen("catalog") {
+            observeOrderCatalog()
+                .catch { _state.update { it.copy(picker = it.picker.copy(catalogFailed = true)) } }
+                .collect { catalog -> _state.update { it.copy(picker = it.picker.withCatalog(catalog)) } }
         }
     }
 

@@ -38,11 +38,13 @@ class ReportDamageViewModelTest : MainDispatcherTest() {
     private val users = FakeUserRepository(employee("ana", "Ana Rojas"))
     private val compressor = FakePhotoCompressor()
     private val rooms = FakeRoomRepository(room("r-305", 305), room("r-101", 101, roomTypeId = "suite"), room("r-999", 999).copy(active = false))
-    private val viewModel = ReportDamageViewModel(
-        ReportDamageUseCase(TaskStepRunner(FakeAuthRepository(userId = "ana"), users, tasks), rooms, tasks),
-        PreparePhotoUseCase(compressor, FakeSettingsRepository(HotelSettings(maxPhotoKilobytes = 100))),
-        ObserveRoomsToReportUseCase(rooms, FakeRoomTypeRepository(roomType("double", "Doble"), roomType("suite", "Suite"))),
-    )
+    private val viewModel by lazy {
+        ReportDamageViewModel(
+            ReportDamageUseCase(TaskStepRunner(FakeAuthRepository(userId = "ana"), users, tasks), rooms, tasks),
+            PreparePhotoUseCase(compressor, FakeSettingsRepository(HotelSettings(maxPhotoKilobytes = 100))),
+            ObserveRoomsToReportUseCase(rooms, FakeRoomTypeRepository(roomType("double", "Doble"), roomType("suite", "Suite"))),
+        ).also { it.state.shown() }
+    }
 
     @Test
     fun fromTheBoardTheRoomComesChosenAndCannotBeChanged() {

@@ -8,7 +8,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.RoomTypeCatalog
 import com.peakdevcol.project.hotelmanagement.domain.model.Tax
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomTypesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveRoomTypeUseCase
-import kotlinx.coroutines.Job
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,11 +74,10 @@ class RoomTypesViewModel(
 
     private val _state = MutableStateFlow(RoomTypesState())
     val state: StateFlow<RoomTypesState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<RoomTypesEffect>(Channel.BUFFERED)
     val effects: Flow<RoomTypesEffect> = _effects.receiveAsFlow()
-
-    private var catalogJob: Job? = null
 
     init {
         listenToTypes()
@@ -100,9 +99,8 @@ class RoomTypesViewModel(
     }
 
     private fun listenToTypes() {
-        catalogJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false) }
-        catalogJob = viewModelScope.launch {
+        listeners.listen("catalog") {
             observeRoomTypes()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { catalog -> _state.update { it.copy(isLoading = false, catalog = catalog) } }

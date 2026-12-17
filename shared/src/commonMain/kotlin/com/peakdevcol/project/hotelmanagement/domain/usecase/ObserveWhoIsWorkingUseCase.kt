@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
+import com.peakdevcol.project.hotelmanagement.domain.repository.EmployeeDirectoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.OpenEntry
 import com.peakdevcol.project.hotelmanagement.domain.model.forgottenAt
 import com.peakdevcol.project.hotelmanagement.domain.model.isReceptionOrAdmin
@@ -26,6 +27,7 @@ data class WorkingEntry(val entry: OpenEntry, val employeeName: String?)
 class ObserveWhoIsWorkingUseCase(
     private val authRepository: AuthRepository,
     private val userRepository: UserRepository,
+    private val employeeDirectoryRepository: EmployeeDirectoryRepository,
     private val teamAttendanceRepository: TeamAttendanceRepository,
     private val settingsRepository: SettingsRepository,
 ) {
@@ -39,7 +41,7 @@ class ObserveWhoIsWorkingUseCase(
 
     private fun workingEntries(): Flow<List<WorkingEntry>> = combine(
         teamAttendanceRepository.observeOpenEntries(),
-        userRepository.observeEmployees(),
+        employeeDirectoryRepository.observeDirectory(),
         settingsRepository.observeSettings(),
     ) { records, employees, settings ->
         val names = employees.associate { it.id to it.fullName }

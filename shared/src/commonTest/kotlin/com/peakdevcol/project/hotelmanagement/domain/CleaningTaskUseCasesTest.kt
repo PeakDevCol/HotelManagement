@@ -206,7 +206,7 @@ class CleaningTaskUseCasesTest {
         val left = cleaning("c1", assignedTo = "lina").copy(state = TaskState.NOT_DONE, notDoneReason = NotDoneReason.DO_NOT_DISTURB, notDoneAt = Instant.parse("2026-12-02T14:00:00Z"))
         val yesterday = left.copy(id = "c0", notDoneAt = Instant.parse("2026-12-01T14:00:00Z"))
         tasks.tasks.value = listOf(cleaning("c2"), left, yesterday, damageTask("d1"))
-        val observe = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "lina"), users, rooms, tasks, settings, FakeRoomBlockRepository(), reservations, clock)
+        val observe = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "lina"), users, users, rooms, tasks, settings, FakeRoomBlockRepository(), reservations, clock)
 
         val board = observe().first()
 

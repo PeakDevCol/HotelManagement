@@ -13,7 +13,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.byFloor
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkHousekeepingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomBoardUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveRoomUseCase
-import kotlinx.coroutines.Job
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,11 +130,10 @@ class RoomsViewModel(
 
     private val _state = MutableStateFlow(RoomsState())
     val state: StateFlow<RoomsState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<RoomsEffect>(Channel.BUFFERED)
     val effects: Flow<RoomsEffect> = _effects.receiveAsFlow()
-
-    private var boardJob: Job? = null
 
     init {
         listenToBoard()
@@ -200,9 +199,8 @@ class RoomsViewModel(
     }
 
     private fun listenToBoard() {
-        boardJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false) }
-        boardJob = viewModelScope.launch {
+        listeners.listen("board") {
             observeRoomBoard()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { board -> _state.update { it.copy(isLoading = false, board = board) } }

@@ -52,7 +52,7 @@ class OrderDetailViewModelTest : MainDispatcherTest() {
             chargeOrder = ChargeOrderUseCase(auth, orders),
             cancelOrder = CancelOrderUseCase(auth, users, orders),
             removeProductFromOrder = RemoveProductFromOrderUseCase(auth, orders),
-        )
+        ).also { it.state.shown() }
     }
 
     private fun OrderDetailViewModel.loaded() = assertIs<OrderDetailState.Loaded>(state.value)

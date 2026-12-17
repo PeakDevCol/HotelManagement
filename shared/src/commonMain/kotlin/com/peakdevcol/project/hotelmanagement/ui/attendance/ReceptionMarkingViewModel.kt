@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.AttendanceError
 import com.peakdevcol.project.hotelmanagement.domain.model.MarkOutcome
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkAtReceptionUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveReceptionMarkingUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,9 +50,10 @@ class ReceptionMarkingViewModel(
 
     private val _state = MutableStateFlow(ReceptionMarkingState())
     val state: StateFlow<ReceptionMarkingState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     init {
-        viewModelScope.launch {
+        listeners.listen("receptionMarking") {
             observeReceptionMarking().collect { available -> _state.update { it.copy(isAvailable = available, isChecking = false) } }
         }
     }

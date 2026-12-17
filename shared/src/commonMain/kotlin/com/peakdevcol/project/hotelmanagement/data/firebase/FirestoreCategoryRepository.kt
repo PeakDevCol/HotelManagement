@@ -23,10 +23,13 @@ internal class FirestoreCategoryRepository(
     override suspend fun save(categories: List<Category>): Result<Unit> = inventoryWrite(serverWait) {
         val batch = firestore.value.batch()
         categories.forEach { category -> batch.set(this.categories.document(category.id), category.toDto()) }
-        batch.commit()
+        batch.touchCatalogVersion(firestore.value).commit()
     }
 
     override suspend fun delete(categoryId: String): Result<Unit> = inventoryWrite(serverWait) {
-        categories.document(categoryId).delete()
+        firestore.value.batch()
+            .delete(categories.document(categoryId))
+            .touchCatalogVersion(firestore.value)
+            .commit()
     }
 }

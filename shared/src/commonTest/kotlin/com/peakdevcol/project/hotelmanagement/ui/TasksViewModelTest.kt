@@ -121,7 +121,7 @@ class TasksViewModelTest : MainDispatcherTest() {
     private fun viewModel(userId: String = "carlos", ticks: Flow<Instant> = emptyFlow()): TasksViewModel {
         val runner = TaskStepRunner(FakeAuthRepository(userId = userId), users, tasks)
         return TasksViewModel(
-            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = userId), users, rooms, tasks, FakeSettingsRepository(), tasks, reservations, clock),
+            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = userId), users, users, rooms, tasks, FakeSettingsRepository(), tasks, reservations, clock),
             observeTaskHistory = ObserveTaskHistoryUseCase(tasks, users),
             takeTask = TakeTaskUseCase(runner),
             startTask = StartTaskUseCase(runner),
@@ -146,7 +146,7 @@ class TasksViewModelTest : MainDispatcherTest() {
             createDailyCleaningTasks = CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = userId), cleanings, rooms, tasks, reservations, settings, FakeChecklistTemplateRepository(), today),
             minuteTicks = ticks,
             clock = clock,
-        )
+        ).also { it.state.shown() }
     }
 
     @Test
@@ -291,7 +291,7 @@ class TasksViewModelTest : MainDispatcherTest() {
         val ticks = Instant.parse("2026-12-02T15:00:00Z")
         val runner = TaskStepRunner(FakeAuthRepository(userId = "carlos"), users, tasks)
         val viewModel = TasksViewModel(
-            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "carlos"), users, rooms, tasks, FakeSettingsRepository(), tasks, reservations, clock),
+            observeTaskBoard = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "carlos"), users, users, rooms, tasks, FakeSettingsRepository(), tasks, reservations, clock),
             observeTaskHistory = ObserveTaskHistoryUseCase(tasks, users),
             takeTask = TakeTaskUseCase(runner),
             startTask = StartTaskUseCase(runner),
@@ -315,7 +315,7 @@ class TasksViewModelTest : MainDispatcherTest() {
             checkItem = CheckItemUseCase(runner, tasks),
             createDailyCleaningTasks = CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = "carlos"), cleanings, rooms, tasks, reservations, settings, FakeChecklistTemplateRepository(), today),
             minuteTicks = flowOf(ticks),
-        )
+        ).also { it.state.shown() }
 
         assertEquals(ticks, viewModel.state.value.now)
     }

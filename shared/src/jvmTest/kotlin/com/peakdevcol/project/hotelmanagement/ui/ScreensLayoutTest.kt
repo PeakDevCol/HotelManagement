@@ -1,5 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.ui.reservations.LaterLoad
+import com.peakdevcol.project.hotelmanagement.domain.model.toEmployee
 import com.peakdevcol.project.hotelmanagement.ui.inventory.StockSheetKind
 import com.peakdevcol.project.hotelmanagement.ui.inventory.StockSheetFields
 import com.peakdevcol.project.hotelmanagement.ui.inventory.StockSheet
@@ -717,6 +719,11 @@ class ScreensLayoutTest {
     }
 
     @Test
+    fun productStockOlderMovementsFailed() = checkEveryFrame("existencias del producto, movimientos anteriores sin cargar") {
+        EditorFrame { ProductStockContent(state = stockState.copy(olderFailed = true), onIntent = {}) }
+    }
+
+    @Test
     fun stockEntry() = checkEveryFrame("registrar entrada") {
         EditorFrame {
             StockSheetFields(
@@ -947,7 +954,7 @@ class ScreensLayoutTest {
                 days = weekDays(monday.plusDays(7)).mapIndexed { index, date ->
                     ScheduleDay(date, if (index == 4) listOf(ScheduledShift(night, overlapsAnother = true), ScheduledShift(morning, overlapsAnother = false)) else emptyList())
                 },
-                employees = listOf(admin),
+                employees = listOf(admin.toEmployee()),
             ),
             onIntent = {},
             onBack = {},
@@ -1010,7 +1017,7 @@ class ScreensLayoutTest {
         report = reviewData.report(reviewNow),
         openEntries = listOf(forgottenExit),
         pendingExits = listOf(forgottenExit),
-        employees = listOf(ana, luis, admin),
+        employees = listOf(ana, luis, admin).map(User::toEmployee),
     )
 
     @Test
@@ -1115,8 +1122,8 @@ class ScreensLayoutTest {
         ),
     )
     private val assigneeOptions = listOf(
-        AssigneeOption(technicianUser.copy(id = "mario", fullName = "Mario Alberto Díaz Restrepo de la Cruz"), onShift = true),
-        AssigneeOption(technicianUser, onShift = false),
+        AssigneeOption(technicianUser.copy(id = "mario", fullName = "Mario Alberto Díaz Restrepo de la Cruz").toEmployee(), onShift = true),
+        AssigneeOption(technicianUser.toEmployee(), onShift = false),
     )
     private val tasksState = TasksState(isLoading = false, board = TaskBoard(user = technicianUser, tasks = taskListings), now = now)
     private val taskHistory = TaskHistory(
@@ -1737,6 +1744,24 @@ class ScreensLayoutTest {
             onIntent = {},
             onBack = {},
         )
+    }
+
+    @Test
+    fun reservationsWithTheLaterOnes() = checkEveryFrame("reservas con las siguientes") {
+        ReservationsContent(
+            state = ReservationsState(
+                tab = ReservationsTab.UPCOMING,
+                isLoading = false,
+                later = reservationsList,
+                laterLoad = LaterLoad.FAILED,
+            ),
+            onIntent = {},
+        )
+    }
+
+    @Test
+    fun reservationsWithoutArrivalsSoon() = checkEveryFrame("reservas sin llegadas pronto") {
+        ReservationsContent(state = ReservationsState(tab = ReservationsTab.UPCOMING, isLoading = false, laterLoad = LaterLoad.LOADING), onIntent = {})
     }
 
     @Test

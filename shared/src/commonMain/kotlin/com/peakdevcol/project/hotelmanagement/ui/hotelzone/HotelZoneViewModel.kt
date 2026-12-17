@@ -12,6 +12,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.LocationAccess
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LocationAccessUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelZoneUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveHotelZoneUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +74,7 @@ class HotelZoneViewModel(
 
     private val _state = MutableStateFlow(HotelZoneState(canUseMyLocation = locationAccess() != LocationAccess.UNAVAILABLE))
     val state: StateFlow<HotelZoneState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<HotelZoneEffect>(Channel.BUFFERED)
     val effects: Flow<HotelZoneEffect> = _effects.receiveAsFlow()
@@ -105,7 +107,7 @@ class HotelZoneViewModel(
     // The fields are filled the first time only: a change from the server must not overwrite what is being typed.
     private fun load() {
         _state.update { it.copy(isLoading = true, loadFailed = false) }
-        viewModelScope.launch {
+        listeners.listen("hotelZone") {
             observeHotelZone()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { settings -> _state.update { if (it.isLoading) it.filledWith(settings) else it } }

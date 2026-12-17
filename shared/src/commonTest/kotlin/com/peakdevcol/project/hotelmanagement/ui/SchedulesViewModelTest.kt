@@ -6,7 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CopyPreviousWeekUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteShiftUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveScheduleWeekUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveShiftUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
@@ -47,12 +47,12 @@ class SchedulesViewModelTest : MainDispatcherTest() {
 
     private fun viewModel() = SchedulesViewModel(
         observeScheduleWeek = ObserveScheduleWeekUseCase(shifts),
-        observeEmployees = ObserveEmployeesUseCase(users),
+        observeEmployees = ObserveEmployeeDirectoryUseCase(users),
         saveShift = SaveShiftUseCase(auth, shifts),
         deleteShift = DeleteShiftUseCase(shifts),
         copyPreviousWeek = CopyPreviousWeekUseCase(auth, shifts),
         clock = clock,
-    )
+    ).also { it.state.shown() }
 
     @Test
     fun opensOnThisWeekAndWarnsAboutTheShiftsThatCross() {

@@ -3,6 +3,7 @@ package com.peakdevcol.project.hotelmanagement.di
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreStockMovementRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.StockMovementRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AdjustStockByCountUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadOlderStockMovementsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLowStockUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStockMovementsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStockEntryUseCase
@@ -19,12 +20,14 @@ internal val stockModule = module {
     factoryOf(::RegisterStockEntryUseCase)
     factoryOf(::AdjustStockByCountUseCase)
     factoryOf(::ObserveStockMovementsUseCase)
+    factoryOf(::LoadOlderStockMovementsUseCase)
     factoryOf(::ObserveLowStockUseCase)
     viewModel { parameters ->
         ProductStockViewModel(
             productId = parameters.get(),
             observeInventory = get(),
             observeMovements = get(),
+            loadOlderMovements = get(),
             observeIsUpToDate = get(),
             registerEntry = get(),
             adjustByCount = get(),

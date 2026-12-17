@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
+import com.peakdevcol.project.hotelmanagement.domain.repository.EmployeeDirectoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_MINUTES
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_TEXT_LENGTH
@@ -50,6 +51,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * RF-TAR-01: the open tasks the employee sees, with the number of their room and who has each one,
@@ -59,6 +61,7 @@ import kotlinx.coroutines.flow.flow
 class ObserveTaskBoardUseCase(
     private val authRepository: AuthRepository,
     private val userRepository: UserRepository,
+    private val employeeDirectoryRepository: EmployeeDirectoryRepository,
     private val roomRepository: RoomRepository,
     private val roomTaskRepository: RoomTaskRepository,
     private val settingsRepository: SettingsRepository,
@@ -70,15 +73,19 @@ class ObserveTaskBoardUseCase(
         val userId = authRepository.currentUserId()
         val dayStart = settingsRepository.observeSettings().first().operationalDayStartMinutes
         val today = operationalDateOf(clock.now(), dayStart)
-        val tasks = combine(roomTaskRepository.observeOpenTasks(), roomTaskRepository.observeWaitingTasks(startOfOperationalDay(today, dayStart))) { open, waiting -> open to waiting }
+        val viewer = userId?.let(userRepository::observeUser) ?: flowOf(null)
+        val tasks = combine(
+            roomTaskRepository.observeOpenTasks(),
+            roomTaskRepository.observeWaitingTasks(startOfOperationalDay(today, dayStart)),
+            viewer,
+        ) { open, waiting, user -> Triple(open, waiting, user?.takeIf { it.active }) }
         val board = combine(
             tasks,
             roomRepository.observeRooms(),
-            userRepository.observeEmployees(),
+            employeeDirectoryRepository.observeDirectory(),
             settingsRepository.observeSettings(),
             roomBlockRepository.observeActiveBlocks(),
-        ) { (open, waiting), rooms, employees, settings, blocks ->
-            val user = employees.firstOrNull { it.id == userId && it.active }
+        ) { (open, waiting, user), rooms, employees, settings, blocks ->
             val roomsById = rooms.associateBy { it.id }
             val blocksById = blocks.associateBy { it.id }
             val names = employees.associate { it.id to it.fullName }
@@ -96,10 +103,10 @@ class ObserveTaskBoardUseCase(
 /** The history of a task, with the name of who made each change (RNF-11). */
 class ObserveTaskHistoryUseCase(
     private val roomTaskRepository: RoomTaskRepository,
-    private val userRepository: UserRepository,
+    private val employeeDirectoryRepository: EmployeeDirectoryRepository,
 ) {
     operator fun invoke(taskId: String): Flow<TaskHistory> =
-        combine(roomTaskRepository.observeEvents(taskId), userRepository.observeEmployees()) { events, employees ->
+        combine(roomTaskRepository.observeEvents(taskId), employeeDirectoryRepository.observeDirectory()) { events, employees ->
             val names = employees.associate { it.id to it.fullName }
             TaskHistory(entries = events.map { TaskHistoryEntry(it, names[it.by], it.assignedTo?.let(names::get)) })
         }

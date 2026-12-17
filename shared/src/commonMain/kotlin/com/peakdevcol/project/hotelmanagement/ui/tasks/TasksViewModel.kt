@@ -4,46 +4,47 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_PROVIDER_NAME_LENGTH
-import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
-import com.peakdevcol.project.hotelmanagement.domain.model.Stay
-import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_MINUTES
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_TEXT_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_TASK_WORK_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.PROVIDER_PHONE_DIGITS
+import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
+import com.peakdevcol.project.hotelmanagement.domain.model.Stay
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskAction
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAssignee
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
-import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
-import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDailyCleaningTasksUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckItemUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishCleaningUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNotDoneUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.PrioritizeTaskUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDuePreventiveTasksUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadFreeDaysUseCase
 import com.peakdevcol.project.hotelmanagement.domain.model.assignee
-import com.peakdevcol.project.hotelmanagement.domain.model.TaskAction
-import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
+import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignChoice
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AttachPhotoUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.BlockRoomUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteExpiredPhotosUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadPhotoUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.PreparePhotoUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckItemUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDailyCleaningTasksUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDuePreventiveTasksUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteExpiredPhotosUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ExtendBlockUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.UnblockRoomUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveAssigneesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishCleaningUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishDetails
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadFreeDaysUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadPhotoUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNotDoneUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveAssigneesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskBoardUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskHistoryUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.PreparePhotoUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.PrioritizeTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ReturnTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.StartTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.TakeTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.UnblockRoomUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.everyMinute
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -89,13 +90,11 @@ class TasksViewModel(
 
     private val _state = MutableStateFlow(TasksState())
     val state: StateFlow<TasksState> = _state.asStateFlow()
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private val _effects = Channel<TasksEffect>(Channel.BUFFERED)
     val effects: Flow<TasksEffect> = _effects.receiveAsFlow()
 
-    private var boardJob: Job? = null
-    private var historyJob: Job? = null
-    private var assigneesJob: Job? = null
     private var photoJob: Job? = null
     private var freeDaysJob: Job? = null
 
@@ -107,7 +106,7 @@ class TasksViewModel(
         // RF-LIM-01 with decision 3A of M15: the first one of the operational day creates its cleanings.
         viewModelScope.launch { createDailyCleaningTasks() }
         listenToBoard()
-        viewModelScope.launch {
+        listeners.listen("minuteTicks") {
             minuteTicks.collect { now -> _state.update { it.copy(now = now) } }
         }
     }
@@ -162,9 +161,8 @@ class TasksViewModel(
     }
 
     private fun listenToBoard() {
-        boardJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false) }
-        boardJob = viewModelScope.launch {
+        listeners.listen("board") {
             observeTaskBoard()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
                 .collect { board ->
@@ -179,7 +177,7 @@ class TasksViewModel(
                             form = state.form?.takeIf { board.listingOf(it.taskId) != null },
                         )
                     }
-                    if (_state.value.openTaskId == null) historyJob?.cancel()
+                    if (_state.value.openTaskId == null) listeners.stop("history")
                     followPhotoOfOpenTask()
                 }
         }
@@ -190,9 +188,8 @@ class TasksViewModel(
         _state.update { it.copy(openTaskId = taskId, history = null, photo = null, isViewingPhoto = false, freeDays = null) }
         followPhotoOfOpenTask()
         _state.value.openTask?.task?.takeIf { it.type == TaskType.PREVENTIVE }?.let(::showFreeDays)
-        historyJob?.cancel()
         // The detail works without its history, which shows up once it can be read.
-        historyJob = viewModelScope.launch {
+        listeners.listen("history") {
             observeTaskHistory(taskId)
                 .catch { }
                 .collect { history -> _state.update { state -> if (state.openTaskId == taskId) state.copy(history = history) else state } }
@@ -200,8 +197,8 @@ class TasksViewModel(
     }
 
     private fun closeTask() {
-        historyJob?.cancel()
-        assigneesJob?.cancel()
+        listeners.stop("history")
+        listeners.stop("assignees")
         photoJob?.cancel()
         freeDaysJob?.cancel()
         _state.update { it.copy(openTaskId = null, history = null, form = null, assignees = null, photo = null, isViewingPhoto = false, freeDays = null) }
@@ -282,7 +279,7 @@ class TasksViewModel(
     }
 
     private fun closeForm() {
-        assigneesJob?.cancel()
+        listeners.stop("assignees")
         _state.update { it.copy(form = null, assignees = null, isPickingBlockDates = false) }
     }
 
@@ -293,9 +290,8 @@ class TasksViewModel(
             TaskForm.Assign(task.id, target = task.assignee.toTarget(), providerName = task.provider?.name.orEmpty(), providerPhone = task.provider?.phone.orEmpty())
         }
         if (_state.value.form !is TaskForm.Assign) return
-        assigneesJob?.cancel()
         _state.update { it.copy(assignees = null) }
-        assigneesJob = viewModelScope.launch {
+        listeners.listen("assignees") {
             observeAssignees(listing.task.kind)
                 .catch { emit(emptyList()) }
                 .collect { options -> _state.update { it.copy(assignees = options) } }
@@ -388,7 +384,7 @@ class TasksViewModel(
                     assignees = current.assignees.takeIf { fieldError != null },
                 )
             }
-            if (fieldError == null) assigneesJob?.cancel()
+            if (fieldError == null) listeners.stop("assignees")
             when {
                 error == null -> _effects.send(TasksEffect.Done(action, listing.roomNumber))
                 error is TaskError.NightsTaken && error.requested -> _effects.send(TasksEffect.BlockRequested)

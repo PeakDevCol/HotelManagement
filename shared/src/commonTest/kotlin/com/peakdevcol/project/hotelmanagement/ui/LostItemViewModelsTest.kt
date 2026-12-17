@@ -76,7 +76,7 @@ class LostItemViewModelsTest : MainDispatcherTest() {
         ReturnLostItemUseCase(employee("rita"), items),
         DiscardLostItemUseCase(employee("rita"), items, settings, clockAt("2026-12-06T15:00:00Z")),
         minuteTicks = flowOf(now),
-    )
+    ).also { it.state.shown() }
 
     @Test
     fun fromACleaningTheRoomComesChosenAndThePlaceUsedLastIsSuggested() = runTest {

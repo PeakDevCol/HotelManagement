@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
+import com.peakdevcol.project.hotelmanagement.domain.repository.EmployeeDirectoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.BoardRoom
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomBoard
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.flowOf
 class ObserveRoomBoardUseCase(
     private val authRepository: AuthRepository,
     private val userRepository: UserRepository,
+    private val employeeDirectoryRepository: EmployeeDirectoryRepository,
     private val roomRepository: RoomRepository,
     private val roomTypeRepository: RoomTypeRepository,
     private val reservationRepository: ReservationRepository,
@@ -48,7 +50,7 @@ class ObserveRoomBoardUseCase(
             blocks.filter { it.holdsNight(today) }.associateBy { it.roomId }
         }
         emitAll(
-            combine(roomRepository.observeRooms(), roomTypeRepository.observeRoomTypes(), userRepository.observeEmployees(), stays, blocksTonight) { rooms, types, employees, checkedIn, blocks ->
+            combine(roomRepository.observeRooms(), roomTypeRepository.observeRoomTypes(), employeeDirectoryRepository.observeDirectory(), stays, blocksTonight) { rooms, types, employees, checkedIn, blocks ->
                 val canManage = employees.any { it.id == userId && it.type == UserType.ADMIN }
                 val typesById = types.associateBy { it.id }
                 val names = employees.associate { it.id to it.fullName }
