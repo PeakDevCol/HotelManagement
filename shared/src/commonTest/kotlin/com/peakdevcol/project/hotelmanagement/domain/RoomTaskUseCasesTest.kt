@@ -114,7 +114,7 @@ class RoomTaskUseCasesTest {
             damageTask("done", state = TaskState.DONE, assignedTo = "carlos"),
         )
 
-        val board = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "carlos"), users, rooms, tasks, FakeSettingsRepository(), tasks, FakeReservationRepository()).invoke().first()
+        val board = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "carlos"), users, users, rooms, tasks, FakeSettingsRepository(), tasks, FakeReservationRepository()).invoke().first()
 
         assertEquals(setOf("free", "mine"), board.tasks.map { it.task.id }.toSet())
         assertEquals(305, board.listingOf("mine")?.roomNumber)
@@ -125,8 +125,8 @@ class RoomTaskUseCasesTest {
     fun receptionSeesEveryOpenTaskAndAWaiterNone() = runTest {
         tasks.tasks.value = listOf(damageTask("free"), damageTask("another", assignedTo = "mario"))
 
-        val reception = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "rita"), users, rooms, tasks, FakeSettingsRepository(), tasks, FakeReservationRepository()).invoke().first()
-        val waiter = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "ana"), users, rooms, tasks, FakeSettingsRepository(), tasks, FakeReservationRepository()).invoke().first()
+        val reception = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "rita"), users, users, rooms, tasks, FakeSettingsRepository(), tasks, FakeReservationRepository()).invoke().first()
+        val waiter = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "ana"), users, users, rooms, tasks, FakeSettingsRepository(), tasks, FakeReservationRepository()).invoke().first()
 
         assertEquals(2, reception.tasks.size)
         assertTrue(waiter.tasks.isEmpty())
@@ -228,7 +228,7 @@ class RoomTaskUseCasesTest {
         TakeTaskUseCase(runner("carlos")).invoke(free).getOrThrow()
 
         val history = ObserveTaskHistoryUseCase(tasks, users).invoke("free").first()
-        val board = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "carlos"), users, rooms, tasks, FakeSettingsRepository(), tasks, FakeReservationRepository()).invoke().first()
+        val board = ObserveTaskBoardUseCase(FakeAuthRepository(userId = "carlos"), users, users, rooms, tasks, FakeSettingsRepository(), tasks, FakeReservationRepository()).invoke().first()
 
         assertEquals("Ana Rojas", board.listingOf("free")?.reportedByName)
         assertEquals(listOf("Carlos Pérez"), history.entries.map { it.byName })

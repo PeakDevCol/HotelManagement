@@ -14,7 +14,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.MarkTimeChoice
 import com.peakdevcol.project.hotelmanagement.domain.model.PeriodPreset
 import com.peakdevcol.project.hotelmanagement.domain.model.ReportError
 import com.peakdevcol.project.hotelmanagement.domain.model.Shift
-import com.peakdevcol.project.hotelmanagement.domain.model.User
+import com.peakdevcol.project.hotelmanagement.domain.model.Employee
 import com.peakdevcol.project.hotelmanagement.domain.model.entryNear
 import com.peakdevcol.project.hotelmanagement.domain.model.exitAfter
 import com.peakdevcol.project.hotelmanagement.domain.model.formatClockTime
@@ -27,7 +27,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.shiftAmong
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_REASON_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CorrectMarkUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadAttendanceReportUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenEntriesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterMissingMarksUseCase
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.everyMinute
@@ -110,7 +110,7 @@ data class AttendanceReviewState(
     val openEntries: List<AttendanceRecord> = emptyList(),
     /** RF-ASI-06: the forgotten ones among [openEntries], from any day. */
     val pendingExits: List<AttendanceRecord> = emptyList(),
-    val employees: List<User> = emptyList(),
+    val employees: List<Employee> = emptyList(),
     val isPickingDays: Boolean = false,
     val editor: RecordEditor? = null,
     val isSaving: Boolean = false,
@@ -168,7 +168,7 @@ sealed interface AttendanceReviewEffect {
 class AttendanceReviewViewModel(
     private val loadAttendanceReport: LoadAttendanceReportUseCase,
     observeOpenEntries: ObserveOpenEntriesUseCase,
-    observeEmployees: ObserveEmployeesUseCase,
+    observeEmployees: ObserveEmployeeDirectoryUseCase,
     private val correctMark: CorrectMarkUseCase,
     private val registerMissingMarks: RegisterMissingMarksUseCase,
     private val clock: Clock = Clock.System,

@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SyncEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.model.EmployeeCreation
 import com.peakdevcol.project.hotelmanagement.domain.model.EmployeeError
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
@@ -35,7 +36,7 @@ class EmployeeViewModelsTest : MainDispatcherTest() {
     private val users = FakeUserRepository(admin, waiter)
     private val accounts = FakeAccountCreationRepository()
 
-    private fun list() = EmployeesViewModel(ObserveEmployeesUseCase(users))
+    private fun list() = EmployeesViewModel(ObserveEmployeesUseCase(users), SyncEmployeeDirectoryUseCase(users))
 
     private fun form(employeeId: String?) = EmployeeFormViewModel(
         employeeId = employeeId,
@@ -58,6 +59,18 @@ class EmployeeViewModelsTest : MainDispatcherTest() {
         users.save(waiter.copy(active = false))
 
         assertFalse(viewModel.state.value.employees.first().active)
+    }
+
+    @Test
+    fun theListWritesTheDirectoryWhenItIsMissingOrDisagreesWithTheProfiles() {
+        val viewModel = list()
+        assertEquals(setOf("admin", "waiter"), users.storedDirectory?.map { it.id }?.toSet())
+
+        users.save(waiter.copy(fullName = "Ana María Gómez"))
+
+        assertEquals("Ana María Gómez", users.storedDirectory?.first { it.id == "waiter" }?.fullName)
+        assertEquals(2, users.replacedDirectories.size)
+        assertEquals("Ana María Gómez", viewModel.state.value.employees.first().fullName)
     }
 
     @Test

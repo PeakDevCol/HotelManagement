@@ -1,14 +1,14 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
+import com.peakdevcol.project.hotelmanagement.domain.repository.EmployeeDirectoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.Order
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDetail
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderEventType
-import com.peakdevcol.project.hotelmanagement.domain.model.User
+import com.peakdevcol.project.hotelmanagement.domain.model.Employee
 import com.peakdevcol.project.hotelmanagement.domain.model.actionsFor
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.OrderRepository
-import com.peakdevcol.project.hotelmanagement.domain.repository.UserRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
@@ -16,17 +16,17 @@ import kotlinx.coroutines.flow.combine
 class ObserveOrderDetailUseCase(
     private val authRepository: AuthRepository,
     private val orderRepository: OrderRepository,
-    private val userRepository: UserRepository,
+    private val employeeDirectoryRepository: EmployeeDirectoryRepository,
 ) {
     operator fun invoke(orderId: String): Flow<OrderDetail?> = combine(
         orderRepository.observeOrder(orderId),
         orderRepository.observeOrderEvents(orderId),
-        userRepository.observeEmployees(),
+        employeeDirectoryRepository.observeDirectory(),
     ) { order, events, employees ->
         order?.let { detailOf(order, events, employees) }
     }
 
-    private fun detailOf(order: Order, events: List<OrderEvent>, employees: List<User>): OrderDetail {
+    private fun detailOf(order: Order, events: List<OrderEvent>, employees: List<Employee>): OrderDetail {
         val namesById = employees.associate { it.id to it.fullName }
         val currentEmployee = employees.firstOrNull { it.id == authRepository.currentUserId() }
         val history = (listOf(order.creationEvent()) + events).map { it.copy(employeeName = namesById[it.employeeId]) }

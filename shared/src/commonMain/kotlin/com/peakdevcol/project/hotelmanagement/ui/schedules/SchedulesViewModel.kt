@@ -6,7 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.ScheduleError
 import com.peakdevcol.project.hotelmanagement.domain.model.Shift
 import com.peakdevcol.project.hotelmanagement.domain.model.ShiftDraft
-import com.peakdevcol.project.hotelmanagement.domain.model.User
+import com.peakdevcol.project.hotelmanagement.domain.model.Employee
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.formatClockTime
 import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
@@ -14,7 +14,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.parseClockTime
 import com.peakdevcol.project.hotelmanagement.domain.model.weekStartOf
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CopyPreviousWeekUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteShiftUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveScheduleWeekUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveShiftUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ScheduleDay
@@ -57,13 +57,13 @@ data class SchedulesState(
     val loadFailed: Boolean = false,
     val days: List<ScheduleDay> = emptyList(),
     /** Every employee, for the names; only the active ones get new shifts. */
-    val employees: List<User> = emptyList(),
+    val employees: List<Employee> = emptyList(),
     val form: ShiftForm? = null,
     val isConfirmingCopy: Boolean = false,
     val isConfirmingDelete: Boolean = false,
     val isWorking: Boolean = false,
 ) {
-    val activeEmployees: List<User> get() = employees.filter { it.active }
+    val activeEmployees: List<Employee> get() = employees.filter { it.active }
     val overlapCount: Int get() = days.sumOf { day -> day.shifts.count { it.overlapsAnother } }
     val isEmpty: Boolean get() = days.all { it.shifts.isEmpty() }
 
@@ -105,7 +105,7 @@ sealed interface SchedulesEffect {
 @OptIn(ExperimentalCoroutinesApi::class)
 class SchedulesViewModel(
     observeScheduleWeek: ObserveScheduleWeekUseCase,
-    observeEmployees: ObserveEmployeesUseCase,
+    observeEmployees: ObserveEmployeeDirectoryUseCase,
     private val saveShift: SaveShiftUseCase,
     private val deleteShift: DeleteShiftUseCase,
     private val copyPreviousWeek: CopyPreviousWeekUseCase,

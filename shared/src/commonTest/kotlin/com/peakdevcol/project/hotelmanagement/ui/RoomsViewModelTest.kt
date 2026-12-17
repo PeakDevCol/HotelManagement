@@ -52,7 +52,7 @@ class RoomsViewModelTest : MainDispatcherTest() {
     private fun viewModel(userId: String = "ana"): RoomsViewModel {
         val auth = FakeAuthRepository(userId = userId)
         return RoomsViewModel(
-            observeRoomBoard = ObserveRoomBoardUseCase(auth, users, rooms, types, reservations, blocks, FakeSettingsRepository(), clockAt("2026-12-03T15:00:00Z")),
+            observeRoomBoard = ObserveRoomBoardUseCase(auth, users, users, rooms, types, reservations, blocks, FakeSettingsRepository(), clockAt("2026-12-03T15:00:00Z")),
             markHousekeeping = MarkHousekeepingUseCase(auth, users, rooms),
             saveRoom = SaveRoomUseCase(rooms, types),
         )

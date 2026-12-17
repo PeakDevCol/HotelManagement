@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.User
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SyncEmployeeDirectoryUseCase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +41,7 @@ sealed interface EmployeesEffect {
 
 class EmployeesViewModel(
     private val observeEmployees: ObserveEmployeesUseCase,
+    private val syncEmployeeDirectory: SyncEmployeeDirectoryUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(EmployeesState())
@@ -77,7 +79,11 @@ class EmployeesViewModel(
         employeesJob = viewModelScope.launch {
             observeEmployees()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
-                .collect { employees -> _state.update { it.copy(isLoading = false, employees = employees) } }
+                .collect { employees ->
+                    _state.update { it.copy(isLoading = false, employees = employees) }
+                    // Without the directory the app still works: it reads the profiles instead.
+                    syncEmployeeDirectory(employees)
+                }
         }
     }
 }

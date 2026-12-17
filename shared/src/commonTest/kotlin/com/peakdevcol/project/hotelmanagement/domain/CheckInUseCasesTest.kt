@@ -238,8 +238,8 @@ class CheckInUseCasesTest {
     fun onlyReceptionAndTheAdministratorsSeeTheGuestOnTheBoard() = runTest {
         checkIn()(ana, "r-204", details()).getOrThrow()
 
-        val forReception = ObserveRoomBoardUseCase(FakeAuthRepository("reception"), users, rooms, types, reservations, FakeRoomBlockRepository(), FakeSettingsRepository())().first()
-        val forWaiter = ObserveRoomBoardUseCase(FakeAuthRepository("waiter"), users, rooms, types, reservations, FakeRoomBlockRepository(), FakeSettingsRepository())().first()
+        val forReception = ObserveRoomBoardUseCase(FakeAuthRepository("reception"), users, users, rooms, types, reservations, FakeRoomBlockRepository(), FakeSettingsRepository())().first()
+        val forWaiter = ObserveRoomBoardUseCase(FakeAuthRepository("waiter"), users, users, rooms, types, reservations, FakeRoomBlockRepository(), FakeSettingsRepository())().first()
 
         assertEquals("Ana Rojas", forReception.roomOf("r-204")?.stay?.guestName)
         assertTrue(forReception.canReceiveGuests)

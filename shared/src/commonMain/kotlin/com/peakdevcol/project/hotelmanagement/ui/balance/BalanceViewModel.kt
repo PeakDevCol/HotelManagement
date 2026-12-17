@@ -15,7 +15,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PaymentSource
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentReadError
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingCollection
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadBalanceUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObservePendingCollectionUseCase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -86,7 +86,7 @@ sealed interface BalanceEffect {
 class BalanceViewModel(
     private val loadBalance: LoadBalanceUseCase,
     observePendingCollection: ObservePendingCollectionUseCase,
-    observeEmployees: ObserveEmployeesUseCase,
+    observeEmployees: ObserveEmployeeDirectoryUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(BalanceState())

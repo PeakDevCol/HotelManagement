@@ -2,6 +2,7 @@ package com.peakdevcol.project.hotelmanagement.data.firebase
 
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.UserDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.code
+import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toDirectoryEntryWriteDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toNewUserDto
 import com.peakdevcol.project.hotelmanagement.data.firebase.dto.toUser
 import com.peakdevcol.project.hotelmanagement.domain.model.EmployeeError
@@ -10,6 +11,7 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.UserRepository
 import dev.gitlive.firebase.firestore.FirebaseFirestore
 import dev.gitlive.firebase.firestore.FirebaseFirestoreException
 import dev.gitlive.firebase.firestore.FirestoreExceptionCode
+import dev.gitlive.firebase.firestore.Transaction
 import dev.gitlive.firebase.firestore.code
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -35,20 +37,35 @@ internal class FirestoreUserRepository(
             .map { employees -> employees.documents.mapNotNull { it.data<UserDto>().toUser(it.id) } }
 
     override suspend fun createProfile(user: User, createdBy: String): Result<Unit> = write {
-        users.document(user.id).set(user.toNewUserDto(createdBy))
+        withDirectoryEntryOf(user) { set(users.document(user.id), user.toNewUserDto(createdBy)) }
     }
 
     // Only what an administrator may change is written: the email, who created the employee and when stay as they are.
     override suspend fun updateProfile(user: User): Result<Unit> = write {
-        users.document(user.id).update(
-            "fullName" to user.fullName,
-            "type" to user.type.code(),
-            "area" to user.area.code(),
-            "active" to user.active,
-        )
+        withDirectoryEntryOf(user) {
+            update(
+                users.document(user.id),
+                "fullName" to user.fullName,
+                "type" to user.type.code(),
+                "area" to user.area.code(),
+                "active" to user.active,
+            )
+        }
+    }
+
+    // The profile and its entry in the directory change together, so they never disagree (RNF-12).
+    // While the directory does not exist, an entry alone would hide everyone else: the screen of the
+    // employees writes it whole first (decision 3A of the reads plan).
+    private suspend fun withDirectoryEntryOf(user: User, changeProfile: Transaction.() -> Unit) {
+        firestore.value.runTransaction {
+            val directoryExists = get(directory).exists
+            changeProfile()
+            if (directoryExists) set(directory, user.toDirectoryEntryWriteDto(), merge = true)
+        }
     }
 
     private val users get() = firestore.value.collection(FirestorePaths.USERS)
+    private val directory get() = firestore.value.collection(FirestorePaths.SETTINGS).document(SettingsDocuments.EMPLOYEE_DIRECTORY)
 
     // Managing employees is done with connection: a change that only stays on the device could
     // leave a deactivated employee with access, so no answer from the server is a failure (RF-EMP-02).

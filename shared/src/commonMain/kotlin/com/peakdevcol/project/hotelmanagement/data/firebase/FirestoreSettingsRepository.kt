@@ -21,7 +21,7 @@ internal class FirestoreSettingsRepository(
     private val firestore: Lazy<FirebaseFirestore>,
 ) : SettingsRepository {
 
-    private val hotelSettings get() = firestore.value.collection(FirestorePaths.SETTINGS).document(HOTEL_DOCUMENT)
+    private val hotelSettings get() = firestore.value.collection(FirestorePaths.SETTINGS).document(SettingsDocuments.HOTEL)
 
     override fun observeSettings(): Flow<HotelSettings> =
         hotelSettings.snapshots.map { snapshot ->
@@ -42,7 +42,6 @@ internal class FirestoreSettingsRepository(
     }
 
     private companion object {
-        const val HOTEL_DOCUMENT = "hotel"
         val SERVER_WAIT = 10.seconds
     }
 }

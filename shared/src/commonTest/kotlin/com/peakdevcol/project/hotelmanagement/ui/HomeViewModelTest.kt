@@ -76,10 +76,10 @@ class HomeViewModelTest : MainDispatcherTest() {
         val auth = FakeAuthRepository(userId = "admin")
         return HomeViewModel(
             observeHotelDay = ObserveHotelDayUseCase(
-                observeRoomBoard = ObserveRoomBoardUseCase(auth, users, rooms, FakeRoomTypeRepository(), reservations, FakeRoomBlockRepository(), settings, clock),
+                observeRoomBoard = ObserveRoomBoardUseCase(auth, users, users, rooms, FakeRoomTypeRepository(), reservations, FakeRoomBlockRepository(), settings, clock),
                 observeTodayReservations = ObserveTodayReservationsUseCase(reservations, rooms, settings, clock),
-                observeTaskBoard = ObserveTaskBoardUseCase(auth, users, rooms, tasks, settings, tasks, reservations, clock),
-                observeWhoIsWorking = ObserveWhoIsWorkingUseCase(auth, users, team, settings),
+                observeTaskBoard = ObserveTaskBoardUseCase(auth, users, users, rooms, tasks, settings, tasks, reservations, clock),
+                observeWhoIsWorking = ObserveWhoIsWorkingUseCase(auth, users, users, team, settings),
                 observePendingCollection = ObservePendingCollectionUseCase(orders),
             ),
             loadDayMoney = LoadDayMoneyUseCase(settings, totals, FakeCashClosingRepository(), clock),

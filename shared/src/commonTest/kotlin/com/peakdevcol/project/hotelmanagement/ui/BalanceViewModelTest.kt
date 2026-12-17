@@ -8,7 +8,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.OrderState
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentReadError
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadBalanceUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObservePendingCollectionUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCashClosingRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeOrderRepository
@@ -48,7 +48,7 @@ class BalanceViewModelTest : MainDispatcherTest() {
     private fun viewModel() = BalanceViewModel(
         LoadBalanceUseCase(payments, FakeSettingsRepository(), FakeCashClosingRepository(), now),
         ObservePendingCollectionUseCase(orders),
-        ObserveEmployeesUseCase(users),
+        ObserveEmployeeDirectoryUseCase(users),
     )
 
     private fun epochDay(year: Int, month: Int, day: Int) = CalendarDate(year, month, day).epochDay

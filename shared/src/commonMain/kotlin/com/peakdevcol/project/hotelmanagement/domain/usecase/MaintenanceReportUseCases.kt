@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
+import com.peakdevcol.project.hotelmanagement.domain.repository.EmployeeDirectoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_BLOCK_NIGHTS
 import com.peakdevcol.project.hotelmanagement.domain.model.MaintenanceReport
 import com.peakdevcol.project.hotelmanagement.domain.model.MaintenanceReportData
@@ -19,7 +20,6 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.SettingsRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaskReportRepository
-import com.peakdevcol.project.hotelmanagement.domain.repository.UserRepository
 import kotlinx.coroutines.flow.first
 import kotlin.time.Clock
 
@@ -29,12 +29,12 @@ import kotlin.time.Clock
  */
 class LoadRoomHistoryUseCase(
     private val roomHistoryRepository: RoomHistoryRepository,
-    private val userRepository: UserRepository,
+    private val employeeDirectoryRepository: EmployeeDirectoryRepository,
 ) {
     suspend operator fun invoke(roomId: String, after: RoomTask? = null): Result<RoomHistoryPage> {
         // One more than a page, to know whether older tasks remain without reading them all.
         val tasks = roomHistoryRepository.tasksOfRoom(roomId, after, ROOM_HISTORY_PAGE_SIZE + 1).getOrElse { return Result.failure(it) }
-        val names = userRepository.observeEmployees().first().associate { it.id to it.fullName }
+        val names = employeeDirectoryRepository.observeDirectory().first().associate { it.id to it.fullName }
         val entries = tasks.take(ROOM_HISTORY_PAGE_SIZE).map { task ->
             RoomHistoryEntry(task, names[task.createdBy], task.assignedTo?.let(names::get))
         }

@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
+import com.peakdevcol.project.hotelmanagement.domain.repository.EmployeeDirectoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.AttendanceRecord
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_PROVIDER_NAME_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.PROVIDER_PHONE_DIGITS
@@ -13,7 +14,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskProvider
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskStep
-import com.peakdevcol.project.hotelmanagement.domain.model.User
+import com.peakdevcol.project.hotelmanagement.domain.model.Employee
 import com.peakdevcol.project.hotelmanagement.domain.model.assignee
 import com.peakdevcol.project.hotelmanagement.domain.model.canBeAssigned
 import com.peakdevcol.project.hotelmanagement.domain.model.forgottenAt
@@ -33,7 +34,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /** Who a task can go to, with whether they have an entry marked now (RF-ASI-09). */
-data class AssigneeOption(val employee: User, val onShift: Boolean)
+data class AssigneeOption(val employee: Employee, val onShift: Boolean)
 
 /**
  * RF-TAR-02 with decision 1A of the second PR of M14: the active basic employees of the area of the
@@ -41,13 +42,13 @@ data class AssigneeOption(val employee: User, val onShift: Boolean)
  * is on shift.
  */
 class ObserveAssigneesUseCase(
-    private val userRepository: UserRepository,
+    private val employeeDirectoryRepository: EmployeeDirectoryRepository,
     private val teamAttendanceRepository: TeamAttendanceRepository,
     private val settingsRepository: SettingsRepository,
     private val clock: Clock = Clock.System,
 ) {
     operator fun invoke(kind: TaskKind): Flow<List<AssigneeOption>> =
-        combine(userRepository.observeEmployees(), teamAttendanceRepository.observeOpenEntries(), settingsRepository.observeSettings()) { employees, entries, settings ->
+        combine(employeeDirectoryRepository.observeDirectory(), teamAttendanceRepository.observeOpenEntries(), settingsRepository.observeSettings()) { employees, entries, settings ->
             val now = clock.now()
             val onShift = entries.filter { it.isWorkingAt(now, settings.maxOpenEntryHours) }.map { it.employeeId }.toSet()
             employees
@@ -75,7 +76,7 @@ sealed interface AssignChoice {
  */
 class AssignTaskUseCase(
     private val stepRunner: TaskStepRunner,
-    private val userRepository: UserRepository,
+    private val employeeDirectoryRepository: EmployeeDirectoryRepository,
 ) {
     suspend operator fun invoke(task: RoomTask, choice: AssignChoice): Result<Unit> {
         val assignee = assigneeOf(choice, task.kind).getOrElse { return Result.failure(it) }
@@ -93,7 +94,7 @@ class AssignTaskUseCase(
 
     private suspend fun assigneeOf(choice: AssignChoice, kind: TaskKind): Result<TaskAssignee> = when (choice) {
         is AssignChoice.Employee -> {
-            val employee = userRepository.observeEmployees().first().firstOrNull { it.id == choice.employeeId }
+            val employee = employeeDirectoryRepository.observeDirectory().first().firstOrNull { it.id == choice.employeeId }
             if (employee != null && employee.canBeAssigned(kind)) Result.success(TaskAssignee.Employee(employee.id)) else Result.failure(TaskError.InvalidAssignee)
         }
         is AssignChoice.Provider -> {

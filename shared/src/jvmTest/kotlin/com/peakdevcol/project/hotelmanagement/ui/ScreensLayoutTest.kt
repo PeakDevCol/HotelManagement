@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.domain.model.toEmployee
 import com.peakdevcol.project.hotelmanagement.ui.inventory.StockSheetKind
 import com.peakdevcol.project.hotelmanagement.ui.inventory.StockSheetFields
 import com.peakdevcol.project.hotelmanagement.ui.inventory.StockSheet
@@ -947,7 +948,7 @@ class ScreensLayoutTest {
                 days = weekDays(monday.plusDays(7)).mapIndexed { index, date ->
                     ScheduleDay(date, if (index == 4) listOf(ScheduledShift(night, overlapsAnother = true), ScheduledShift(morning, overlapsAnother = false)) else emptyList())
                 },
-                employees = listOf(admin),
+                employees = listOf(admin.toEmployee()),
             ),
             onIntent = {},
             onBack = {},
@@ -1010,7 +1011,7 @@ class ScreensLayoutTest {
         report = reviewData.report(reviewNow),
         openEntries = listOf(forgottenExit),
         pendingExits = listOf(forgottenExit),
-        employees = listOf(ana, luis, admin),
+        employees = listOf(ana, luis, admin).map(User::toEmployee),
     )
 
     @Test
@@ -1115,8 +1116,8 @@ class ScreensLayoutTest {
         ),
     )
     private val assigneeOptions = listOf(
-        AssigneeOption(technicianUser.copy(id = "mario", fullName = "Mario Alberto Díaz Restrepo de la Cruz"), onShift = true),
-        AssigneeOption(technicianUser, onShift = false),
+        AssigneeOption(technicianUser.copy(id = "mario", fullName = "Mario Alberto Díaz Restrepo de la Cruz").toEmployee(), onShift = true),
+        AssigneeOption(technicianUser.toEmployee(), onShift = false),
     )
     private val tasksState = TasksState(isLoading = false, board = TaskBoard(user = technicianUser, tasks = taskListings), now = now)
     private val taskHistory = TaskHistory(

@@ -123,6 +123,7 @@ internal val roomTasksModule = module {
         ObserveTaskBoardUseCase(
             authRepository = get(),
             userRepository = get(),
+            employeeDirectoryRepository = get(),
             roomRepository = get(),
             roomTaskRepository = get(),
             settingsRepository = get(),
@@ -138,7 +139,7 @@ internal val roomTasksModule = module {
     factoryOf(::FinishTaskUseCase)
     factoryOf(::CancelTaskUseCase)
     factoryOf(::AssignTaskUseCase)
-    factory { ObserveAssigneesUseCase(userRepository = get(), teamAttendanceRepository = get(), settingsRepository = get()) }
+    factory { ObserveAssigneesUseCase(employeeDirectoryRepository = get(), teamAttendanceRepository = get(), settingsRepository = get()) }
     factoryOf(::ObserveTaskAlertsUseCase)
     factoryOf(::SaveMaintenanceTimesUseCase)
 

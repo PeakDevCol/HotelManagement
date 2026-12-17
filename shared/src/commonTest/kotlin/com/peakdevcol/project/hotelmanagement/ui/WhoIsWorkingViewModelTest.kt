@@ -41,7 +41,7 @@ class WhoIsWorkingViewModelTest : MainDispatcherTest() {
     private val team = FakeTeamAttendanceRepository(attendance)
 
     private fun viewModel(userId: String) = WhoIsWorkingViewModel(
-        observeWhoIsWorking = ObserveWhoIsWorkingUseCase(FakeAuthRepository(userId = userId), users, team, FakeSettingsRepository()),
+        observeWhoIsWorking = ObserveWhoIsWorkingUseCase(FakeAuthRepository(userId = userId), users, users, team, FakeSettingsRepository()),
         clock = clock,
         minuteTicks = minuteTicks,
     )

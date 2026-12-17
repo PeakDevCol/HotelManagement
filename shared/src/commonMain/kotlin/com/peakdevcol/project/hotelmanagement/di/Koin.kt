@@ -1,5 +1,9 @@
 package com.peakdevcol.project.hotelmanagement.di
 
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SyncEmployeeDirectoryUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
+import com.peakdevcol.project.hotelmanagement.data.firebase.FirestoreEmployeeDirectoryRepository
+import com.peakdevcol.project.hotelmanagement.domain.repository.EmployeeDirectoryRepository
 import com.peakdevcol.project.hotelmanagement.AppConfig
 import com.peakdevcol.project.hotelmanagement.data.firebase.FirestorePaymentTotalsRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.PaymentTotalsRepository
@@ -222,6 +226,7 @@ private val dataModule = module {
         )
     }
     single<UserRepository> { FirestoreUserRepository(firestore = lazy { Firebase.firestore }) }
+    single<EmployeeDirectoryRepository> { FirestoreEmployeeDirectoryRepository(firestore = lazy { Firebase.firestore }) }
     single<OrderRepository> { FirestoreOrderRepository(firestore = lazy { Firebase.firestore }) }
     single<PaymentRepository> { FirestorePaymentRepository(firestore = lazy { Firebase.firestore }) }
     single<CashClosingRepository> { FirestoreCashClosingRepository(firestore = lazy { Firebase.firestore }) }
@@ -272,6 +277,8 @@ private val domainModule = module {
     factoryOf(::LoginUseCase)
     factoryOf(::SendPasswordEmailUseCase)
     factoryOf(::ObserveEmployeesUseCase)
+    factoryOf(::ObserveEmployeeDirectoryUseCase)
+    factoryOf(::SyncEmployeeDirectoryUseCase)
     factoryOf(::CreateEmployeeUseCase)
     factoryOf(::UpdateEmployeeUseCase)
     factoryOf(::ObserveHotelSettingsUseCase)
@@ -344,6 +351,7 @@ private val domainModule = module {
         ObserveRoomBoardUseCase(
             authRepository = get(),
             userRepository = get(),
+            employeeDirectoryRepository = get(),
             roomRepository = get(),
             roomTypeRepository = get(),
             reservationRepository = get(),

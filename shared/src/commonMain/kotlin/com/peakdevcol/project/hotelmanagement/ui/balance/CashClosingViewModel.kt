@@ -6,7 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CashClosingError
 import com.peakdevcol.project.hotelmanagement.domain.model.CashClosingOverview
 import com.peakdevcol.project.hotelmanagement.domain.model.CashClosingType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCashClosingUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeesUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCashClosingUseCase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -59,7 +59,7 @@ sealed interface CashClosingEffect {
 class CashClosingViewModel(
     private val loadCashClosing: LoadCashClosingUseCase,
     private val saveCashClosing: SaveCashClosingUseCase,
-    observeEmployees: ObserveEmployeesUseCase,
+    observeEmployees: ObserveEmployeeDirectoryUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CashClosingState())

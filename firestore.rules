@@ -2031,8 +2031,20 @@ service cloud.firestore {
           && settings.updatedAt == request.time;
       }
 
+      // RNF-12 with decision 3A of the reads plan: the name, role, area and whether each employee is
+      // active, in one document that everyone reads instead of every profile. Never the email. The app
+      // writes it with each profile, or whole from the administration of employees.
+      function isValidEmployeeDirectory(directory) {
+        return directory.keys().hasOnly(['employees', 'updatedAt'])
+          && directory.employees is map
+          && directory.updatedAt == request.time;
+      }
+
       allow read: if isActiveEmployee();
-      allow create, update: if isAdmin() && settingsId == 'hotel' && isValidHotelSettings(request.resource.data);
+      allow create, update: if isAdmin()
+        && (settingsId == 'hotel'
+          ? isValidHotelSettings(request.resource.data)
+          : settingsId == 'employees' && isValidEmployeeDirectory(request.resource.data));
       allow delete: if false;
     }
   }

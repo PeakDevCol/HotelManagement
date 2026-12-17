@@ -1,9 +1,9 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
+import com.peakdevcol.project.hotelmanagement.domain.repository.EmployeeDirectoryRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderListing
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.OrderRepository
-import com.peakdevcol.project.hotelmanagement.domain.repository.UserRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlin.time.Instant
@@ -12,10 +12,10 @@ import kotlin.time.Instant
 class ObserveOpenOrdersUseCase(
     private val authRepository: AuthRepository,
     private val orderRepository: OrderRepository,
-    private val userRepository: UserRepository,
+    private val employeeDirectoryRepository: EmployeeDirectoryRepository,
 ) {
     operator fun invoke(): Flow<List<OrderListing>> =
-        combine(orderRepository.observeOpenOrders(), userRepository.observeEmployees()) { orders, employees ->
+        combine(orderRepository.observeOpenOrders(), employeeDirectoryRepository.observeDirectory()) { orders, employees ->
             val namesById = employees.associate { it.id to it.fullName }
             val currentEmployeeId = authRepository.currentUserId()
             orders
