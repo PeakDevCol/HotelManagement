@@ -32,6 +32,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Instant
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 
 class OrderDetailViewModelTest : MainDispatcherTest() {
     private val orders = FakeOrderRepository().apply {
@@ -41,6 +44,11 @@ class OrderDetailViewModelTest : MainDispatcherTest() {
         employee("uid-1", "Ana Gómez"),
         employee("admin", "Juan Felipe", type = UserType.ADMIN),
     )
+
+    // 9:00 p. m. of the 15th in Colombia.
+    private val clock = object : Clock {
+        override fun now() = Instant.parse("2026-12-16T02:00:00Z")
+    }
 
     private fun viewModel(orderId: String = "open", userId: String = "uid-1"): OrderDetailViewModel {
         val auth = FakeAuthRepository(userId)
@@ -52,10 +60,16 @@ class OrderDetailViewModelTest : MainDispatcherTest() {
             chargeOrder = ChargeOrderUseCase(auth, orders),
             cancelOrder = CancelOrderUseCase(auth, users, orders),
             removeProductFromOrder = RemoveProductFromOrderUseCase(auth, orders),
+            clock = clock,
         ).also { it.state.shown() }
     }
 
     private fun OrderDetailViewModel.loaded() = assertIs<OrderDetailState.Loaded>(state.value)
+
+    @Test
+    fun knowsTheDayOfTodaySoTheTimeOfTheOrderSaysItsDay() {
+        assertEquals(CalendarDate(2026, 12, 15), viewModel().loaded().today)
+    }
 
     @Test
     fun showsTheOrder() {

@@ -31,6 +31,9 @@ import com.peakdevcol.project.hotelmanagement.domain.model.OrderDetail
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.Product
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.formatBogotaDayAndTime
+import kotlin.time.Instant
 import com.peakdevcol.project.hotelmanagement.domain.model.formatBogotaTime
 import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
 import com.peakdevcol.project.hotelmanagement.resources.Res
@@ -211,7 +214,7 @@ private fun OrderDetailBody(state: OrderDetailState.Loaded, onIntent: (OrderDeta
         contentPadding = PaddingValues(MajesticSpacing.space4),
         verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space4),
     ) {
-        item(key = "header") { OrderHeader(detail) }
+        item(key = "header") { OrderHeader(detail, state.today) }
         if (state.isOffline && detail.availableActions.isNotEmpty()) {
             item(key = "offline") {
                 Banner(tone = BannerTone.Warning, icon = MajesticIcons.cloudUpload, message = stringResource(Res.string.order_actions_offline))
@@ -248,7 +251,7 @@ private fun OrderDetailBody(state: OrderDetailState.Loaded, onIntent: (OrderDeta
 /** The state, who took the order and when. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OrderHeader(detail: OrderDetail) {
+private fun OrderHeader(detail: OrderDetail, today: CalendarDate?) {
     val order = detail.order
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2),
@@ -258,7 +261,7 @@ private fun OrderHeader(detail: OrderDetail) {
         StatusBadge(order.state)
         if (order.isPendingToSend) PendingToSendBadge()
         Text(
-            text = listOfNotNull(employeeNameOrUnknown(detail.employeeName), order.createdAt?.let(::formatBogotaTime)).joinToString(" · "),
+            text = listOfNotNull(employeeNameOrUnknown(detail.employeeName), order.createdAt?.let { createdAt -> createdAtLabel(createdAt, today) }).joinToString(" · "),
             style = MajesticTheme.typography.body,
             color = MajesticTheme.colors.inkMuted,
             maxLines = 1,
@@ -304,6 +307,9 @@ private fun HistoryLine(event: OrderEvent) {
         }
     }
 }
+
+private fun createdAtLabel(createdAt: Instant, today: CalendarDate?): String =
+    if (today == null) formatBogotaTime(createdAt) else formatBogotaDayAndTime(createdAt, today)
 
 @Composable
 private fun OrderEvent.details(): List<String> = buildList {
