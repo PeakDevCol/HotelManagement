@@ -3,6 +3,8 @@ package com.peakdevcol.project.hotelmanagement.domain
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.ScheduleError
 import com.peakdevcol.project.hotelmanagement.domain.model.ShiftDraft
+import com.peakdevcol.project.hotelmanagement.domain.model.shiftAreaFor
+import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.byStartDay
 import com.peakdevcol.project.hotelmanagement.domain.model.formatClockTime
 import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
@@ -100,5 +102,12 @@ class ShiftTest {
 
         assertEquals(listOf(friday, CalendarDate(2026, 11, 21)), days.map { it.date })
         assertEquals(listOf("a"), days.first().shifts.map { it.id })
+    }
+
+    @Test
+    fun aShiftKeepsAnAreaOnlyWhenItIsNotTheUsualOne() {
+        assertEquals(null, shiftAreaFor(UserArea.RECEPTION, usual = UserArea.RECEPTION))
+        assertEquals(UserArea.SERVICE, shiftAreaFor(UserArea.SERVICE, usual = UserArea.RECEPTION))
+        assertEquals(null, shiftAreaFor(null, usual = UserArea.RECEPTION))
     }
 }

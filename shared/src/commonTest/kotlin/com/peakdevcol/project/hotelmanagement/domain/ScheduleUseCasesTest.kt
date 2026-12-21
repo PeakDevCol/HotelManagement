@@ -63,7 +63,7 @@ class ScheduleUseCasesTest {
 
     @Test
     fun savesANewShiftSignedByTheAdministrator() = runTest {
-        val result = SaveShiftUseCase(admin, shifts)(shiftId = null, ShiftDraft("luis", monday, 6 * 60, 14 * 60))
+        val result = SaveShiftUseCase(admin, shifts)(shiftId = null, listOf(ShiftDraft("luis", monday, 6 * 60, 14 * 60)))
 
         assertTrue(result.isSuccess)
         assertEquals(5, shifts.shifts.value.size)
@@ -72,7 +72,7 @@ class ScheduleUseCasesTest {
 
     @Test
     fun changesAnExistingShiftInsteadOfAddingAnother() = runTest {
-        SaveShiftUseCase(admin, shifts)(shiftId = "monday", ShiftDraft("ana", monday, 7 * 60, 15 * 60))
+        SaveShiftUseCase(admin, shifts)(shiftId = "monday", listOf(ShiftDraft("ana", monday, 7 * 60, 15 * 60)))
 
         assertEquals(4, shifts.shifts.value.size)
         assertEquals(Instant.parse("2026-11-16T12:00:00Z"), shifts.shifts.value.first { it.id == "monday" }.startAt)
@@ -80,9 +80,33 @@ class ScheduleUseCasesTest {
 
     @Test
     fun aWrongShiftIsNotSaved() = runTest {
-        val result = SaveShiftUseCase(admin, shifts)(shiftId = null, ShiftDraft(null, monday, 360, 840))
+        val result = SaveShiftUseCase(admin, shifts)(shiftId = null, listOf(ShiftDraft(null, monday, 360, 840)))
 
         assertEquals(ScheduleError.MissingEmployee, result.exceptionOrNull())
+        assertTrue(shifts.savedBy.isEmpty())
+    }
+
+    @Test
+    fun savesTheSameShiftOnSeveralDaysAtOnce() = runTest {
+        val days = (0L until 6L).map { monday.plusDays(it) }
+
+        val result = SaveShiftUseCase(admin, shifts)(shiftId = null, days.map { ShiftDraft("luis", it, 7 * 60, 17 * 60, UserArea.RECEPTION) })
+
+        assertTrue(result.isSuccess)
+        val saved = shifts.shifts.value.filter { it.employeeId == "luis" && it.id != "friday" }
+        assertEquals(6, saved.size)
+        assertEquals(6, saved.map { it.id }.toSet().size)
+        assertTrue(saved.all { it.area == UserArea.RECEPTION })
+        assertEquals(listOf("admin"), shifts.savedBy)
+    }
+
+    @Test
+    fun noDayAndOneWrongDaySaveNothing() = runTest {
+        val save = SaveShiftUseCase(admin, shifts)
+
+        assertEquals(ScheduleError.MissingDay, save(shiftId = null, emptyList()).exceptionOrNull())
+        val oneWrong = listOf(ShiftDraft("luis", monday, 360, 840), ShiftDraft("luis", monday.plusDays(1), 360, 360))
+        assertEquals(ScheduleError.EmptyShift, save(shiftId = null, oneWrong).exceptionOrNull())
         assertTrue(shifts.savedBy.isEmpty())
     }
 

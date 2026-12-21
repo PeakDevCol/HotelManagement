@@ -461,6 +461,7 @@
         <item quantity="one">%1$d producto</item>
         <item quantity="other">%1$d productos</item>
     </plurals>
+    <string name="time_pick">Elegir hora</string>
     <string name="time_just_now">Hace un momento</string>
     <string name="time_minutes_ago">Hace %1$d min</string>
     <string name="time_hours_ago">Hace %1$d h %2$d min</string>
@@ -590,11 +591,15 @@
     <string name="schedule_error">No se pudo cargar el horario.</string>
     <string name="schedule_employee">Empleado</string>
     <string name="schedule_day">Día</string>
+    <string name="schedule_days">Días</string>
+    <string name="schedule_days_hint">Toca varios días para crear el mismo turno en todos.</string>
+    <string name="schedule_pick_start">Hora de inicio</string>
+    <string name="schedule_pick_end">Hora de fin</string>
     <string name="schedule_start">Inicio</string>
     <string name="schedule_end">Fin</string>
-    <string name="schedule_times_hint">En formato de 24 horas, por ejemplo 06:00 o 1830. Si el fin es antes del inicio, el turno termina al día siguiente.</string>
+    <string name="schedule_times_hint">Si el fin es antes del inicio, el turno termina al día siguiente.</string>
     <string name="schedule_area">Área del turno</string>
-    <string name="schedule_area_usual">La suya</string>
+    <string name="schedule_area_hint">Es el área del empleado. Cámbiala solo si en este turno cubre otra.</string>
     <string name="schedule_delete">Borrar turno</string>
     <string name="schedule_delete_title">¿Borrar el turno?</string>
     <string name="schedule_delete_message">El turno sale del horario. Las marcaciones que ya tenga no se borran.</string>
@@ -602,7 +607,8 @@
     <string name="schedule_saved">Turno guardado.</string>
     <string name="schedule_deleted">Turno borrado.</string>
     <string name="schedule_error_missing_employee">Elige el empleado.</string>
-    <string name="schedule_error_invalid_time">Escribe el inicio y el fin en formato de 24 horas, por ejemplo 06:00 o 18:30.</string>
+    <string name="schedule_error_missing_day">Elige al menos un día.</string>
+    <string name="schedule_error_invalid_time">Elige la hora de inicio y la de fin.</string>
     <string name="schedule_error_empty_shift">El fin debe ser distinto del inicio.</string>
     <string name="schedule_error_nothing_to_copy">La semana anterior no tiene turnos para copiar.</string>
     <string name="schedule_error_not_allowed">Solo un administrador puede cambiar los horarios.</string>

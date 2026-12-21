@@ -59,6 +59,12 @@ data class ShiftDraft(
     }
 }
 
+/**
+ * RF-ASI-01: a shift keeps an area only when it is not the usual one of its employee, so the
+ * others follow their profile.
+ */
+fun shiftAreaFor(chosen: UserArea?, usual: UserArea): UserArea? = chosen?.takeIf { it != usual }
+
 /** The shifts that start on one day, in Colombian time. */
 data class ShiftsOfDay(val date: CalendarDate, val shifts: List<Shift>)
 
@@ -91,6 +97,7 @@ fun Shift.movedBy(days: Int, newId: String): Shift =
 /** Why a change to the schedule was not made. */
 sealed class ScheduleError(message: String) : Exception(message) {
     data object MissingEmployee : ScheduleError("The shift needs an employee")
+    data object MissingDay : ScheduleError("The shift needs at least one day")
     data object InvalidTime : ScheduleError("A time is not a valid time of the day")
     data object EmptyShift : ScheduleError("The shift starts and ends at the same time")
     data object NothingToCopy : ScheduleError("The week before has no shifts")

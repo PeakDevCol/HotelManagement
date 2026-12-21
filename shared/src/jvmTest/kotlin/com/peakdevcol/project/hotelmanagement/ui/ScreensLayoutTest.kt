@@ -193,6 +193,9 @@ import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomsContent
 import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomsState
 import com.peakdevcol.project.hotelmanagement.ui.schedules.SchedulesContent
 import com.peakdevcol.project.hotelmanagement.ui.schedules.SchedulesState
+import com.peakdevcol.project.hotelmanagement.domain.model.ScheduleError
+import com.peakdevcol.project.hotelmanagement.ui.schedules.ShiftFormSheet
+import com.peakdevcol.project.hotelmanagement.ui.schedules.ShiftForm
 import com.peakdevcol.project.hotelmanagement.ui.settings.SettingsContent
 import com.peakdevcol.project.hotelmanagement.ui.settings.SettingsState
 import com.peakdevcol.project.hotelmanagement.domain.model.AvailableRoom
@@ -960,6 +963,25 @@ class ScreensLayoutTest {
             onIntent = {},
             onBack = {},
         )
+    }
+
+    @Test
+    fun scheduleNewShiftOnSeveralDays() = checkEveryFrame("nuevo turno de varios días") {
+        val monday = CalendarDate(2026, 11, 16)
+        EditorFrame {
+            ShiftFormSheet(
+                form = ShiftForm(
+                    employeeId = "admin",
+                    days = (0L until 6L).map { monday.plusDays(it) }.toSet(),
+                    startMinutes = 7 * 60,
+                    endMinutes = 17 * 60,
+                    area = UserArea.MANAGEMENT,
+                    error = ScheduleError.EmptyShift,
+                ),
+                state = SchedulesState(monday = monday, thisMonday = monday, isLoading = false, employees = listOf(admin.toEmployee(), luis.toEmployee(), ana.toEmployee())),
+                onIntent = {},
+            )
+        }
     }
 
     // ---- Marcaciones (RF-ASI-05 to RF-ASI-08), long on purpose
