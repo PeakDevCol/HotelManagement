@@ -505,7 +505,7 @@ class NewReservationViewModel(
                 onFailure = { failure ->
                     val error = failure as? ReservationError ?: ReservationError.Unknown
                     _state.update { it.copy(isReserving = false, error = error) }
-                    if (error is ReservationError.NightsTaken) searchRooms()
+                    if (error.takesAnotherRoom) searchRooms()
                 },
             )
         }

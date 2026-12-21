@@ -743,7 +743,8 @@ service cloud.firestore {
       function isValidRoom(room) {
         return room.keys().hasAll(['number', 'roomTypeId', 'floor', 'occupancy', 'housekeeping', 'active'])
           && room.keys().hasOnly(['number', 'roomTypeId', 'floor', 'occupancy', 'housekeeping', 'expectedCheckOutDate',
-            'stayReservationId', 'active', 'housekeepingChangedBy', 'housekeepingChangedAt', 'housekeepingTaskId', 'deepCleaningSince', 'sheetsChangedOn'])
+            'stayReservationId', 'active', 'housekeepingChangedBy', 'housekeepingChangedAt', 'housekeepingTaskId', 'deepCleaningSince', 'sheetsChangedOn',
+            'blockedSince', 'openBlockId'])
           && room.number is int
           && room.number >= 1
           && room.number <= 9999
@@ -768,7 +769,9 @@ service cloud.firestore {
           && room.get('housekeepingChangedAt', null) == null
           && room.get('housekeepingTaskId', null) == null
           && room.get('deepCleaningSince', null) == null
-          && room.get('sheetsChangedOn', null) == null;
+          && room.get('sheetsChangedOn', null) == null
+          && room.get('blockedSince', null) == null
+          && room.get('openBlockId', null) == null;
       }
 
       // The number, the type, the floor and whether it is active; never the state.

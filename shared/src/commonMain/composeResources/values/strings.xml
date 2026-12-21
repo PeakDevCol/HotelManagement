@@ -1041,6 +1041,7 @@
     <string name="reservation_error_missing_room">Elige una habitación libre.</string>
     <string name="reservation_error_rate">La tarifa debe ser mayor que cero.</string>
     <string name="reservation_error_rate_not_allowed">Solo un administrador cambia la tarifa.</string>
+    <string name="reservation_error_room_out_of_service">Esta habitación está fuera de servicio desde el %1$s, sin fecha de fin. Elige otra.</string>
     <string name="reservation_error_nights_taken">Alguien reservó esta habitación para el %1$s mientras tanto. Elige otra.</string>
     <string name="reservation_error_no_session">Tu sesión se cerró. Inicia sesión de nuevo.</string>
     <string name="reservation_error_not_allowed">Solo recepción y los administradores hacen reservas.</string>

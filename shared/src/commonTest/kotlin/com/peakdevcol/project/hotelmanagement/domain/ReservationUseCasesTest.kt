@@ -193,6 +193,17 @@ class ReservationUseCasesTest {
     }
 
     @Test
+    fun aRoomOutOfServiceWithNoEndDateTakesNoStayThatReachesItsFirstNight() = runTest {
+        rooms.rooms.value = rooms.rooms.value.map { if (it.id == "r-204") it.copy(blockedSince = day("2026-11-23")) else it }
+
+        val result = createReservation()(request(checkIn = "2026-11-22", checkOut = "2026-11-24"))
+
+        assertEquals(ReservationError.RoomOutOfService(day("2026-11-23")), result.exceptionOrNull())
+        assertTrue(result.exceptionOrNull().let { it is ReservationError && it.takesAnotherRoom })
+        assertTrue(createReservation()(request(checkIn = "2026-11-22", checkOut = "2026-11-23")).isSuccess, "the night before is free")
+    }
+
+    @Test
     fun aHeldNightIsNamedAndNothingIsCreated() = runTest {
         val result = createReservation()(request(checkIn = "2026-11-22", checkOut = "2026-11-25", roomId = "r-101"))
 
