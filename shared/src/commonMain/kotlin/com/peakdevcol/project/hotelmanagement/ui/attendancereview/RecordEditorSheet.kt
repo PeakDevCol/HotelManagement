@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import com.peakdevcol.project.hotelmanagement.domain.model.AttendanceRecord
 import com.peakdevcol.project.hotelmanagement.domain.model.CorrectionError
@@ -72,6 +71,8 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskShe
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
+import com.peakdevcol.project.hotelmanagement.ui.main.TimeButton
+import com.peakdevcol.project.hotelmanagement.ui.main.TimeDialog
 import com.peakdevcol.project.hotelmanagement.ui.main.LocalWideWindow
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -251,7 +252,14 @@ private fun MarkTimeForm(form: EditorForm.MarkTime, editor: RecordEditor, state:
     }
     val timeError = editor.error?.takeIf { it.isAboutTime }
     val typed = editor.typedTime
-    TimeField(text = form.timeText, label = stringResource(Res.string.editor_time), hasError = timeError != null, onChange = { onIntent(AttendanceReviewIntent.TimeChange(it)) }, modifier = Modifier.fillMaxWidth())
+    TimeButton(
+        label = stringResource(Res.string.editor_time),
+        minuteOfDay = form.minuteOfDay,
+        onClick = { onIntent(AttendanceReviewIntent.PickTime(form.mark)) },
+        hasError = timeError != null,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (editor.pickingTime != null) MarkTimeDialog(mark = form.mark, minuteOfDay = form.minuteOfDay, onIntent = onIntent)
     FormNote(
         text = when {
             timeError != null -> stringResource(timeError.messageRes())
@@ -271,8 +279,23 @@ private fun RegistrationForm(form: EditorForm.Registration, editor: RecordEditor
     Text(text = stringResource(Res.string.editor_registration_hint), style = MajesticTheme.typography.body, color = MajesticTheme.colors.inkMuted)
     val timeError = editor.error?.takeIf { it.isAboutTime }
     Row(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3)) {
-        TimeField(text = form.entryText, label = stringResource(MarkKind.ENTRY.title()), hasError = timeError != null, onChange = { onIntent(AttendanceReviewIntent.EntryChange(it)) }, modifier = Modifier.weight(1f))
-        TimeField(text = form.exitText, label = stringResource(MarkKind.EXIT.title()), hasError = timeError != null, onChange = { onIntent(AttendanceReviewIntent.ExitChange(it)) }, modifier = Modifier.weight(1f))
+        TimeButton(
+            label = stringResource(MarkKind.ENTRY.title()),
+            minuteOfDay = form.entryMinutes,
+            onClick = { onIntent(AttendanceReviewIntent.PickTime(MarkKind.ENTRY)) },
+            hasError = timeError != null,
+            modifier = Modifier.weight(1f),
+        )
+        TimeButton(
+            label = stringResource(MarkKind.EXIT.title()),
+            minuteOfDay = form.exitMinutes,
+            onClick = { onIntent(AttendanceReviewIntent.PickTime(MarkKind.EXIT)) },
+            hasError = timeError != null,
+            modifier = Modifier.weight(1f),
+        )
+    }
+    editor.pickingTime?.let { mark ->
+        MarkTimeDialog(mark = mark, minuteOfDay = if (mark == MarkKind.ENTRY) form.entryMinutes else form.exitMinutes, onIntent = onIntent)
     }
     val typed = editor.typedRegistration
     FormNote(
@@ -288,16 +311,12 @@ private fun RegistrationForm(form: EditorForm.Registration, editor: RecordEditor
 }
 
 @Composable
-private fun TimeField(text: String, label: String, hasError: Boolean, onChange: (String) -> Unit, modifier: Modifier) {
-    MajesticTextField(
-        value = text,
-        onValueChange = onChange,
-        label = label,
-        placeholder = TIME_EXAMPLE,
-        // The message goes once, under the fields; here only the red border.
-        error = if (hasError) "" else null,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-        modifier = modifier,
+private fun MarkTimeDialog(mark: MarkKind, minuteOfDay: Int?, onIntent: (AttendanceReviewIntent) -> Unit) {
+    TimeDialog(
+        minuteOfDay = minuteOfDay ?: DEFAULT_TIME_MINUTES,
+        title = mark.title(),
+        onConfirm = { onIntent(AttendanceReviewIntent.TimeChosen(it)) },
+        onDismiss = { onIntent(AttendanceReviewIntent.DismissTime) },
     )
 }
 
@@ -334,4 +353,5 @@ private fun FormButtons(confirmText: String, state: AttendanceReviewState, onInt
     }
 }
 
-private const val TIME_EXAMPLE = "07:30"
+// A time with nothing to start from, like the exit of an entry without a shift: the start of a day shift.
+private const val DEFAULT_TIME_MINUTES = 7 * 60

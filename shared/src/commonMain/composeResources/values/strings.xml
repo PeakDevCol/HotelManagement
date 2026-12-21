@@ -252,9 +252,8 @@
     <string name="settings_error">No se pudo cargar la configuración.</string>
     <string name="settings_day_start_title">Inicio del día operativo</string>
     <string name="settings_day_start_hint">Las ventas de la madrugada cuentan para el día anterior hasta esta hora. Escríbela en formato de 24 horas.</string>
-    <string name="settings_hour">Hora (0 a 23)</string>
-    <string name="settings_minute">Minutos (0 a 59)</string>
-    <string name="settings_time_error">Escribe una hora entre 0 y 23 y minutos entre 0 y 59.</string>
+    <string name="settings_hour">Hora de inicio</string>
+    <string name="settings_time_error">Elige la hora en que empieza el día.</string>
     <string name="settings_day_start_preview">Hoy el día operativo empieza a las %1$s</string>
     <string name="settings_last_change">Último cambio: %1$s, %2$s</string>
     <string name="settings_saved">Configuración guardada.</string>
@@ -263,9 +262,11 @@
     <string name="settings_backup_hint">Guarda en este computador una copia de todos los datos en un archivo. Se recomienda hacerlo cada mes.</string>
     <string name="settings_backup_only_desktop">El respaldo se hace desde la aplicación de escritorio.</string>
     <string name="settings_backup_date">Desde una fecha (opcional)</string>
-    <string name="settings_backup_date_hint">Pedidos, pagos, cierres de caja, turnos, marcaciones, reservas y noches desde ese día; lo demás va completo. Vacía, se copia todo.</string>
+    <string name="settings_backup_whole">Todo, desde el principio</string>
+    <string name="settings_backup_whole_again">Respaldar todo</string>
+    <string name="settings_backup_date_hint">Pedidos, pagos, cierres de caja, turnos, marcaciones, reservas y noches desde ese día; lo demás va completo. Sin fecha, se copia todo.</string>
     <string name="settings_backup_personal_data">El archivo trae los datos personales de los huéspedes. Guárdalo en un lugar seguro y no lo compartas (Ley 1581 de 2012).</string>
-    <string name="settings_backup_date_error">Escribe la fecha como año-mes-día, por ejemplo 2026-11-01, o déjala vacía.</string>
+    <string name="settings_backup_date_error">Elige otra fecha, o respalda todo.</string>
     <string name="settings_backup_export">Exportar respaldo</string>
     <string name="settings_backup_done">Respaldo guardado: %1$d documentos en %2$s</string>
     <string name="settings_backup_not_allowed">Solo un administrador puede hacer respaldos.</string>
@@ -821,7 +822,7 @@
     <string name="editor_form_registration_title">Registrar entrada y salida</string>
     <string name="editor_registration_hint">El turno terminó sin marcaciones. La entrada y la salida quedan como puestas por el administrador, con el motivo.</string>
     <string name="editor_time">Hora</string>
-    <string name="editor_time_hint">En formato de 24 horas, como 07:30 o 18:00.</string>
+    <string name="editor_time_hint">Toca la hora para elegir otra.</string>
     <string name="editor_time_preview">Queda el %1$s</string>
     <string name="editor_registration_preview">Queda del %1$s al %2$s</string>
     <string name="editor_reason">Motivo</string>

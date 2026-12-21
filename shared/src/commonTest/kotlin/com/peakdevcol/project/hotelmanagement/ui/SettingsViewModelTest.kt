@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCleaningSettingsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.model.BackupError
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
@@ -26,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class SettingsViewModelTest : MainDispatcherTest() {
     private val auth = FakeAuthRepository(userId = "admin")
@@ -48,14 +50,16 @@ class SettingsViewModelTest : MainDispatcherTest() {
         val state = viewModel().state.value
 
         assertFalse(state.isLoading)
-        assertEquals("6" to "00", state.hourText to state.minuteText)
+        assertEquals(6 * 60, state.dayStartMinutes)
     }
 
     @Test
-    fun savesANewStartAndShowsWhoChangedIt() = runTest {
+    fun savesANewStartChosenOnTheClockAndShowsWhoChangedIt() = runTest {
         val viewModel = viewModel()
-        viewModel.onIntent(SettingsIntent.HourChange("5"))
-        viewModel.onIntent(SettingsIntent.MinuteChange("30"))
+        viewModel.onIntent(SettingsIntent.PickDayStart)
+        assertTrue(viewModel.state.value.isPickingDayStart)
+        viewModel.onIntent(SettingsIntent.DayStartChosen(5 * 60 + 30))
+        assertFalse(viewModel.state.value.isPickingDayStart)
 
         viewModel.onIntent(SettingsIntent.SaveOperationalDayStart)
 
@@ -67,35 +71,24 @@ class SettingsViewModelTest : MainDispatcherTest() {
     }
 
     @Test
-    fun aWrongTimeIsMarkedAndNotSaved() {
+    fun aClockThatIsDismissedKeepsTheStartOfBefore() {
         val viewModel = viewModel()
-        viewModel.onIntent(SettingsIntent.HourChange("25"))
+        viewModel.onIntent(SettingsIntent.PickDayStart)
 
-        viewModel.onIntent(SettingsIntent.SaveOperationalDayStart)
-        assertTrue(viewModel.state.value.showTimeError)
-        assertEquals(HotelSettings(), settings.settings.value)
+        viewModel.onIntent(SettingsIntent.DismissDayStart)
 
-        viewModel.onIntent(SettingsIntent.HourChange("7"))
-        assertFalse(viewModel.state.value.showTimeError)
+        assertFalse(viewModel.state.value.isPickingDayStart)
+        assertEquals(6 * 60, viewModel.state.value.dayStartMinutes)
     }
 
     @Test
-    fun theTimeFieldsOnlyTakeTwoDigits() {
+    fun aChangeMadeOnAnotherDeviceDoesNotOverwriteWhatIsBeingChosen() {
         val viewModel = viewModel()
-
-        viewModel.onIntent(SettingsIntent.HourChange("1a2b3"))
-
-        assertEquals("12", viewModel.state.value.hourText)
-    }
-
-    @Test
-    fun aChangeMadeOnAnotherDeviceDoesNotOverwriteWhatIsBeingTyped() {
-        val viewModel = viewModel()
-        viewModel.onIntent(SettingsIntent.HourChange("9"))
+        viewModel.onIntent(SettingsIntent.DayStartChosen(9 * 60))
 
         settings.settings.value = HotelSettings(operationalDayStartMinutes = 240)
 
-        assertEquals("9", viewModel.state.value.hourText)
+        assertEquals(9 * 60, viewModel.state.value.dayStartMinutes)
         assertEquals(240, viewModel.state.value.detail?.settings?.operationalDayStartMinutes)
     }
 
@@ -122,15 +115,21 @@ class SettingsViewModelTest : MainDispatcherTest() {
     }
 
     @Test
-    fun aWrongBackupDateIsMarkedAndNothingIsExported() {
+    fun aBackupFromADayChosenOnTheCalendarCanGoBackToAWholeOne() {
         val viewModel = viewModel()
-        viewModel.onIntent(SettingsIntent.BackupSinceChange("01/11/2026"))
+        viewModel.onIntent(SettingsIntent.PickBackupDate)
+        assertTrue(viewModel.state.value.isPickingBackupDate)
 
+        viewModel.onIntent(SettingsIntent.BackupDateChosen(CalendarDate(2026, 11, 1).epochDay))
         viewModel.onIntent(SettingsIntent.ExportBackup)
 
-        assertTrue(viewModel.state.value.showBackupDateError)
-        assertNull(viewModel.state.value.lastBackup)
-        assertTrue(backups.exports.isEmpty())
+        assertEquals(CalendarDate(2026, 11, 1), viewModel.state.value.backupSince)
+        assertFalse(viewModel.state.value.isPickingBackupDate)
+        // The day starts at midnight in Colombia, 5:00 UTC.
+        assertEquals(listOf<Instant?>(Instant.parse("2026-11-01T05:00:00Z")), backups.exports)
+
+        viewModel.onIntent(SettingsIntent.ClearBackupDate)
+        assertNull(viewModel.state.value.backupSince)
     }
 
     @Test

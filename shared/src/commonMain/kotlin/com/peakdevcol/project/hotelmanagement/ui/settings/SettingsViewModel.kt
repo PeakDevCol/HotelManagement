@@ -24,14 +24,17 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
+import kotlin.time.Clock
 
 data class SettingsState(
     val isLoading: Boolean = true,
     val loadFailed: Boolean = false,
     val detail: HotelSettingsDetail? = null,
-    /** The start of the operational day as it is being typed, on a 24-hour clock. */
-    val hourText: String = "",
-    val minuteText: String = "",
+    /** The start of the operational day as it was chosen, in minutes after midnight. */
+    val dayStartMinutes: Int? = null,
+    val isPickingDayStart: Boolean = false,
     val showTimeError: Boolean = false,
     /** RF-ASI-06 and RF-ASI-08, as they are being typed. */
     val toleranceText: String = "",
@@ -59,8 +62,11 @@ data class SettingsState(
     val isSavingMaintenance: Boolean = false,
     /** RF-EMP-07: only the desktop app writes backups. */
     val backupAvailable: Boolean = false,
-    /** A date like "2026-11-01", or blank for a whole backup. */
-    val backupSinceText: String = "",
+    /** The first day of the backup, or none for a whole one. */
+    val backupSince: CalendarDate? = null,
+    /** Where the calendar of the backup opens. */
+    val today: CalendarDate? = null,
+    val isPickingBackupDate: Boolean = false,
     val showBackupDateError: Boolean = false,
     val isExporting: Boolean = false,
     val lastBackup: BackupSummary? = null,
@@ -69,8 +75,9 @@ data class SettingsState(
 }
 
 sealed interface SettingsIntent {
-    data class HourChange(val text: String) : SettingsIntent
-    data class MinuteChange(val text: String) : SettingsIntent
+    data object PickDayStart : SettingsIntent
+    data class DayStartChosen(val minuteOfDay: Int) : SettingsIntent
+    data object DismissDayStart : SettingsIntent
     data object SaveOperationalDayStart : SettingsIntent
     data class ToleranceChange(val text: String) : SettingsIntent
     data class MaxOpenHoursChange(val text: String) : SettingsIntent
@@ -88,7 +95,12 @@ sealed interface SettingsIntent {
     data class LostItemDaysChange(val text: String) : SettingsIntent
     data object SaveCleaningSettings : SettingsIntent
     data object OpenChecklists : SettingsIntent
-    data class BackupSinceChange(val text: String) : SettingsIntent
+    data object PickBackupDate : SettingsIntent
+    data class BackupDateChosen(val epochDay: Long) : SettingsIntent
+    data object DismissBackupDate : SettingsIntent
+
+    /** Back to a whole backup. */
+    data object ClearBackupDate : SettingsIntent
     data object ExportBackup : SettingsIntent
     data object OpenHotelZone : SettingsIntent
     data object OpenDevices : SettingsIntent
@@ -113,9 +125,12 @@ class SettingsViewModel(
     private val savePhotoSettings: SavePhotoSettingsUseCase,
     private val saveCleaningSettings: SaveCleaningSettingsUseCase,
     private val exportBackup: ExportBackupUseCase,
+    clock: Clock = Clock.System,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(SettingsState(backupAvailable = exportBackup.isAvailable))
+    private val _state = MutableStateFlow(
+        SettingsState(backupAvailable = exportBackup.isAvailable, today = operationalDateOf(clock.now(), dayStartMinutes = 0)),
+    )
     val state: StateFlow<SettingsState> = _state.asStateFlow()
     private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
@@ -132,8 +147,9 @@ class SettingsViewModel(
 
     fun onIntent(intent: SettingsIntent) {
         when (intent) {
-            is SettingsIntent.HourChange -> _state.update { it.copy(hourText = intent.text.digits(), showTimeError = false) }
-            is SettingsIntent.MinuteChange -> _state.update { it.copy(minuteText = intent.text.digits(), showTimeError = false) }
+            SettingsIntent.PickDayStart -> _state.update { it.copy(isPickingDayStart = true) }
+            is SettingsIntent.DayStartChosen -> _state.update { it.copy(dayStartMinutes = intent.minuteOfDay, isPickingDayStart = false, showTimeError = false) }
+            SettingsIntent.DismissDayStart -> _state.update { it.copy(isPickingDayStart = false) }
             SettingsIntent.SaveOperationalDayStart -> save()
             is SettingsIntent.ToleranceChange ->
                 _state.update { it.copy(toleranceText = intent.text.filter(Char::isDigit).take(3), showAttendanceError = false) }
@@ -153,8 +169,11 @@ class SettingsViewModel(
             is SettingsIntent.LostItemDaysChange -> _state.update { it.copy(lostItemDaysText = intent.text.filter(Char::isDigit).take(3), showCleaningError = false) }
             SettingsIntent.SaveCleaningSettings -> saveCleaning()
             SettingsIntent.OpenChecklists -> _effects.trySend(SettingsEffect.NavigateToChecklists)
-            is SettingsIntent.BackupSinceChange ->
-                _state.update { it.copy(backupSinceText = intent.text.take(MAX_DATE_LENGTH), showBackupDateError = false) }
+            SettingsIntent.PickBackupDate -> _state.update { it.copy(isPickingBackupDate = true) }
+            is SettingsIntent.BackupDateChosen ->
+                _state.update { it.copy(backupSince = CalendarDate.fromEpochDay(intent.epochDay), isPickingBackupDate = false, showBackupDateError = false) }
+            SettingsIntent.DismissBackupDate -> _state.update { it.copy(isPickingBackupDate = false) }
+            SettingsIntent.ClearBackupDate -> _state.update { it.copy(backupSince = null, showBackupDateError = false) }
             SettingsIntent.ExportBackup -> export()
             SettingsIntent.OpenHotelZone -> _effects.trySend(SettingsEffect.NavigateToHotelZone)
             SettingsIntent.OpenDevices -> _effects.trySend(SettingsEffect.NavigateToDevices)
@@ -168,8 +187,7 @@ class SettingsViewModel(
             copy(
                 isLoading = false,
                 detail = detail,
-                hourText = (start / 60).toString(),
-                minuteText = (start % 60).toString().padStart(2, '0'),
+                dayStartMinutes = start,
                 toleranceText = detail.settings.lateToleranceMinutes.toString(),
                 maxOpenHoursText = detail.settings.maxOpenEntryHours.toString(),
                 urgentHoursText = detail.settings.maintenanceUrgentHours.toString(),
@@ -194,7 +212,7 @@ class SettingsViewModel(
         if (state.isWorking || state.detail == null) return
         _state.update { it.copy(isSaving = true) }
         viewModelScope.launch {
-            val error = saveOperationalDayStart(state.hourText.toIntOrNull(), state.minuteText.toIntOrNull())
+            val error = saveOperationalDayStart(state.dayStartMinutes?.div(MINUTES_PER_HOUR), state.dayStartMinutes?.rem(MINUTES_PER_HOUR))
                 .exceptionOrNull()?.let { it as? SettingsError ?: SettingsError.Unknown }
             _state.update { it.copy(isSaving = false, showTimeError = error == SettingsError.InvalidTime) }
             when (error) {
@@ -280,7 +298,7 @@ class SettingsViewModel(
         if (state.isWorking || !state.backupAvailable) return
         _state.update { it.copy(isExporting = true, lastBackup = null) }
         viewModelScope.launch {
-            val result = exportBackup(state.backupSinceText)
+            val result = exportBackup(state.backupSince?.isoText.orEmpty())
             val error = result.exceptionOrNull()?.let { it as? BackupError ?: BackupError.Unknown }
             _state.update {
                 it.copy(isExporting = false, lastBackup = result.getOrNull(), showBackupDateError = error == BackupError.InvalidDate)
@@ -290,6 +308,6 @@ class SettingsViewModel(
     }
 
     private companion object {
-        const val MAX_DATE_LENGTH = 10
+        const val MINUTES_PER_HOUR = 60
     }
 }

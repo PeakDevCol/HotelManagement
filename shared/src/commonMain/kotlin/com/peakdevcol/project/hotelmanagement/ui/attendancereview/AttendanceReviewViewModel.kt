@@ -18,10 +18,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReportError
 import com.peakdevcol.project.hotelmanagement.domain.model.Shift
 import com.peakdevcol.project.hotelmanagement.domain.model.entryNear
 import com.peakdevcol.project.hotelmanagement.domain.model.exitAfter
-import com.peakdevcol.project.hotelmanagement.domain.model.formatClockTime
 import com.peakdevcol.project.hotelmanagement.domain.model.minuteOfDayIn
 import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
-import com.peakdevcol.project.hotelmanagement.domain.model.parseClockTime
 import com.peakdevcol.project.hotelmanagement.domain.model.pendingExits
 import com.peakdevcol.project.hotelmanagement.domain.model.report
 import com.peakdevcol.project.hotelmanagement.domain.model.shiftAmong
@@ -50,15 +48,15 @@ enum class ReviewTab {
     HOURS,
 }
 
-/** What the administrator is typing in the sheet of a record. */
+/** What the administrator is writing in the sheet of a record. The times, in minutes after midnight, are chosen in a dialog. */
 sealed interface EditorForm {
     val reasonText: String
 
     /** Another time for a mark, or the exit that was missing (RF-ASI-06). */
-    data class MarkTime(val mark: MarkKind, val timeText: String, override val reasonText: String = "") : EditorForm
+    data class MarkTime(val mark: MarkKind, val minuteOfDay: Int?, override val reasonText: String = "") : EditorForm
 
     /** Decision 4A: the entry and the exit of a shift that has no marks. */
-    data class Registration(val entryText: String, val exitText: String, override val reasonText: String = "") : EditorForm
+    data class Registration(val entryMinutes: Int?, val exitMinutes: Int?, override val reasonText: String = "") : EditorForm
 }
 
 /** RF-ASI-07: the sheet of one record, with its marks and its history, or the registration of a shift. */
@@ -70,13 +68,15 @@ data class RecordEditor(
     val shift: Shift?,
     /** Null shows the record; otherwise, what is being typed. */
     val form: EditorForm? = null,
+    /** The mark whose time is being chosen in its dialog. */
+    val pickingTime: MarkKind? = null,
     val error: CorrectionError? = null,
 ) {
     /** The moment the time typed for a mark means, to show it before saving. */
     val typedTime: Instant?
         get() {
             val form = form as? EditorForm.MarkTime ?: return null
-            val minutes = parseClockTime(form.timeText) ?: return null
+            val minutes = form.minuteOfDay ?: return null
             val entry = record?.entryTime ?: return null
             return when (form.mark) {
                 MarkKind.ENTRY -> entryNear(entry, minutes)
@@ -89,8 +89,8 @@ data class RecordEditor(
         get() {
             val form = form as? EditorForm.Registration ?: return null
             val shift = shift ?: return null
-            val entry = entryNear(shift.startAt, parseClockTime(form.entryText) ?: return null)
-            return entry to exitAfter(entry, parseClockTime(form.exitText) ?: return null)
+            val entry = entryNear(shift.startAt, form.entryMinutes ?: return null)
+            return entry to exitAfter(entry, form.exitMinutes ?: return null)
         }
 }
 
@@ -144,9 +144,9 @@ sealed interface AttendanceReviewIntent {
     data class UseDeviceTime(val mark: MarkKind) : AttendanceReviewIntent
     data class UseServerTime(val mark: MarkKind) : AttendanceReviewIntent
     data class EditTime(val mark: MarkKind) : AttendanceReviewIntent
-    data class TimeChange(val text: String) : AttendanceReviewIntent
-    data class EntryChange(val text: String) : AttendanceReviewIntent
-    data class ExitChange(val text: String) : AttendanceReviewIntent
+    data class PickTime(val mark: MarkKind) : AttendanceReviewIntent
+    data class TimeChosen(val minuteOfDay: Int) : AttendanceReviewIntent
+    data object DismissTime : AttendanceReviewIntent
     data class ReasonChange(val text: String) : AttendanceReviewIntent
     data object Save : AttendanceReviewIntent
 
@@ -211,9 +211,9 @@ class AttendanceReviewViewModel(
             is AttendanceReviewIntent.UseDeviceTime -> correct(intent.mark, MarkTimeChoice.DeviceTime)
             is AttendanceReviewIntent.UseServerTime -> correct(intent.mark, MarkTimeChoice.ServerTime)
             is AttendanceReviewIntent.EditTime -> editTime(intent.mark)
-            is AttendanceReviewIntent.TimeChange -> editForm { (it as? EditorForm.MarkTime)?.copy(timeText = intent.text.clockCharacters()) ?: it }
-            is AttendanceReviewIntent.EntryChange -> editForm { (it as? EditorForm.Registration)?.copy(entryText = intent.text.clockCharacters()) ?: it }
-            is AttendanceReviewIntent.ExitChange -> editForm { (it as? EditorForm.Registration)?.copy(exitText = intent.text.clockCharacters()) ?: it }
+            is AttendanceReviewIntent.PickTime -> _state.update { state -> state.copy(editor = state.editor?.takeIf { it.form != null }?.copy(pickingTime = intent.mark) ?: state.editor) }
+            is AttendanceReviewIntent.TimeChosen -> chooseTime(intent.minuteOfDay)
+            AttendanceReviewIntent.DismissTime -> _state.update { state -> state.copy(editor = state.editor?.copy(pickingTime = null)) }
             is AttendanceReviewIntent.ReasonChange -> editForm { form -> form.withReason(intent.text.take(MAX_REASON_LENGTH)) }
             AttendanceReviewIntent.Save -> save()
             AttendanceReviewIntent.CancelForm -> cancelForm()
@@ -268,19 +268,30 @@ class AttendanceReviewViewModel(
 
     private fun openRegistration(shiftId: String) {
         val shift = _state.value.data?.shifts?.firstOrNull { it.id == shiftId } ?: return
-        val form = EditorForm.Registration(entryText = shift.startAt.clockText(), exitText = shift.endAt.clockText())
+        val form = EditorForm.Registration(entryMinutes = minuteOfDayIn(shift.startAt), exitMinutes = minuteOfDayIn(shift.endAt))
         _state.update { it.copy(editor = RecordEditor(shift.employeeId, record = null, shift = shift, form = form)) }
     }
 
     /** The exit that was missing starts at the end of the shift, when the entry counts for one. */
     private fun exitForm(shift: Shift?) =
-        EditorForm.MarkTime(MarkKind.EXIT, timeText = shift?.endAt?.clockText().orEmpty())
+        EditorForm.MarkTime(MarkKind.EXIT, minuteOfDay = shift?.endAt?.let(::minuteOfDayIn))
 
     private fun editTime(mark: MarkKind) {
         val record = _state.value.editor?.record ?: return
         val current = if (mark == MarkKind.ENTRY) record.entryTime else record.exitTime
-        val form = if (current == null) exitForm(shiftOf(record)) else EditorForm.MarkTime(mark, current.clockText())
+        val form = if (current == null) exitForm(shiftOf(record)) else EditorForm.MarkTime(mark, minuteOfDayIn(current))
         _state.update { state -> state.copy(editor = state.editor?.copy(form = form, error = null)) }
+    }
+
+    private fun chooseTime(minuteOfDay: Int) {
+        val mark = _state.value.editor?.pickingTime ?: return
+        editForm { form ->
+            when (form) {
+                is EditorForm.MarkTime -> form.copy(minuteOfDay = minuteOfDay)
+                is EditorForm.Registration -> if (mark == MarkKind.ENTRY) form.copy(entryMinutes = minuteOfDay) else form.copy(exitMinutes = minuteOfDay)
+            }
+        }
+        _state.update { state -> state.copy(editor = state.editor?.copy(pickingTime = null)) }
     }
 
     private fun editForm(change: (EditorForm) -> EditorForm) = _state.update { state ->
@@ -347,11 +358,4 @@ class AttendanceReviewViewModel(
         is EditorForm.Registration -> copy(reasonText = text)
     }
 
-    private fun Instant.clockText(): String = formatClockTime(minuteOfDayIn(this))
-
-    private fun String.clockCharacters() = filter { it.isDigit() || it == ':' }.take(MAX_TIME_LENGTH)
-
-    private companion object {
-        const val MAX_TIME_LENGTH = 5
-    }
 }
