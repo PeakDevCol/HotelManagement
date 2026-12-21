@@ -18,6 +18,9 @@ interface GuestRepository {
     /** The guest with [guestId], or null when it does not exist. */
     suspend fun guest(guestId: String): Result<Guest?>
 
+    /** The last [limit] guests created, the newest first. */
+    suspend fun recent(limit: Int): Result<List<Guest>>
+
     suspend fun create(guest: Guest, createdBy: String): Result<Unit>
 
     /** Changes what the reception types, never the authorization of the data, which the check-in records. */

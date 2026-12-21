@@ -8,6 +8,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Guest
 import com.peakdevcol.project.hotelmanagement.domain.model.GuestError
 import com.peakdevcol.project.hotelmanagement.domain.model.searchKeys
 import com.peakdevcol.project.hotelmanagement.domain.repository.GuestRepository
+import dev.gitlive.firebase.firestore.Direction
 import dev.gitlive.firebase.firestore.FieldValue
 import dev.gitlive.firebase.firestore.FirebaseFirestore
 import dev.gitlive.firebase.firestore.ServerTimestampBehavior
@@ -27,6 +28,12 @@ internal class FirestoreGuestRepository(
     // Guests are looked up to reserve, which needs connection anyway (RNF-04).
     override suspend fun search(key: String, limit: Int): Result<List<Guest>> = guarded {
         withTimeoutOrNull(serverWait) { guests.where { GUEST_SEARCH_KEYS_FIELD contains key }.limit(limit).get(Source.SERVER) }
+            ?.let { snapshot -> Result.success(snapshot.documents.map { it.data<GuestDto>(ServerTimestampBehavior.ESTIMATE).toGuest(it.id) }) }
+            ?: Result.failure(GuestError.NoConnection)
+    }
+
+    override suspend fun recent(limit: Int): Result<List<Guest>> = guarded {
+        withTimeoutOrNull(serverWait) { guests.orderBy(GUEST_CREATED_AT_FIELD, Direction.DESCENDING).limit(limit).get(Source.SERVER) }
             ?.let { snapshot -> Result.success(snapshot.documents.map { it.data<GuestDto>(ServerTimestampBehavior.ESTIMATE).toGuest(it.id) }) }
             ?: Result.failure(GuestError.NoConnection)
     }

@@ -165,6 +165,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveShiftUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveTaxUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SearchGuestsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.GetRecentGuestsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SendPasswordEmailUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.StayPlanner
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SyncEmployeeDirectoryUseCase
@@ -388,6 +389,7 @@ private val domainModule = module {
     }
     factoryOf(::FindAvailableRoomsUseCase)
     factoryOf(::SearchGuestsUseCase)
+    factoryOf(::GetRecentGuestsUseCase)
     factoryOf(::SaveGuestUseCase)
     factory {
         StayPlanner(roomRepository = get(), roomTypeRepository = get(), taxRepository = get(), roomNightRepository = get(), settingsRepository = get())
@@ -503,6 +505,7 @@ private val uiModule = module {
             getReservationContext = get(),
             findFreeRooms = get(),
             searchGuests = get(),
+            getRecentGuests = get(),
             saveGuest = get(),
             createReservation = get(),
             loadReservationToChange = get(),

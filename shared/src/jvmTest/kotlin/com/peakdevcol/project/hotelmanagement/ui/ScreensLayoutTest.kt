@@ -1938,6 +1938,21 @@ class ScreensLayoutTest {
     }
 
     @Test
+    fun newReservationWithTheLastGuests() = checkEveryFrame("nueva reserva con los últimos huéspedes") {
+        NewReservationContent(
+            state = NewReservationState(
+                isStarting = false,
+                today = CalendarDate(2026, 12, 28),
+                stay = longStay,
+                roomSearch = RoomSearch.Found(emptyList()),
+                recentGuests = listOf(longGuest, longGuest.copy(id = "g-2", documentType = null, documentNumber = null)),
+            ),
+            onIntent = {},
+            onBack = {},
+        )
+    }
+
+    @Test
     fun newReservationWithoutDays() = checkEveryFrame("nueva reserva sin fechas") {
         NewReservationContent(
             state = NewReservationState(isStarting = false, today = CalendarDate(2026, 12, 28), guestSearch = GuestSearch.Failed(GuestError.NoConnection)),

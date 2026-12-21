@@ -80,6 +80,12 @@ class FakeGuestRepository(vararg guests: Guest) : GuestRepository {
         return Result.success(guests.value.firstOrNull { it.id == guestId })
     }
 
+    // The guests are kept in the order they were created.
+    override suspend fun recent(limit: Int): Result<List<Guest>> {
+        failure?.let { return Result.failure(it) }
+        return Result.success(guests.value.reversed().take(limit))
+    }
+
     override suspend fun create(guest: Guest, createdBy: String): Result<Unit> {
         failure?.let { return Result.failure(it) }
         guests.value += guest

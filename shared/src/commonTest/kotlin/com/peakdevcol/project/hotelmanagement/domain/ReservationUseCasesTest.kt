@@ -18,6 +18,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationConte
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveUpcomingReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ReservationRequest
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveGuestUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.GetRecentGuestsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SearchGuestsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.StayPlanner
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
@@ -211,6 +212,26 @@ class ReservationUseCasesTest {
         assertEquals(listOf(saved), found)
         assertEquals(listOf("roj"), guests.searchedKeys, "one key, the longest word typed")
         assertEquals(emptyList(), SearchGuestsUseCase(guests)("a").getOrThrow(), "nothing is searched with one letter")
+    }
+
+    @Test
+    fun aGuestIsFoundByThePhoneWithOrWithoutTheCountryCode() = runTest {
+        val guests = FakeGuestRepository()
+        val saved = SaveGuestUseCase(FakeAuthRepository("reception"), guests)(existing = null, GuestFields("Ana María Rojas", "+57 300 123 4567")).getOrThrow()
+        val search = SearchGuestsUseCase(guests)
+
+        assertEquals(listOf(saved), search("300 123 4567").getOrThrow())
+        assertEquals(listOf(saved), search("+573001234567").getOrThrow())
+        assertEquals(emptyList(), search("300 123").getOrThrow(), "a part of the phone finds nobody")
+    }
+
+    @Test
+    fun theLastGuestsCreatedComeFirst() = runTest {
+        val guests = FakeGuestRepository(guest("g-1", "Ana Rojas"), guest("g-2", "Luis Pérez"), guest("g-3", "Marta Gil"))
+
+        val recent = GetRecentGuestsUseCase(guests)().getOrThrow()
+
+        assertEquals(listOf("g-3", "g-2", "g-1"), recent.map { it.id })
     }
 
     @Test

@@ -993,7 +993,8 @@
     <string name="destination_rooms_failed">No se pudieron cargar las habitaciones ocupadas. Revisa la conexión y vuelve a abrir el destino.</string>
     <string name="room_picker_not_found_by_guest">Ninguna habitación ni huésped coincide con la búsqueda.</string>
     <string name="new_reservation_guest">Huésped</string>
-    <string name="new_reservation_guest_search">Buscar por nombre o documento</string>
+    <string name="new_reservation_guest_search">Buscar por nombre, documento o teléfono</string>
+    <string name="new_reservation_recent_guests">Últimos huéspedes</string>
     <string name="new_reservation_guest_not_found">Ningún huésped coincide. Créalo con su nombre y su teléfono.</string>
     <string name="new_reservation_guest_new">Nuevo huésped</string>
     <string name="new_reservation_guest_change">Cambiar</string>
