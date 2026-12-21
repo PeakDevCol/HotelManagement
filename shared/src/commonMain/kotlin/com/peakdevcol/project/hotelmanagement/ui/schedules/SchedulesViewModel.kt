@@ -8,9 +8,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ScheduleError
 import com.peakdevcol.project.hotelmanagement.domain.model.Shift
 import com.peakdevcol.project.hotelmanagement.domain.model.ShiftDraft
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
-import com.peakdevcol.project.hotelmanagement.domain.model.formatClockTime
 import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
-import com.peakdevcol.project.hotelmanagement.domain.model.parseClockTime
+import com.peakdevcol.project.hotelmanagement.domain.model.shiftAreaFor
 import com.peakdevcol.project.hotelmanagement.domain.model.weekStartOf
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CopyPreviousWeekUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DeleteShiftUseCase
@@ -30,18 +29,29 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
-/** A shift as it is being written. A null [shiftId] is a new shift. */
+/** The two times of a shift, each chosen in its own dialog. */
+enum class ShiftTime { START, END }
+
+/**
+ * A shift as it is being written. A null [shiftId] is a new shift, which may go on several [days]
+ * at once; a shift that is changed has one. The [area] starts as the usual one of the employee.
+ */
 data class ShiftForm(
     val shiftId: String? = null,
     val employeeId: String? = null,
-    val day: CalendarDate,
-    /** The times as they are typed, on a 24-hour clock. */
-    val startText: String = "",
-    val endText: String = "",
+    val days: Set<CalendarDate> = emptySet(),
+    val startMinutes: Int? = null,
+    val endMinutes: Int? = null,
     val area: UserArea? = null,
+    val pickingTime: ShiftTime? = null,
     val error: ScheduleError? = null,
 ) {
-    fun toDraft() = ShiftDraft(employeeId, day, parseClockTime(startText), parseClockTime(endText), area)
+    val isNew: Boolean get() = shiftId == null
+
+    fun toDrafts(usualArea: UserArea?): List<ShiftDraft> {
+        val storedArea = if (usualArea == null) area else shiftAreaFor(area, usual = usualArea)
+        return days.sorted().map { day -> ShiftDraft(employeeId, day, startMinutes, endMinutes, storedArea) }
+    }
 }
 
 data class SchedulesState(
@@ -75,12 +85,13 @@ sealed interface SchedulesIntent {
     data class NewShift(val day: CalendarDate? = null) : SchedulesIntent
     data class EditShift(val shift: Shift) : SchedulesIntent
     data class SelectEmployee(val employeeId: String) : SchedulesIntent
-    data class SelectDay(val day: CalendarDate) : SchedulesIntent
-    data class StartChange(val text: String) : SchedulesIntent
-    data class EndChange(val text: String) : SchedulesIntent
 
-    /** A null area is the usual area of the employee. */
-    data class SelectArea(val area: UserArea?) : SchedulesIntent
+    /** A new shift adds or takes out the day; a shift that is changed moves to it. */
+    data class ToggleDay(val day: CalendarDate) : SchedulesIntent
+    data class PickTime(val time: ShiftTime) : SchedulesIntent
+    data class TimeChosen(val minuteOfDay: Int) : SchedulesIntent
+    data object DismissTime : SchedulesIntent
+    data class SelectArea(val area: UserArea) : SchedulesIntent
     data object SaveShift : SchedulesIntent
     data object DeleteShift : SchedulesIntent
     data object ConfirmDelete : SchedulesIntent
@@ -129,12 +140,13 @@ class SchedulesViewModel(
             SchedulesIntent.NextWeek -> showWeek(_state.value.monday.plusDays(7))
             SchedulesIntent.ThisWeek -> showWeek(thisMonday)
             SchedulesIntent.Retry -> showWeek(_state.value.monday)
-            is SchedulesIntent.NewShift -> _state.update { it.copy(form = ShiftForm(day = intent.day ?: it.monday)) }
+            is SchedulesIntent.NewShift -> _state.update { it.copy(form = ShiftForm(days = setOfNotNull(intent.day))) }
             is SchedulesIntent.EditShift -> _state.update { it.copy(form = intent.shift.toForm()) }
-            is SchedulesIntent.SelectEmployee -> editForm { it.copy(employeeId = intent.employeeId) }
-            is SchedulesIntent.SelectDay -> editForm { it.copy(day = intent.day) }
-            is SchedulesIntent.StartChange -> editForm { it.copy(startText = intent.text.clockCharacters()) }
-            is SchedulesIntent.EndChange -> editForm { it.copy(endText = intent.text.clockCharacters()) }
+            is SchedulesIntent.SelectEmployee -> editForm { it.copy(employeeId = intent.employeeId, area = usualAreaOf(intent.employeeId)) }
+            is SchedulesIntent.ToggleDay -> editForm { it.withDay(intent.day) }
+            is SchedulesIntent.PickTime -> editForm { it.copy(pickingTime = intent.time) }
+            is SchedulesIntent.TimeChosen -> editForm { it.withTime(intent.minuteOfDay) }
+            SchedulesIntent.DismissTime -> editForm { it.copy(pickingTime = null) }
             is SchedulesIntent.SelectArea -> editForm { it.copy(area = intent.area) }
             SchedulesIntent.SaveShift -> save()
             SchedulesIntent.DeleteShift -> _state.update { if (it.form?.shiftId != null) it.copy(isConfirmingDelete = true) else it }
@@ -165,14 +177,26 @@ class SchedulesViewModel(
         return ShiftForm(
             shiftId = id,
             employeeId = employeeId,
-            day = draft.day,
-            startText = draft.startMinutes?.let(::formatClockTime).orEmpty(),
-            endText = draft.endMinutes?.let(::formatClockTime).orEmpty(),
-            area = area,
+            days = setOf(draft.day),
+            startMinutes = draft.startMinutes,
+            endMinutes = draft.endMinutes,
+            area = area ?: usualAreaOf(employeeId),
         )
     }
 
-    private fun String.clockCharacters() = filter { it.isDigit() || it == ':' }.take(MAX_TIME_LENGTH)
+    private fun usualAreaOf(employeeId: String?): UserArea? = _state.value.employees.firstOrNull { it.id == employeeId }?.area
+
+    private fun ShiftForm.withDay(day: CalendarDate): ShiftForm = when {
+        !isNew -> copy(days = setOf(day))
+        day in days -> copy(days = days - day)
+        else -> copy(days = days + day)
+    }
+
+    private fun ShiftForm.withTime(minuteOfDay: Int): ShiftForm = when (pickingTime) {
+        ShiftTime.START -> copy(startMinutes = minuteOfDay, pickingTime = null)
+        ShiftTime.END -> copy(endMinutes = minuteOfDay, pickingTime = null)
+        null -> this
+    }
 
     private fun editForm(change: (ShiftForm) -> ShiftForm) = _state.update { state ->
         state.form?.let { state.copy(form = change(it).copy(error = null)) } ?: state
@@ -182,7 +206,7 @@ class SchedulesViewModel(
     private fun save() {
         val form = _state.value.form ?: return
         work {
-            val error = saveShift(form.shiftId, form.toDraft()).exceptionOrNull()?.toScheduleError()
+            val error = saveShift(form.shiftId, form.toDrafts(usualAreaOf(form.employeeId))).exceptionOrNull()?.toScheduleError()
             if (error in FORM_ERRORS) {
                 _state.update { it.copy(form = it.form?.copy(error = error)) }
                 null
@@ -218,7 +242,6 @@ class SchedulesViewModel(
     private fun Throwable.toScheduleError(): ScheduleError = this as? ScheduleError ?: ScheduleError.Unknown
 
     private companion object {
-        const val MAX_TIME_LENGTH = 5
-        val FORM_ERRORS = setOf(ScheduleError.MissingEmployee, ScheduleError.InvalidTime, ScheduleError.EmptyShift)
+        val FORM_ERRORS = setOf(ScheduleError.MissingEmployee, ScheduleError.MissingDay, ScheduleError.InvalidTime, ScheduleError.EmptyShift)
     }
 }

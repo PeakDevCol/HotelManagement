@@ -14,7 +14,7 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.GuestRepository
 class SearchGuestsUseCase(
     private val guestRepository: GuestRepository,
 ) {
-    /** By name. Nothing is searched until a word has two letters. */
+    /** By name, document or phone. Nothing is searched until a word has two letters. */
     suspend operator fun invoke(query: String): Result<List<Guest>> {
         val key = guestSearchKeyFor(query) ?: return Result.success(emptyList())
         return guestRepository.search(key, SEARCH_LIMIT)

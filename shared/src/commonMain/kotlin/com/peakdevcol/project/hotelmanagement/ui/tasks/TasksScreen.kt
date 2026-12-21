@@ -26,8 +26,6 @@ import com.peakdevcol.project.hotelmanagement.resources.tasks_filter_all
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ScrollingChipRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
 import com.peakdevcol.project.hotelmanagement.resources.task_block_requested
-import com.peakdevcol.project.hotelmanagement.ui.main.DaysRangeDialog
-import com.peakdevcol.project.hotelmanagement.resources.task_block_pick_title
 import com.peakdevcol.project.hotelmanagement.resources.error_check_connection
 import com.peakdevcol.project.hotelmanagement.resources.nav_tasks
 import com.peakdevcol.project.hotelmanagement.resources.retry
@@ -54,6 +52,11 @@ import com.peakdevcol.project.hotelmanagement.ui.main.LocalWideWindow
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+import com.peakdevcol.project.hotelmanagement.resources.task_block_pick_from
+import com.peakdevcol.project.hotelmanagement.resources.task_block_pick_until
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.MAX_BLOCK_NIGHTS
+import com.peakdevcol.project.hotelmanagement.ui.main.DayDialog
 
 /**
  * RF-TAR-01: the open tasks, live, grouped by whether they are the employee's, free or someone
@@ -122,17 +125,22 @@ fun TasksContent(state: TasksState, onIntent: (TasksIntent) -> Unit, onBack: (()
     if (state.isViewingPhoto && photo != null) TaskPhotoViewer(photo = photo, onDismiss = { onIntent(TasksIntent.ClosePhoto) })
     val blockForm = state.form as? TaskForm.Block
     val today = state.today
-    if (state.isPickingBlockDates && blockForm != null && today != null) {
-        DaysRangeDialog(
-            firstDay = blockForm.stay.checkIn,
-            lastDay = blockForm.stay.checkOut,
-            onConfirm = { first, last -> onIntent(TasksIntent.BlockDatesChosen(first, last)) },
-            onDismiss = { onIntent(TasksIntent.DismissBlockDates) },
-            title = Res.string.task_block_pick_title,
-            firstSelectableDay = today,
-            differentDays = true,
-        )
-    }
+    val pickingDay = state.pickingBlockDay
+    if (pickingDay != null && blockForm != null && today != null) BlockDayDialog(blockForm, pickingDay, today, onIntent)
+}
+
+// Item 8 of the review of 2026-12-21: the first night from today, and the end from the night after it, up to 30 nights.
+@Composable
+private fun BlockDayDialog(form: TaskForm.Block, picking: BlockDay, today: CalendarDate, onIntent: (TasksIntent) -> Unit) {
+    val firstEnd = form.from.plusDays(1)
+    DayDialog(
+        day = if (picking == BlockDay.FROM) form.from else form.until ?: firstEnd,
+        title = if (picking == BlockDay.FROM) Res.string.task_block_pick_from else Res.string.task_block_pick_until,
+        onConfirm = { onIntent(TasksIntent.BlockDayChosen(it)) },
+        onDismiss = { onIntent(TasksIntent.DismissBlockDay) },
+        firstSelectableDay = if (picking == BlockDay.FROM) today else firstEnd,
+        lastSelectableDay = if (picking == BlockDay.FROM) null else form.from.plusDays(MAX_BLOCK_NIGHTS.toLong()),
+    )
 }
 
 @Composable

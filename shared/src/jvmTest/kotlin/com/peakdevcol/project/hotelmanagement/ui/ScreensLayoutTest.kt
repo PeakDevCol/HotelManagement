@@ -193,6 +193,9 @@ import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomsContent
 import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomsState
 import com.peakdevcol.project.hotelmanagement.ui.schedules.SchedulesContent
 import com.peakdevcol.project.hotelmanagement.ui.schedules.SchedulesState
+import com.peakdevcol.project.hotelmanagement.domain.model.ScheduleError
+import com.peakdevcol.project.hotelmanagement.ui.schedules.ShiftFormSheet
+import com.peakdevcol.project.hotelmanagement.ui.schedules.ShiftForm
 import com.peakdevcol.project.hotelmanagement.ui.settings.SettingsContent
 import com.peakdevcol.project.hotelmanagement.ui.settings.SettingsState
 import com.peakdevcol.project.hotelmanagement.domain.model.AvailableRoom
@@ -318,6 +321,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CleaningTypeSummary
 import com.peakdevcol.project.hotelmanagement.domain.model.CLEANING_REPORT_TYPES
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingAtClose
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingCleaning
+import com.peakdevcol.project.hotelmanagement.domain.model.BlockDays
 import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.CleaningReportContent
 import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.CleaningReportState
 import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.PendingDayFields
@@ -796,8 +800,8 @@ class ScreensLayoutTest {
                     HotelSettings(operationalDayStartMinutes = 360, hotelLatitude = 4.60971, hotelLongitude = -74.08175, zoneRadiusMeters = 2_000, updatedBy = "admin", updatedAt = now),
                     admin.fullName,
                 ),
-                hourText = "6",
-                minuteText = "00",
+                dayStartMinutes = 6 * 60,
+                backupSince = CalendarDate(2026, 11, 1),
                 showTimeError = true,
                 backupAvailable = true,
                 lastBackup = BackupSummary(filePath = "/Users/laura/Documentos/Respaldos del hotel/hotel-2026-11-20.json", documentCount = 1_284),
@@ -962,6 +966,25 @@ class ScreensLayoutTest {
         )
     }
 
+    @Test
+    fun scheduleNewShiftOnSeveralDays() = checkEveryFrame("nuevo turno de varios días") {
+        val monday = CalendarDate(2026, 11, 16)
+        EditorFrame {
+            ShiftFormSheet(
+                form = ShiftForm(
+                    employeeId = "admin",
+                    days = (0L until 6L).map { monday.plusDays(it) }.toSet(),
+                    startMinutes = 7 * 60,
+                    endMinutes = 17 * 60,
+                    area = UserArea.MANAGEMENT,
+                    error = ScheduleError.EmptyShift,
+                ),
+                state = SchedulesState(monday = monday, thisMonday = monday, isLoading = false, employees = listOf(admin.toEmployee(), luis.toEmployee(), ana.toEmployee())),
+                onIntent = {},
+            )
+        }
+    }
+
     // ---- Marcaciones (RF-ASI-05 to RF-ASI-08), long on purpose
 
     private fun bogota(text: String) = Instant.parse(bogotaInstant(text))
@@ -1051,7 +1074,7 @@ class ScreensLayoutTest {
                     employeeId = "luis",
                     record = forgottenExit,
                     shift = reviewData.shifts.last(),
-                    form = EditorForm.MarkTime(MarkKind.EXIT, "1400", reasonText = "Se le olvidó marcar la salida porque salió por la puerta del parqueadero de proveedores"),
+                    form = EditorForm.MarkTime(MarkKind.EXIT, 14 * 60, reasonText = "Se le olvidó marcar la salida porque salió por la puerta del parqueadero de proveedores"),
                     error = CorrectionError.Changed,
                 ),
                 state = reviewState,
@@ -1068,7 +1091,7 @@ class ScreensLayoutTest {
                     employeeId = "ana",
                     record = null,
                     shift = reviewData.shifts[1],
-                    form = EditorForm.Registration("06:00", "05:30"),
+                    form = EditorForm.Registration(6 * 60, 5 * 60 + 30),
                     error = CorrectionError.TooLong,
                 ),
                 state = reviewState,
@@ -1228,19 +1251,25 @@ class ScreensLayoutTest {
 
     @Test
     fun taskBlockForm() = checkEveryFrame("bloquear la habitación") {
-        val form = TaskForm.Block("doing", Stay(CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 31)), taken = takenNights, error = TaskError.NightsTaken(takenNights, requested = true))
+        val form = TaskForm.Block("doing", CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 31), taken = takenNights, error = TaskError.NightsTaken(takenNights, requested = true))
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(form = form), onIntent = {}) }
+    }
+
+    @Test
+    fun taskBlockFormWithNoEndDate() = checkEveryFrame("bloquear sin fecha de fin") {
+        val form = TaskForm.Block("doing", CalendarDate(2026, 12, 2), until = null, taken = takenNights, error = TaskError.NightsTaken(takenNights, requested = false))
         EditorFrame { TaskFormFields(form = form, state = tasksState.copy(form = form), onIntent = {}) }
     }
 
     @Test
     fun taskBlockFormWithWrongDays() = checkEveryFrame("bloquear con días inválidos") {
-        val form = TaskForm.Block("doing", Stay(CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 3)), error = TaskError.InvalidBlockDates)
+        val form = TaskForm.Block("doing", CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 3), error = TaskError.InvalidBlockDates)
         EditorFrame { TaskFormFields(form = form, state = tasksState.copy(form = form), onIntent = {}) }
     }
 
     @Test
     fun taskExtendBlockForm() = checkEveryFrame("ampliar el bloqueo") {
-        val listing = taskListings[0].copy(task = taskListings[0].task.copy(blockId = "block"), block = longBlock.copy(stay = Stay(CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 20))))
+        val listing = taskListings[0].copy(task = taskListings[0].task.copy(blockId = "block"), block = longBlock.copy(days = BlockDays(CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 20))))
         val form = TaskForm.ExtendBlock("doing", extraNights = 12, taken = takenNights.take(1), error = TaskError.NightsTaken(takenNights.take(1), requested = false))
         EditorFrame { TaskFormFields(form = form, state = tasksState.copy(board = TaskBoard(user = technicianUser, tasks = listOf(listing)), form = form), onIntent = {}) }
     }
@@ -1629,6 +1658,11 @@ class ScreensLayoutTest {
     }
 
     @Test
+    fun roomsAskingBeforeCancellingACleaning() = checkEveryFrame("habitaciones confirmando limpia a mano") {
+        RoomsContent(state = roomsState.copy(confirmingCleanRoomId = "r-101"), onIntent = {}, onBack = {})
+    }
+
+    @Test
     fun roomsOfAnEmployee() = checkEveryFrame("habitaciones de un empleado") {
         RoomsContent(state = RoomsState(isLoading = false, board = roomBoard.copy(inactiveRooms = emptyList(), canManage = false, canReceiveGuests = false), filter = RoomStatus.OCCUPIED), onIntent = {})
     }
@@ -1763,6 +1797,30 @@ class ScreensLayoutTest {
     @Test
     fun reservationsWithoutArrivalsSoon() = checkEveryFrame("reservas sin llegadas pronto") {
         ReservationsContent(state = ReservationsState(tab = ReservationsTab.UPCOMING, isLoading = false, laterLoad = LaterLoad.LOADING), onIntent = {})
+    }
+
+    @Test
+    fun reservationsCalendarWithABlockWithNoEndDate() = checkEveryFrame("calendario con bloqueo sin fecha de fin") {
+        val period = OccupancyPeriod.from(CalendarDate(2026, 12, 28), OccupancySpan.MONTH)
+        val room = freeRooms.last().room
+        val block = RoomBlock("open-block", room.id, BlockDays(CalendarDate(2026, 11, 2), until = null), longDamage, "doing", "carlos")
+        ReservationsContent(
+            state = ReservationsState(
+                tab = ReservationsTab.CALENDAR,
+                isLoading = false,
+                calendarToday = CalendarDate(2026, 12, 28),
+                calendarPeriod = period,
+                occupancy = OccupancyCalendar(period = period, rooms = listOf(OccupancyRoom(room, null, emptyList(), blocks = listOf(block)))),
+            ),
+            onIntent = {},
+        )
+    }
+
+    @Test
+    fun roomsWithABlockWithNoEndDate() = checkEveryFrame("habitación fuera de servicio sin fecha de fin") {
+        val room = Room("r-1310", 1_310, "suite", floor = 13, blockedSince = CalendarDate(2026, 11, 2))
+        val blocked = BoardRoom(room, null, block = RoomBlock("open-block", room.id, BlockDays(CalendarDate(2026, 11, 2), until = null), longDamage, "doing", "carlos"))
+        RoomsContent(state = roomsState.copy(board = roomBoard.copy(rooms = roomBoard.rooms + blocked), openRoomId = room.id), onIntent = {}, onBack = {})
     }
 
     @Test
@@ -1909,6 +1967,21 @@ class ScreensLayoutTest {
                 roomSearch = RoomSearch.Found(emptyList()),
                 guestQuery = "Ana María Rojas Restrepo de la Cruz",
                 guestSearch = GuestSearch.Found(listOf(longGuest, longGuest.copy(id = "g-2", documentType = null, documentNumber = null))),
+            ),
+            onIntent = {},
+            onBack = {},
+        )
+    }
+
+    @Test
+    fun newReservationWithTheLastGuests() = checkEveryFrame("nueva reserva con los últimos huéspedes") {
+        NewReservationContent(
+            state = NewReservationState(
+                isStarting = false,
+                today = CalendarDate(2026, 12, 28),
+                stay = longStay,
+                roomSearch = RoomSearch.Found(emptyList()),
+                recentGuests = listOf(longGuest, longGuest.copy(id = "g-2", documentType = null, documentNumber = null)),
             ),
             onIntent = {},
             onBack = {},

@@ -106,6 +106,8 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomCho
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TileGrid
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import androidx.compose.runtime.CompositionLocalProvider
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.LocalUsesPointer
 
 /**
  * RNF-18: every component of the design system, at the narrowest phone (320 dp), a common phone
@@ -184,6 +186,20 @@ class DesignSystemLayoutTest {
             QuantityStepper(quantity = 12, onIncrease = {}, onDecrease = {}, onRemove = {}, modifier = Modifier.fillMaxWidth())
             CountStepper(label = "Adultos que se quedan en la habitación", count = 1, onCountChange = {}, minimum = 1, maximum = 20)
             CountStepper(label = "Niños", count = 19, onCountChange = {}, maximum = 19)
+        }
+    }
+
+    @Test
+    fun filtersWithAMouseWrapInsteadOfScrolling() = checkEveryFrame("filtros con mouse") {
+        CompositionLocalProvider(LocalUsesPointer provides true) {
+            ScrollingChipRow {
+                MajesticChip(text = "Todos los pedidos de hoy", selected = true, onClick = {}, count = 128)
+                MajesticChip(text = "Míos", selected = false, onClick = {}, count = 3)
+                ChipGroupDivider()
+                MajesticChip(text = "En curso", selected = true, onClick = {}, count = 5)
+                MajesticChip(text = "Cerrados por cobrar", selected = false, onClick = {}, count = 2)
+                MajesticChip(text = "Pendientes de enviar", selected = false, onClick = {}, count = 14)
+            }
         }
     }
 

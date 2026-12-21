@@ -47,6 +47,8 @@ data class RoomsState(
     val isSaving: Boolean = false,
     /** The room being marked, so its button waits for the answer and is not touched twice. */
     val markingRoomId: String? = null,
+    /** Item 1 of the review of 2026-12-21: the room marked clean while a cleaning of it is pending, to confirm. */
+    val confirmingCleanRoomId: String? = null,
     /** RF-MAN-01 with decision 3A of M14: the room whose damage is being reported. */
     val reportRoomNumber: Int? = null,
     /** RF-LIM-07: the form to register a forgotten object of this room is open. */
@@ -83,6 +85,10 @@ sealed interface RoomsIntent {
 
     /** RF-HAB-03 with decision 5A. */
     data class MarkHousekeeping(val roomId: String, val housekeeping: Housekeeping) : RoomsIntent
+
+    /** Marks clean the room of [RoomsState.confirmingCleanRoomId] and cancels its pending cleaning. */
+    data object ConfirmClean : RoomsIntent
+    data object DismissClean : RoomsIntent
     data object ManageTypes : RoomsIntent
     data object AddRoom : RoomsIntent
     data class EditRoom(val roomId: String) : RoomsIntent
@@ -145,6 +151,8 @@ class RoomsViewModel(
             is RoomsIntent.OpenRoom -> _state.update { it.copy(openRoomId = intent.roomId) }
             RoomsIntent.CloseRoom -> _state.update { it.copy(openRoomId = null) }
             is RoomsIntent.MarkHousekeeping -> mark(intent.roomId, intent.housekeeping)
+            RoomsIntent.ConfirmClean -> confirmClean()
+            RoomsIntent.DismissClean -> _state.update { it.copy(confirmingCleanRoomId = null) }
             RoomsIntent.ManageTypes -> _effects.trySend(RoomsEffect.NavigateToRoomTypes)
             RoomsIntent.AddRoom -> addRoom()
             is RoomsIntent.EditRoom -> editRoom(intent.roomId)
@@ -207,19 +215,29 @@ class RoomsViewModel(
         }
     }
 
-    // The detail closes once marked, so a second touch never undoes what the first one did.
-    private fun mark(roomId: String, housekeeping: Housekeeping) {
+    // The detail closes once marked, so a second touch never undoes what the first one did. A
+    // pending cleaning is cancelled only after the administrator confirms it.
+    private fun mark(roomId: String, housekeeping: Housekeeping, cancelPendingCleaning: Boolean = false) {
         val current = _state.value
         if (current.markingRoomId != null) return
         val room = current.board.roomOf(roomId)?.room ?: return
-        _state.update { it.copy(markingRoomId = roomId) }
+        _state.update { it.copy(markingRoomId = roomId, confirmingCleanRoomId = null) }
         viewModelScope.launch {
-            val error = markHousekeeping(room, housekeeping).exceptionOrNull()?.let { it as? RoomError ?: RoomError.Unknown }
+            val error = markHousekeeping(room, housekeeping, cancelPendingCleaning).exceptionOrNull()?.let { it as? RoomError ?: RoomError.Unknown }
+            if (error == RoomError.PendingCleaning) {
+                _state.update { it.copy(markingRoomId = null, confirmingCleanRoomId = roomId) }
+                return@launch
+            }
             _state.update { state ->
                 state.copy(markingRoomId = null, openRoomId = state.openRoomId.takeUnless { error == null && it == roomId })
             }
             _effects.send(if (error == null) RoomsEffect.Marked(room.number, housekeeping) else RoomsEffect.Failed(error))
         }
+    }
+
+    private fun confirmClean() {
+        val roomId = _state.value.confirmingCleanRoomId ?: return
+        mark(roomId, Housekeeping.CLEAN, cancelPendingCleaning = true)
     }
 
     private fun addRoom() {

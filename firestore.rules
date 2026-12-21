@@ -743,7 +743,8 @@ service cloud.firestore {
       function isValidRoom(room) {
         return room.keys().hasAll(['number', 'roomTypeId', 'floor', 'occupancy', 'housekeeping', 'active'])
           && room.keys().hasOnly(['number', 'roomTypeId', 'floor', 'occupancy', 'housekeeping', 'expectedCheckOutDate',
-            'stayReservationId', 'active', 'housekeepingChangedBy', 'housekeepingChangedAt', 'housekeepingTaskId', 'deepCleaningSince', 'sheetsChangedOn'])
+            'stayReservationId', 'active', 'housekeepingChangedBy', 'housekeepingChangedAt', 'housekeepingTaskId', 'deepCleaningSince', 'sheetsChangedOn',
+            'blockedSince', 'openBlockId'])
           && room.number is int
           && room.number >= 1
           && room.number <= 9999
@@ -768,7 +769,9 @@ service cloud.firestore {
           && room.get('housekeepingChangedAt', null) == null
           && room.get('housekeepingTaskId', null) == null
           && room.get('deepCleaningSince', null) == null
-          && room.get('sheetsChangedOn', null) == null;
+          && room.get('sheetsChangedOn', null) == null
+          && room.get('blockedSince', null) == null
+          && room.get('openBlockId', null) == null;
       }
 
       // The number, the type, the floor and whether it is active; never the state.
@@ -782,14 +785,51 @@ service cloud.firestore {
       // rejected if the room changed meanwhile: occupied, or already marked.
       function isHousekeepingByHand() {
         let room = request.resource.data;
-        return room.diff(resource.data).affectedKeys().hasOnly(['housekeeping', 'housekeepingChangedBy', 'housekeepingChangedAt'])
+        return room.diff(resource.data).affectedKeys().hasOnly(['housekeeping', 'housekeepingChangedBy', 'housekeepingChangedAt', 'housekeepingTaskId'])
           && resource.data.occupancy == 'vacant'
           && resource.data.active == true
           && resource.data.housekeeping in ['dirty', 'clean']
           && room.housekeeping in ['dirty', 'clean']
           && room.housekeeping != resource.data.housekeeping
           && room.housekeepingChangedBy == request.auth.uid
-          && room.housekeepingChangedAt == request.time;
+          && room.housekeepingChangedAt == request.time
+          && (room.get('housekeepingTaskId', null) == resource.data.get('housekeepingTaskId', null) || pointsToItsNewCleaning(room));
+      }
+
+      // Item 1 of the review of 2026-12-21: left to be cleaned by hand, the room points to the
+      // cleaning created in the same write. The rule of RoomTasks checks that cleaning.
+      function pointsToItsNewCleaning(room) {
+        let taskPath = /databases/$(database)/documents/RoomTasks/$(room.housekeepingTaskId);
+        return room.housekeeping == 'dirty'
+          && room.housekeepingTaskId is string
+          && !exists(taskPath)
+          && existsAfter(taskPath);
+      }
+
+      // Item 8 of the review of 2026-12-21: a block with no end date holds no nights, so it marks
+      // its room in the same write that creates it, and its lift clears the mark.
+      function isOpenBlockChange() {
+        let before = resource.data;
+        let after = request.resource.data;
+        return after.diff(before).affectedKeys().hasOnly(['blockedSince', 'openBlockId'])
+          && (after.get('openBlockId', null) != null ? isMarkedByItsOpenBlock(before, after) : isFreedByItsOpenBlock(before, after));
+      }
+
+      function isMarkedByItsOpenBlock(before, after) {
+        let blockPath = /databases/$(database)/documents/RoomBlocks/$(after.openBlockId);
+        let block = getAfter(blockPath).data;
+        return before.get('openBlockId', null) == null
+          && !exists(blockPath)
+          && block.roomId == roomId
+          && block.active == true
+          && block.until == null
+          && after.blockedSince == block.from;
+      }
+
+      function isFreedByItsOpenBlock(before, after) {
+        return before.get('openBlockId', null) != null
+          && after.get('blockedSince', null) == null
+          && getAfter(/databases/$(database)/documents/RoomBlocks/$(before.openBlockId)).data.active == false;
       }
 
       // RF-LIM-03: a cleaning moves its room in the same write as its step: being cleaned while in
@@ -893,10 +933,12 @@ service cloud.firestore {
         ? isReceptionOrAdmin() && (resource.data.occupancy == 'vacant' ? isOccupiedByItsStay() : isVacatedByItsStay())
         : request.resource.data.get('expectedCheckOutDate', null) != resource.data.get('expectedCheckOutDate', null)
           ? isReceptionOrAdmin() && isFollowingItsStay()
-          : (isAdmin() && (isDataChange() || isHousekeepingByHand()))
-            // Every step of a cleaning signs the room with the time of the server, even when its state stays the same.
-            || (isActiveEmployee() && ('housekeepingChangedAt' in request.resource.data.diff(resource.data).affectedKeys()
-              ? isHousekeepingByItsTask() : isStartingToCount()));
+          : 'openBlockId' in request.resource.data.diff(resource.data).affectedKeys()
+            ? blocksRooms() && isOpenBlockChange()
+            : (isAdmin() && (isDataChange() || isHousekeepingByHand()))
+              // Every step of a cleaning signs the room with the time of the server, even when its state stays the same.
+              || (isActiveEmployee() && ('housekeepingChangedAt' in request.resource.data.diff(resource.data).affectedKeys()
+                ? isHousekeepingByItsTask() : isStartingToCount()));
       // A room is deactivated, never deleted: its reservations and tasks point to it.
       allow delete: if false;
     }
@@ -1292,7 +1334,14 @@ service cloud.firestore {
           && reservation.state in ['confirmed', 'checked_in']
           && night.date >= reservation.checkInDate
           && night.date < reservation.checkOutDate
-          && night.arrival == (night.date == reservation.checkInDate);
+          && night.arrival == (night.date == reservation.checkInDate)
+          && isBeforeAnOpenBlock(night);
+      }
+
+      // Item 8 of the review of 2026-12-21: a block with no end date refuses every night from its first one.
+      function isBeforeAnOpenBlock(night) {
+        let blockedSince = get(/databases/$(database)/documents/Rooms/$(night.roomId)).data.get('blockedSince', null);
+        return blockedSince == null || night.date < blockedSince;
       }
 
       // RF-RES-05 to RF-RES-07: a night is released in the same transaction as the change that
@@ -1407,6 +1456,26 @@ service cloud.firestore {
           && getAfter(roomPath).data.occupancy == 'vacant';
       }
 
+      // Item 1 of the review of 2026-12-21: an administrator who leaves a free and clean room to be
+      // cleaned by hand gives it a departure cleaning in the same write, which the room points to.
+      // The mark fails if someone marked the room first, so the cleaning is never created twice.
+      function isManualCleaningTask(task) {
+        let roomPath = /databases/$(database)/documents/Rooms/$(task.roomId);
+        let before = get(roomPath).data;
+        let after = getAfter(roomPath).data;
+        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'checklist'])
+          && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'checklist'])
+          && task.type == 'departure'
+          && isNewCleaning(task)
+          && isAdmin()
+          && before.occupancy == 'vacant'
+          && before.active == true
+          && before.housekeeping == 'clean'
+          && after.housekeeping == 'dirty'
+          && after.housekeepingChangedAt == request.time
+          && after.housekeepingTaskId == taskId;
+      }
+
       // RF-MAN-05 with decision 7A of M14: who finished a maintenance leaves its free room to be cleaned with a touch-up, in the same write.
       function isTouchUpTask(task) {
         let source = get(/databases/$(database)/documents/RoomTasks/$(task.sourceTaskId)).data;
@@ -1438,7 +1507,7 @@ service cloud.firestore {
 
       function isCleaningTask(task) {
         return task.type in ['stayover', 'deep'] ? isDailyCleaningTask(task)
-          : task.type == 'departure' ? isDepartureTask(task)
+          : task.type == 'departure' ? ('reservationId' in task ? isDepartureTask(task) : isManualCleaningTask(task))
           : isTouchUpTask(task);
       }
 
@@ -1725,7 +1794,8 @@ service cloud.firestore {
             && event.keys().hasOnly(['type', 'by', 'at', 'note', 'assignedTo', 'providerName', 'from', 'until'])
             && event.type in ['taken', 'started', 'returned', 'finished', 'cancelled', 'assigned', 'blocked', 'block_extended', 'unblocked', 'block_requested', 'photo_added', 'not_done', 'prioritized']
             && (event.type in ['blocked', 'block_extended', 'unblocked', 'block_requested']
-              ? isDay(event.get('from', null)) && isDay(event.get('until', null))
+              ? isDay(event.get('from', null))
+                && (isDay(event.get('until', null)) || (event.type in ['blocked', 'unblocked'] && event.get('until', null) == null))
               : event.get('from', null) == null && event.get('until', null) == null)
             && event.by == request.auth.uid
             && event.at == request.time
@@ -1802,12 +1872,14 @@ service cloud.firestore {
     // night to the morning it is free again, like a reservation. It is written in the same
     // transaction as its task and its nights, so it always says which task holds the room.
     match /RoomBlocks/{blockId} {
-      // From 1 to 30 nights. The app asks for today at least, with the operational day.
+      // From 1 to 30 nights, or with no end date (item 8 of the review of 2026-12-21). The app asks
+      // for today at least, with the operational day.
       function hasValidDays(block) {
         return isDay(block.from)
-          && isDay(block.until)
-          && block.until > block.from
-          && startOfDay(block.until) <= startOfDay(block.from) + duration.value(30, 'd');
+          && (block.until == null
+            || (isDay(block.until)
+              && block.until > block.from
+              && startOfDay(block.until) <= startOfDay(block.from) + duration.value(30, 'd')));
       }
 
       function isNewBlock(block) {
@@ -1823,7 +1895,9 @@ service cloud.firestore {
           && request.time < startOfDay(block.from) + duration.value(2, 'd')
           && get(/databases/$(database)/documents/Rooms/$(block.roomId)).data.active == true
           && task.roomId == block.roomId
-          && task.blockId == blockId;
+          && task.blockId == blockId
+          // A block with no end date holds no nights: its room says it is blocked, in the same write.
+          && (block.until != null || getAfter(/databases/$(database)/documents/Rooms/$(block.roomId)).data.get('openBlockId', null) == blockId);
       }
 
       function isSignedChange(fields) {
@@ -1839,6 +1913,7 @@ service cloud.firestore {
         let after = request.resource.data;
         return before.active == true
           && after.active == true
+          && before.until != null
           && after.until > before.until
           && hasValidDays(after)
           && isSignedChange(['until'])
@@ -1852,9 +1927,10 @@ service cloud.firestore {
         return before.active == true
           && after.active == false
           && isDay(after.until)
-          && after.until <= before.until
+          && (before.until == null || after.until <= before.until)
           && after.until >= before.from
           && isSignedChange(['active', 'until'])
+          && (before.until != null || getAfter(/databases/$(database)/documents/Rooms/$(before.roomId)).data.get('openBlockId', null) == null)
           && getAfter(/databases/$(database)/documents/RoomTasks/$(before.taskId)).data.get('blockId', null) == null;
       }
 

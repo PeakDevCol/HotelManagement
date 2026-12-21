@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.ui.currentorders
 
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
+import kotlin.time.Clock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderAction
@@ -52,6 +55,8 @@ sealed interface OrderDetailState {
 
     data class Loaded(
         val detail: OrderDetail,
+        /** To say "Hoy" or "Ayer" next to the time the order was created. */
+        val today: CalendarDate? = null,
         val isWorking: Boolean = false,
         /** The change of state waiting for its confirmation: close, reopen or cancel. */
         val dialog: OrderAction? = null,
@@ -114,6 +119,7 @@ class OrderDetailViewModel(
     private val chargeOrder: ChargeOrderUseCase,
     private val cancelOrder: CancelOrderUseCase,
     private val removeProductFromOrder: RemoveProductFromOrderUseCase,
+    private val clock: Clock = Clock.System,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<OrderDetailState>(OrderDetailState.Loading)
@@ -161,9 +167,11 @@ class OrderDetailViewModel(
     // A change coming from the server must not close what the employee is filling in.
     private fun OrderDetailState.showing(detail: OrderDetail?): OrderDetailState = when {
         detail == null -> OrderDetailState.NotFound
-        this is OrderDetailState.Loaded -> copy(detail = detail)
-        else -> OrderDetailState.Loaded(detail)
+        this is OrderDetailState.Loaded -> copy(detail = detail, today = today())
+        else -> OrderDetailState.Loaded(detail, today = today())
     }
+
+    private fun today(): CalendarDate = operationalDateOf(clock.now(), dayStartMinutes = 0)
 
     private fun askFor(action: OrderAction) = updateLoaded { state ->
         val offered = action in state.detail.availableActions && state.canChangeState

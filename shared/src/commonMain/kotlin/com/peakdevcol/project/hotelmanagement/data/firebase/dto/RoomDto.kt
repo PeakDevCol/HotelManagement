@@ -48,6 +48,9 @@ internal data class RoomDto(
     val deepCleaningSince: String? = null,
     /** Decision 3A of the second PR of M15, a day of Colombia. */
     val sheetsChangedOn: String? = null,
+    /** Item 8 of the review of 2026-12-21: the first night of the block with no end date, and that block. */
+    val blockedSince: String? = null,
+    val openBlockId: String? = null,
 )
 
 internal fun Room.toDto() = RoomDto(
@@ -75,6 +78,7 @@ internal fun RoomDto.toRoom(id: String) = Room(
     housekeepingChangedAt = (housekeepingChangedAt as? Timestamp)?.toInstant(),
     deepCleaningSince = deepCleaningSince?.let(CalendarDate::parse),
     sheetsChangedOn = sheetsChangedOn?.let(CalendarDate::parse),
+    blockedSince = blockedSince?.let(CalendarDate::parse),
 )
 
 internal fun Occupancy.code(): String = when (this) {

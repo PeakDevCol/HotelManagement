@@ -252,9 +252,8 @@
     <string name="settings_error">No se pudo cargar la configuración.</string>
     <string name="settings_day_start_title">Inicio del día operativo</string>
     <string name="settings_day_start_hint">Las ventas de la madrugada cuentan para el día anterior hasta esta hora. Escríbela en formato de 24 horas.</string>
-    <string name="settings_hour">Hora (0 a 23)</string>
-    <string name="settings_minute">Minutos (0 a 59)</string>
-    <string name="settings_time_error">Escribe una hora entre 0 y 23 y minutos entre 0 y 59.</string>
+    <string name="settings_hour">Hora de inicio</string>
+    <string name="settings_time_error">Elige la hora en que empieza el día.</string>
     <string name="settings_day_start_preview">Hoy el día operativo empieza a las %1$s</string>
     <string name="settings_last_change">Último cambio: %1$s, %2$s</string>
     <string name="settings_saved">Configuración guardada.</string>
@@ -263,9 +262,11 @@
     <string name="settings_backup_hint">Guarda en este computador una copia de todos los datos en un archivo. Se recomienda hacerlo cada mes.</string>
     <string name="settings_backup_only_desktop">El respaldo se hace desde la aplicación de escritorio.</string>
     <string name="settings_backup_date">Desde una fecha (opcional)</string>
-    <string name="settings_backup_date_hint">Pedidos, pagos, cierres de caja, turnos, marcaciones, reservas y noches desde ese día; lo demás va completo. Vacía, se copia todo.</string>
+    <string name="settings_backup_whole">Todo, desde el principio</string>
+    <string name="settings_backup_whole_again">Respaldar todo</string>
+    <string name="settings_backup_date_hint">Pedidos, pagos, cierres de caja, turnos, marcaciones, reservas y noches desde ese día; lo demás va completo. Sin fecha, se copia todo.</string>
     <string name="settings_backup_personal_data">El archivo trae los datos personales de los huéspedes. Guárdalo en un lugar seguro y no lo compartas (Ley 1581 de 2012).</string>
-    <string name="settings_backup_date_error">Escribe la fecha como año-mes-día, por ejemplo 2026-11-01, o déjala vacía.</string>
+    <string name="settings_backup_date_error">Elige otra fecha, o respalda todo.</string>
     <string name="settings_backup_export">Exportar respaldo</string>
     <string name="settings_backup_done">Respaldo guardado: %1$d documentos en %2$s</string>
     <string name="settings_backup_not_allowed">Solo un administrador puede hacer respaldos.</string>
@@ -461,6 +462,7 @@
         <item quantity="one">%1$d producto</item>
         <item quantity="other">%1$d productos</item>
     </plurals>
+    <string name="time_pick">Elegir hora</string>
     <string name="time_just_now">Hace un momento</string>
     <string name="time_minutes_ago">Hace %1$d min</string>
     <string name="time_hours_ago">Hace %1$d h %2$d min</string>
@@ -590,11 +592,15 @@
     <string name="schedule_error">No se pudo cargar el horario.</string>
     <string name="schedule_employee">Empleado</string>
     <string name="schedule_day">Día</string>
+    <string name="schedule_days">Días</string>
+    <string name="schedule_days_hint">Toca varios días para crear el mismo turno en todos.</string>
+    <string name="schedule_pick_start">Hora de inicio</string>
+    <string name="schedule_pick_end">Hora de fin</string>
     <string name="schedule_start">Inicio</string>
     <string name="schedule_end">Fin</string>
-    <string name="schedule_times_hint">En formato de 24 horas, por ejemplo 06:00 o 1830. Si el fin es antes del inicio, el turno termina al día siguiente.</string>
+    <string name="schedule_times_hint">Si el fin es antes del inicio, el turno termina al día siguiente.</string>
     <string name="schedule_area">Área del turno</string>
-    <string name="schedule_area_usual">La suya</string>
+    <string name="schedule_area_hint">Es el área del empleado. Cámbiala solo si en este turno cubre otra.</string>
     <string name="schedule_delete">Borrar turno</string>
     <string name="schedule_delete_title">¿Borrar el turno?</string>
     <string name="schedule_delete_message">El turno sale del horario. Las marcaciones que ya tenga no se borran.</string>
@@ -602,7 +608,8 @@
     <string name="schedule_saved">Turno guardado.</string>
     <string name="schedule_deleted">Turno borrado.</string>
     <string name="schedule_error_missing_employee">Elige el empleado.</string>
-    <string name="schedule_error_invalid_time">Escribe el inicio y el fin en formato de 24 horas, por ejemplo 06:00 o 18:30.</string>
+    <string name="schedule_error_missing_day">Elige al menos un día.</string>
+    <string name="schedule_error_invalid_time">Elige la hora de inicio y la de fin.</string>
     <string name="schedule_error_empty_shift">El fin debe ser distinto del inicio.</string>
     <string name="schedule_error_nothing_to_copy">La semana anterior no tiene turnos para copiar.</string>
     <string name="schedule_error_not_allowed">Solo un administrador puede cambiar los horarios.</string>
@@ -815,7 +822,7 @@
     <string name="editor_form_registration_title">Registrar entrada y salida</string>
     <string name="editor_registration_hint">El turno terminó sin marcaciones. La entrada y la salida quedan como puestas por el administrador, con el motivo.</string>
     <string name="editor_time">Hora</string>
-    <string name="editor_time_hint">En formato de 24 horas, como 07:30 o 18:00.</string>
+    <string name="editor_time_hint">Toca la hora para elegir otra.</string>
     <string name="editor_time_preview">Queda el %1$s</string>
     <string name="editor_registration_preview">Queda del %1$s al %2$s</string>
     <string name="editor_reason">Motivo</string>
@@ -871,7 +878,9 @@
     <string name="rooms_mark_clean">Marcar limpia</string>
     <string name="rooms_mark_clean_hint">Márcala cuando esté lista para el próximo huésped.</string>
     <string name="rooms_mark_dirty">Marcar por limpiar</string>
-    <string name="rooms_mark_dirty_hint">Si se marcó limpia por error, vuelve a ponerla por limpiar.</string>
+    <string name="rooms_mark_dirty_hint">Queda una limpieza pendiente para el equipo de limpieza, si no tiene una abierta.</string>
+    <string name="rooms_clean_pending_title">¿Marcarla limpia?</string>
+    <string name="rooms_clean_pending_message">Tiene una limpieza pendiente. Si la marcas limpia, esa limpieza se cancela con el motivo «Marcada limpia a mano».</string>
     <string name="rooms_occupied_hint">Queda por limpiar con el check-out.</string>
     <string name="rooms_inactive_hint">No aparece en el tablero. Para que vuelva, actívala.</string>
     <string name="rooms_marked_clean">Habitación %1$d marcada como limpia.</string>
@@ -986,7 +995,8 @@
     <string name="destination_rooms_failed">No se pudieron cargar las habitaciones ocupadas. Revisa la conexión y vuelve a abrir el destino.</string>
     <string name="room_picker_not_found_by_guest">Ninguna habitación ni huésped coincide con la búsqueda.</string>
     <string name="new_reservation_guest">Huésped</string>
-    <string name="new_reservation_guest_search">Buscar por nombre o documento</string>
+    <string name="new_reservation_guest_search">Buscar por nombre, documento o teléfono</string>
+    <string name="new_reservation_recent_guests">Últimos huéspedes</string>
     <string name="new_reservation_guest_not_found">Ningún huésped coincide. Créalo con su nombre y su teléfono.</string>
     <string name="new_reservation_guest_new">Nuevo huésped</string>
     <string name="new_reservation_guest_change">Cambiar</string>
@@ -1031,6 +1041,7 @@
     <string name="reservation_error_missing_room">Elige una habitación libre.</string>
     <string name="reservation_error_rate">La tarifa debe ser mayor que cero.</string>
     <string name="reservation_error_rate_not_allowed">Solo un administrador cambia la tarifa.</string>
+    <string name="reservation_error_room_out_of_service">Esta habitación está fuera de servicio desde el %1$s, sin fecha de fin. Elige otra.</string>
     <string name="reservation_error_nights_taken">Alguien reservó esta habitación para el %1$s mientras tanto. Elige otra.</string>
     <string name="reservation_error_no_session">Tu sesión se cerró. Inicia sesión de nuevo.</string>
     <string name="reservation_error_not_allowed">Solo recepción y los administradores hacen reservas.</string>
@@ -1343,13 +1354,18 @@
     <string name="room_status_maintenance">En mantenimiento</string>
     <string name="rooms_filter_maintenance">En mantenimiento</string>
     <string name="rooms_free_from">Libre desde el %1$s</string>
+    <string name="rooms_blocked_open">Fuera de servicio · sin fecha de fin</string>
     <string name="rooms_block_reason">En mantenimiento: %1$s</string>
     <string name="calendar_block_label">Mantenimiento</string>
     <string name="calendar_block_description">En mantenimiento, %1$s</string>
+    <string name="calendar_block_open_label">Fuera de servicio</string>
+    <string name="calendar_block_open_description">Fuera de servicio desde el %1$s, sin fecha de fin</string>
     <string name="task_block">Bloquear habitación</string>
     <string name="task_extend_block">Ampliar bloqueo</string>
     <string name="task_unblock">Levantar bloqueo</string>
     <string name="task_block_info">Bloqueada desde el %1$s. Libre otra vez el %2$s.</string>
+    <string name="task_block_info_open">Fuera de servicio desde el %1$s, sin fecha de fin. Nadie puede reservarla hasta que se levante el bloqueo.</string>
+    <string name="task_block_days_open">desde el %1$s, sin fecha de fin</string>
     <string name="task_block_pending">Bloqueo pendiente</string>
     <string name="task_blocked">Habitación bloqueada</string>
     <string name="task_block_request">Bloqueo pendiente desde el %1$s hasta el %2$s: hay noches ocupadas. Recepción mueve a los huéspedes y bloquea.</string>
@@ -1359,8 +1375,16 @@
         <item quantity="one">%1$d noche</item>
         <item quantity="other">%1$d noches</item>
     </plurals>
-    <string name="task_block_pick">Cambiar fechas</string>
-    <string name="task_block_pick_title">Noches en mantenimiento</string>
+    <string name="task_block_from">Desde</string>
+    <string name="task_block_until">Hasta</string>
+    <string name="task_block_until_day">Libre otra vez el %1$s</string>
+    <string name="task_block_one_night">1 noche</string>
+    <string name="task_block_one_week">1 semana</string>
+    <string name="task_block_one_month">1 mes</string>
+    <string name="task_block_open_ended">Sin fecha de fin</string>
+    <string name="task_block_open_warning">Sin fecha de fin: la habitación queda fuera de servicio y nadie puede reservarla hasta que se levante el bloqueo.</string>
+    <string name="task_block_pick_from">Primera noche bloqueada</string>
+    <string name="task_block_pick_until">Día en que vuelve a estar libre</string>
     <string name="task_block_hint">Nadie podrá reservar esas noches. Bloquear necesita conexión.</string>
     <string name="task_extend_title">Ampliar el bloqueo</string>
     <string name="task_extend_nights">Noches más</string>
@@ -1526,6 +1550,7 @@
     <string name="task_prioritize">Marcar urgente</string>
     <string name="task_done_prioritize">La limpieza de la habitación %1$d quedó urgente</string>
     <string name="task_origin_departure">Salida del huésped</string>
+    <string name="task_origin_by_hand">Marcada por limpiar a mano</string>
     <string name="task_origin_touch_up">Después de un mantenimiento</string>
     <string name="task_origin_from_day">Quedó del %1$s</string>
     <string name="task_origin_day">Del %1$s</string>

@@ -82,7 +82,6 @@ import com.peakdevcol.project.hotelmanagement.resources.settings_last_change
 import com.peakdevcol.project.hotelmanagement.resources.settings_late_tolerance
 import com.peakdevcol.project.hotelmanagement.resources.settings_marking_title
 import com.peakdevcol.project.hotelmanagement.resources.settings_max_open_hours
-import com.peakdevcol.project.hotelmanagement.resources.settings_minute
 import com.peakdevcol.project.hotelmanagement.resources.settings_not_allowed
 import com.peakdevcol.project.hotelmanagement.resources.settings_saved
 import com.peakdevcol.project.hotelmanagement.resources.settings_time_error
@@ -112,6 +111,13 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+import com.peakdevcol.project.hotelmanagement.domain.model.formatCalendarDate
+import com.peakdevcol.project.hotelmanagement.resources.settings_backup_whole
+import com.peakdevcol.project.hotelmanagement.resources.settings_backup_whole_again
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FieldLabel
+import com.peakdevcol.project.hotelmanagement.ui.main.DayDialog
+import com.peakdevcol.project.hotelmanagement.ui.main.TimeButton
+import com.peakdevcol.project.hotelmanagement.ui.main.TimeDialog
 
 /** RF-EMP-06, RF-EMP-07, RF-ASI-10 and RF-ASI-11: the parameters of the hotel and the manual backup. */
 @Composable
@@ -182,20 +188,19 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, on
 private fun OperationalDayStart(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
     val detail = state.detail ?: return
     SectionCard(title = stringResource(Res.string.settings_day_start_title), help = stringResource(Res.string.settings_day_start_hint)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3)) {
-            TimeField(
-                value = state.hourText,
-                label = stringResource(Res.string.settings_hour),
-                onChange = { onIntent(SettingsIntent.HourChange(it)) },
-                hasError = state.showTimeError,
-                modifier = Modifier.weight(1f),
-            )
-            TimeField(
-                value = state.minuteText,
-                label = stringResource(Res.string.settings_minute),
-                onChange = { onIntent(SettingsIntent.MinuteChange(it)) },
-                hasError = state.showTimeError,
-                modifier = Modifier.weight(1f),
+        TimeButton(
+            label = stringResource(Res.string.settings_hour),
+            minuteOfDay = state.dayStartMinutes,
+            onClick = { onIntent(SettingsIntent.PickDayStart) },
+            hasError = state.showTimeError,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (state.isPickingDayStart) {
+            TimeDialog(
+                minuteOfDay = state.dayStartMinutes ?: detail.settings.operationalDayStartMinutes,
+                title = Res.string.settings_day_start_title,
+                onConfirm = { onIntent(SettingsIntent.DayStartChosen(it)) },
+                onDismiss = { onIntent(SettingsIntent.DismissDayStart) },
             )
         }
         if (state.showTimeError) {
@@ -222,10 +227,6 @@ private fun OperationalDayStart(state: SettingsState, onIntent: (SettingsIntent)
         )
     }
 }
-
-@Composable
-private fun TimeField(value: String, label: String, onChange: (String) -> Unit, hasError: Boolean, modifier: Modifier) =
-    NumberField(value = value, label = label, onChange = onChange, hasError = hasError, modifier = modifier)
 
 @Composable
 private fun NumberField(value: String, label: String, onChange: (String) -> Unit, hasError: Boolean, modifier: Modifier) {
@@ -412,6 +413,39 @@ private fun NavigationRow(title: String, subtitle: String, icon: DrawableResourc
     )
 }
 
+/** The first day of the backup, chosen on a calendar, or none for a whole one. */
+@Composable
+private fun BackupSince(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
+        FieldLabel(text = stringResource(Res.string.settings_backup_date))
+        MajesticButton(
+            text = state.backupSince?.let(::formatCalendarDate) ?: stringResource(Res.string.settings_backup_whole),
+            onClick = { onIntent(SettingsIntent.PickBackupDate) },
+            style = if (state.showBackupDateError) ButtonStyle.DangerOutline else ButtonStyle.Outline,
+            icon = MajesticIcons.calendar,
+            enabled = !state.isWorking,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = stringResource(if (state.showBackupDateError) Res.string.settings_backup_date_error else Res.string.settings_backup_date_hint),
+            style = MajesticTheme.typography.caption,
+            color = if (state.showBackupDateError) MajesticTheme.colors.danger else MajesticTheme.colors.inkMuted,
+        )
+        if (state.backupSince != null) {
+            MajesticButton(text = stringResource(Res.string.settings_backup_whole_again), onClick = { onIntent(SettingsIntent.ClearBackupDate) }, style = ButtonStyle.Text, enabled = !state.isWorking)
+        }
+    }
+    val pickerDay = state.backupSince ?: state.today
+    if (state.isPickingBackupDate && pickerDay != null) {
+        DayDialog(
+            day = pickerDay,
+            title = Res.string.settings_backup_date,
+            onConfirm = { onIntent(SettingsIntent.BackupDateChosen(it)) },
+            onDismiss = { onIntent(SettingsIntent.DismissBackupDate) },
+        )
+    }
+}
+
 /** RF-EMP-07: the backup is written by the desktop app. */
 @Composable
 private fun Backup(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
@@ -422,15 +456,7 @@ private fun Backup(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
         if (!state.backupAvailable) return@SectionCard
         // Decision 6A of M11 and RNF-14: the file has the data of the guests.
         Banner(tone = BannerTone.Warning, icon = MajesticIcons.warning, message = stringResource(Res.string.settings_backup_personal_data))
-        MajesticTextField(
-            value = state.backupSinceText,
-            onValueChange = { onIntent(SettingsIntent.BackupSinceChange(it)) },
-            label = stringResource(Res.string.settings_backup_date),
-            placeholder = BACKUP_DATE_EXAMPLE,
-            help = stringResource(Res.string.settings_backup_date_hint),
-            error = if (state.showBackupDateError) stringResource(Res.string.settings_backup_date_error) else null,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        BackupSince(state = state, onIntent = onIntent)
         MajesticButton(
             text = stringResource(Res.string.settings_backup_export),
             onClick = { onIntent(SettingsIntent.ExportBackup) },
@@ -446,7 +472,6 @@ private fun Backup(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
     }
 }
 
-private const val BACKUP_DATE_EXAMPLE = "2026-11-01"
 
 private suspend fun SettingsEffect.message(): String? = when (this) {
     SettingsEffect.NavigateToHotelZone, SettingsEffect.NavigateToDevices, SettingsEffect.NavigateToChecklists -> null

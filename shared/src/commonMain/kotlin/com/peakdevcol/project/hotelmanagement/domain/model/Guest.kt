@@ -108,9 +108,9 @@ private fun wordsOf(text: String): List<String> =
     text.searchable().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
 
 /**
- * RF-RES-01: what a search by name or document finds the guest by. Firestore has no text search,
- * so each word of the name is stored with each of its beginnings, from two letters, and the
- * document whole: "Ana Rojas" is found by "an", "ana", "ro", "roj"…
+ * RF-RES-01: what a search by name, document or phone finds the guest by. Firestore has no text
+ * search, so each word of the name is stored with each of its beginnings, from two letters, and
+ * the document and the phone whole: "Ana Rojas" is found by "an", "ana", "ro", "roj"…
  */
 val Guest.searchKeys: List<String>
     get() {
@@ -119,13 +119,27 @@ val Guest.searchKeys: List<String>
             (MIN_SEARCH_KEY_LENGTH..longest.length).map { length -> longest.take(length) }
         }
         val documentKey = documentNumber?.searchable()
-        return (nameKeys + listOfNotNull(documentKey)).distinct()
+        return (nameKeys + listOfNotNull(documentKey) + phoneKeys).distinct()
     }
 
 /**
+ * The digits of the phone, and also its last ten when it has more: a Colombian number written with
+ * its country code, "+57 300 123 4567", is found by "3001234567" too.
+ */
+private val Guest.phoneKeys: List<String>
+    get() {
+        val digits = phone.filter(Char::isDigit)
+        if (digits.length < MIN_PHONE_KEY_LENGTH) return emptyList()
+        return listOf(digits, digits.takeLast(NATIONAL_PHONE_LENGTH)).distinct()
+    }
+
+private const val MIN_PHONE_KEY_LENGTH = 7
+private const val NATIONAL_PHONE_LENGTH = 10
+
+/**
  * The one key a search asks Firestore for. Names have no digits, so a query with digits is a
- * document, compared whole even if it was typed with dots; otherwise, the longest word typed,
- * which narrows the most. Null when nothing typed is long enough to search.
+ * document or a phone, compared whole even if it was typed with dots or spaces; otherwise, the
+ * longest word typed, which narrows the most. Null when nothing typed is long enough to search.
  */
 fun guestSearchKeyFor(query: String): String? {
     val key = if (query.any(Char::isDigit)) {
@@ -136,12 +150,12 @@ fun guestSearchKeyFor(query: String): String? {
     return key?.takeIf { it.length >= MIN_SEARCH_KEY_LENGTH }
 }
 
-/** Whether every word typed starts a word of the name, or the whole query is the document. */
+/** Whether every word typed starts a word of the name, or the whole query is the document or the phone. */
 fun Guest.matches(query: String): Boolean {
     val typed = wordsOf(query)
     if (typed.isEmpty()) return false
-    val document = documentNumber?.searchable()
-    if (document != null && normalizeDocumentNumber(query).searchable() == document) return true
+    val number = normalizeDocumentNumber(query).searchable()
+    if (number == documentNumber?.searchable() || number in phoneKeys) return true
     val nameWords = wordsOf(fullName)
     return typed.all { word -> nameWords.any { it.startsWith(word) } }
 }

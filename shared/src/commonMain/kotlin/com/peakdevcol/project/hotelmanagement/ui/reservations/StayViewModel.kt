@@ -405,7 +405,7 @@ class StayViewModel(
         )
     }
 
-    private val ReservationError.takesTheRoom: Boolean get() = this is ReservationError.NightsTaken || this is ReservationError.RoomNotReady
+    private val ReservationError.takesTheRoom: Boolean get() = takesAnotherRoom || this is ReservationError.RoomNotReady
 
     private fun save(
         action: suspend () -> Result<Reservation>,

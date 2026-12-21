@@ -18,6 +18,9 @@ interface GuestRepository {
     /** The guest with [guestId], or null when it does not exist. */
     suspend fun guest(guestId: String): Result<Guest?>
 
+    /** The last [limit] guests created, the newest first. */
+    suspend fun recent(limit: Int): Result<List<Guest>>
+
     suspend fun create(guest: Guest, createdBy: String): Result<Unit>
 
     /** Changes what the reception types, never the authorization of the data, which the check-in records. */
@@ -135,6 +138,9 @@ interface RoomNightRepository {
 
     /** The nights of [roomId] held from [from] until the night before [until], read from the server. */
     suspend fun nightsOfRoomBetween(roomId: String, from: CalendarDate, until: CalendarDate): Result<List<RoomNight>>
+
+    /** Item 8 of the review of 2026-12-21: every night of [roomId] held from [from] on, read from the server. */
+    suspend fun nightsOfRoomFrom(roomId: String, from: CalendarDate): Result<List<RoomNight>>
 
     /** RF-LIM-02: the first nights of the stays that arrive on [date], live: few, and only that day. */
     fun observeArrivals(date: CalendarDate): Flow<List<RoomNight>>

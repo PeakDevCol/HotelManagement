@@ -17,6 +17,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.shift
 import com.peakdevcol.project.hotelmanagement.ui.schedules.SchedulesEffect
 import com.peakdevcol.project.hotelmanagement.ui.schedules.SchedulesIntent
 import com.peakdevcol.project.hotelmanagement.ui.schedules.SchedulesViewModel
+import com.peakdevcol.project.hotelmanagement.ui.schedules.ShiftTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -79,36 +80,72 @@ class SchedulesViewModelTest : MainDispatcherTest() {
     }
 
     @Test
-    fun createsAShiftOnTheDayItCameFrom() = runTest {
+    fun createsAShiftOnTheDayItCameFromWithTheAreaOfTheEmployee() = runTest {
         val viewModel = viewModel()
         val friday = CalendarDate(2026, 11, 20)
 
         viewModel.onIntent(SchedulesIntent.NewShift(friday))
         viewModel.onIntent(SchedulesIntent.SelectEmployee("ana"))
-        viewModel.onIntent(SchedulesIntent.StartChange("22:00"))
-        viewModel.onIntent(SchedulesIntent.EndChange("0600"))
-        viewModel.onIntent(SchedulesIntent.SelectArea(UserArea.RECEPTION))
+        assertEquals(UserArea.SERVICE, viewModel.state.value.form?.area)
+        chooseTimes(viewModel, start = 22 * 60, end = 6 * 60)
         viewModel.onIntent(SchedulesIntent.SaveShift)
 
         assertNull(viewModel.state.value.form)
         assertEquals(SchedulesEffect.Saved, viewModel.effects.first())
         val created = viewModel.state.value.days.first { it.date == friday }.shifts.single().shift
         assertEquals(Instant.parse("2026-11-21T11:00:00Z"), created.endAt)
-        assertEquals(UserArea.RECEPTION, created.area)
+        // The usual area is not stored: the shift follows the profile of the employee.
+        assertNull(created.area)
     }
 
     @Test
-    fun aWrongTimeKeepsTheFormOpenWithItsError() {
+    fun createsTheSameShiftOnSeveralDaysInAnotherArea() = runTest {
+        val viewModel = viewModel()
+        val monday = CalendarDate(2026, 11, 16)
+
+        viewModel.onIntent(SchedulesIntent.NewShift())
+        viewModel.onIntent(SchedulesIntent.SelectEmployee("ana"))
+        (0L until 6L).forEach { viewModel.onIntent(SchedulesIntent.ToggleDay(monday.plusDays(it))) }
+        viewModel.onIntent(SchedulesIntent.ToggleDay(monday.plusDays(2)))
+        viewModel.onIntent(SchedulesIntent.SelectArea(UserArea.RECEPTION))
+        chooseTimes(viewModel, start = 7 * 60, end = 17 * 60)
+        viewModel.onIntent(SchedulesIntent.SaveShift)
+
+        assertEquals(SchedulesEffect.Saved, viewModel.effects.first())
+        val created = shifts.shifts.value.filter { it.area == UserArea.RECEPTION }
+        assertEquals(5, created.size)
+        assertEquals(Instant.parse("2026-11-16T12:00:00Z"), created.minOf { it.startAt })
+    }
+
+    @Test
+    fun aMissingDayOrTimeKeepsTheFormOpenWithItsError() {
         val viewModel = viewModel()
         viewModel.onIntent(SchedulesIntent.NewShift())
         viewModel.onIntent(SchedulesIntent.SelectEmployee("ana"))
-        viewModel.onIntent(SchedulesIntent.StartChange("25:00"))
-        viewModel.onIntent(SchedulesIntent.EndChange("06:00"))
+        chooseTimes(viewModel, start = 6 * 60, end = 14 * 60)
 
         viewModel.onIntent(SchedulesIntent.SaveShift)
+        assertEquals(ScheduleError.MissingDay, viewModel.state.value.form?.error)
 
+        viewModel.onIntent(SchedulesIntent.NewShift(CalendarDate(2026, 11, 18)))
+        viewModel.onIntent(SchedulesIntent.SelectEmployee("ana"))
+        viewModel.onIntent(SchedulesIntent.SaveShift)
         assertEquals(ScheduleError.InvalidTime, viewModel.state.value.form?.error)
         assertEquals(3, shifts.shifts.value.size)
+    }
+
+    @Test
+    fun aTimeDialogThatIsDismissedChangesNothing() {
+        val viewModel = viewModel()
+        viewModel.onIntent(SchedulesIntent.NewShift())
+
+        viewModel.onIntent(SchedulesIntent.PickTime(ShiftTime.START))
+        assertEquals(ShiftTime.START, viewModel.state.value.form?.pickingTime)
+        viewModel.onIntent(SchedulesIntent.DismissTime)
+
+        val form = assertNotNull(viewModel.state.value.form)
+        assertNull(form.pickingTime)
+        assertNull(form.startMinutes)
     }
 
     @Test
@@ -118,8 +155,12 @@ class SchedulesViewModelTest : MainDispatcherTest() {
 
         viewModel.onIntent(SchedulesIntent.EditShift(morning))
         val form = assertNotNull(viewModel.state.value.form)
-        assertEquals("06:00", form.startText)
-        assertEquals("14:00", form.endText)
+        assertEquals(6 * 60, form.startMinutes)
+        assertEquals(14 * 60, form.endMinutes)
+        assertEquals(UserArea.SERVICE, form.area)
+        // A shift that is changed stays on one day.
+        viewModel.onIntent(SchedulesIntent.ToggleDay(CalendarDate(2026, 11, 17)))
+        assertEquals(setOf(CalendarDate(2026, 11, 17)), viewModel.state.value.form?.days)
 
         viewModel.onIntent(SchedulesIntent.DeleteShift)
         assertTrue(viewModel.state.value.isConfirmingDelete)
@@ -128,6 +169,13 @@ class SchedulesViewModelTest : MainDispatcherTest() {
         assertEquals(SchedulesEffect.Deleted, viewModel.effects.first())
         assertFalse(shifts.shifts.value.any { it.id == "morning" })
         assertEquals(0, viewModel.state.value.overlapCount)
+    }
+
+    private fun chooseTimes(viewModel: SchedulesViewModel, start: Int, end: Int) {
+        viewModel.onIntent(SchedulesIntent.PickTime(ShiftTime.START))
+        viewModel.onIntent(SchedulesIntent.TimeChosen(start))
+        viewModel.onIntent(SchedulesIntent.PickTime(ShiftTime.END))
+        viewModel.onIntent(SchedulesIntent.TimeChosen(end))
     }
 
     @Test

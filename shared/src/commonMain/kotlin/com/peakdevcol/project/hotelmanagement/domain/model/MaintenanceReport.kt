@@ -122,8 +122,8 @@ private fun blockedNights(month: ReportMonth, blocks: List<RoomBlock>, rooms: Li
 }
 
 private fun RoomBlock.nightsIn(month: ReportMonth): Int {
-    val first = maxOf(stay.checkIn, month.firstDay)
-    val end = minOf(stay.checkOut, month.endDay)
+    val first = maxOf(days.from, month.firstDay)
+    val end = days.until?.let { minOf(it, month.endDay) } ?: month.endDay
     return (end.epochDay - first.epochDay).toInt().coerceAtLeast(0)
 }
 

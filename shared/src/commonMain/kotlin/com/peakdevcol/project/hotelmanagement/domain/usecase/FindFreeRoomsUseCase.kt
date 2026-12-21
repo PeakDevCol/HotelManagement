@@ -41,7 +41,7 @@ class FindFreeRoomsUseCase(
         val rooms = roomRepository.observeRooms().first()
         val typeBefore = changing?.let { reservation -> rooms.firstOrNull { it.id == reservation.roomId }?.roomTypeId }
         val free = rooms
-            .filter { room -> room.active && room.id !in heldRooms }
+            .filter { room -> room.active && room.id !in heldRooms && !room.isBlockedDuring(stay) }
             .mapNotNull { room ->
                 val type = types[room.roomTypeId] ?: return@mapNotNull null
                 AvailableRoom(room = room, type = type, nightlyRate = nightlyRateIn(type, changing, typeBefore), taxRate = taxes.rateOf(type))

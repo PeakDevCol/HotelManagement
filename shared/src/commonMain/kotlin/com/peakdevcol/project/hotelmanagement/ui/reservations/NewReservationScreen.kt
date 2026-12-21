@@ -111,6 +111,7 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import com.peakdevcol.project.hotelmanagement.resources.new_reservation_recent_guests
 
 /**
  * RF-RES-01 to RF-RES-03: a new reservation, from the days and the people to the guest, or from a
@@ -337,7 +338,10 @@ private fun roomSummary(state: NewReservationState): String {
 @Composable
 private fun freeRoomsText(count: Int): String = pluralStringResource(Res.plurals.new_reservation_free_rooms, count, count)
 
-/** RF-RES-01: the guest is searched by name or document, or created with the name and the phone (decision 5A). */
+/**
+ * RF-RES-01: the guest is chosen among the last ones created, searched by name, document or phone,
+ * or created with the name and the phone (decision 5A).
+ */
 @Composable
 private fun GuestChoice(state: NewReservationState, onIntent: (NewReservationIntent) -> Unit) {
     val guest = state.guest
@@ -352,23 +356,16 @@ private fun GuestChoice(state: NewReservationState, onIntent: (NewReservationInt
         modifier = Modifier.fillMaxWidth(),
     )
     when (val search = state.guestSearch) {
-        GuestSearch.Idle -> Unit
+        GuestSearch.Idle -> if (state.guestQuery.isBlank() && state.recentGuests.isNotEmpty()) {
+            FieldLabel(text = stringResource(Res.string.new_reservation_recent_guests))
+            GuestRows(guests = state.recentGuests, onIntent = onIntent)
+        }
         GuestSearch.Searching -> MajesticLoading(Modifier.fillMaxWidth().height(MajesticSizes.controlLarge))
         is GuestSearch.Failed -> Banner(tone = BannerTone.Danger, message = stringResource(search.error.message()))
         is GuestSearch.Found -> if (search.guests.isEmpty()) {
             Hint(stringResource(Res.string.new_reservation_guest_not_found))
         } else {
-            ListGroup {
-                search.guests.forEachIndexed { index, found ->
-                    if (index > 0) ListDivider()
-                    ListRow(
-                        title = found.fullName,
-                        subtitle = found.identityLabel(),
-                        leading = { Avatar(initials = initialsOf(found.fullName)) },
-                        onClick = { onIntent(NewReservationIntent.SelectGuest(found.id)) },
-                    )
-                }
-            }
+            GuestRows(guests = search.guests, onIntent = onIntent)
         }
     }
     MajesticButton(
@@ -378,6 +375,21 @@ private fun GuestChoice(state: NewReservationState, onIntent: (NewReservationInt
         icon = MajesticIcons.add,
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+@Composable
+private fun GuestRows(guests: List<Guest>, onIntent: (NewReservationIntent) -> Unit) {
+    ListGroup {
+        guests.forEachIndexed { index, found ->
+            if (index > 0) ListDivider()
+            ListRow(
+                title = found.fullName,
+                subtitle = found.identityLabel(),
+                leading = { Avatar(initials = initialsOf(found.fullName)) },
+                onClick = { onIntent(NewReservationIntent.SelectGuest(found.id)) },
+            )
+        }
+    }
 }
 
 // Decision 2A of the second PR of M11: the guest of a reservation being changed stays.

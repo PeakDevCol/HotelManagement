@@ -140,6 +140,12 @@ sealed class ReservationError(message: String) : Exception(message) {
     /** RF-RES-03: someone else reserved one of these nights in the meantime. */
     data class NightsTaken(val nights: List<CalendarDate>) : ReservationError("Some nights are no longer free")
 
+    /** RF-MAN-03: the room is out of service from [since], with no end date. */
+    data class RoomOutOfService(val since: CalendarDate) : ReservationError("The room is out of service")
+
+    /** The chosen room cannot take the stay any more: the screen looks for another. */
+    val takesAnotherRoom: Boolean get() = this is NightsTaken || this is RoomOutOfService
+
     /** Someone else changed, cancelled or checked in the reservation in the meantime. */
     data object Changed : ReservationError("The reservation changed in the meantime")
 

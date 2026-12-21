@@ -58,7 +58,12 @@ data class Room(
     val deepCleaningSince: CalendarDate? = null,
     /** Decision 3A of the second PR of M15: the day its sheets were changed last, or the day the app started counting for it. */
     val sheetsChangedOn: CalendarDate? = null,
-)
+    /** Item 8 of the review of 2026-12-21: the first night of its block with no end date, while it lasts. */
+    val blockedSince: CalendarDate? = null,
+) {
+    /** Whether a block with no end date holds some night of [stay]. */
+    fun isBlockedDuring(stay: Stay): Boolean = blockedSince != null && blockedSince < stay.checkOut
+}
 
 /**
  * RF-HAB-04: the one state the board shows for a room (section 6.8, P31), in the order of its life:
@@ -107,6 +112,9 @@ sealed class RoomError(message: String) : Exception(message) {
 
     /** The room is no longer as the employee saw it, for example because someone else marked it. */
     data object Changed : RoomError("The room changed in the meantime")
+
+    /** Item 1 of the review of 2026-12-21: marking it clean cancels a pending cleaning, so it is confirmed first. */
+    data object PendingCleaning : RoomError("The room has a pending cleaning")
     data object NotFound : RoomError("It no longer exists")
     data object NoSession : RoomError("There is no session")
     data object NotAllowed : RoomError("Only an administrator changes the rooms")

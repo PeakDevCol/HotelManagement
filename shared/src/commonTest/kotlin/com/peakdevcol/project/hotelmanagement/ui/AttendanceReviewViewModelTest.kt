@@ -152,9 +152,11 @@ class AttendanceReviewViewModelTest : MainDispatcherTest() {
         val viewModel = viewModel()
         viewModel.onIntent(AttendanceReviewIntent.OpenRecord("a-1"))
         viewModel.onIntent(AttendanceReviewIntent.EditTime(MarkKind.ENTRY))
-        assertEquals(EditorForm.MarkTime(MarkKind.ENTRY, "07:02"), viewModel.state.value.editor?.form)
+        assertEquals(EditorForm.MarkTime(MarkKind.ENTRY, 7 * 60 + 2), viewModel.state.value.editor?.form)
 
-        viewModel.onIntent(AttendanceReviewIntent.TimeChange("0700"))
+        viewModel.onIntent(AttendanceReviewIntent.PickTime(MarkKind.ENTRY))
+        viewModel.onIntent(AttendanceReviewIntent.TimeChosen(7 * 60))
+        assertNull(viewModel.state.value.editor?.pickingTime)
         viewModel.onIntent(AttendanceReviewIntent.Save)
         assertEquals(CorrectionError.MissingReason, viewModel.state.value.editor?.error)
 
@@ -169,16 +171,18 @@ class AttendanceReviewViewModelTest : MainDispatcherTest() {
     }
 
     @Test
-    fun aTimeThatIsNotATimeOfTheDayIsShownInTheForm() {
+    fun aTimeDialogThatIsDismissedKeepsTheTimeOfBefore() {
         val viewModel = viewModel()
         viewModel.onIntent(AttendanceReviewIntent.OpenRecord("a-1"))
-        viewModel.onIntent(AttendanceReviewIntent.EditTime(MarkKind.EXIT))
-        viewModel.onIntent(AttendanceReviewIntent.TimeChange("25:00"))
-        viewModel.onIntent(AttendanceReviewIntent.ReasonChange("Error"))
+        viewModel.onIntent(AttendanceReviewIntent.EditTime(MarkKind.ENTRY))
 
-        viewModel.onIntent(AttendanceReviewIntent.Save)
+        viewModel.onIntent(AttendanceReviewIntent.PickTime(MarkKind.ENTRY))
+        assertEquals(MarkKind.ENTRY, viewModel.state.value.editor?.pickingTime)
+        viewModel.onIntent(AttendanceReviewIntent.DismissTime)
 
-        assertEquals(CorrectionError.InvalidTime, viewModel.state.value.editor?.error)
+        val editor = assertNotNull(viewModel.state.value.editor)
+        assertNull(editor.pickingTime)
+        assertEquals(EditorForm.MarkTime(MarkKind.ENTRY, 7 * 60 + 2), editor.form)
         assertTrue(corrections.corrections.isEmpty())
     }
 
@@ -186,7 +190,7 @@ class AttendanceReviewViewModelTest : MainDispatcherTest() {
     fun theExitOfAForgottenEntryStartsAtTheEndOfItsShiftAndClosesIt() = runTest {
         val viewModel = viewModel()
         viewModel.onIntent(AttendanceReviewIntent.SetMissingExit("a-2"))
-        assertEquals(EditorForm.MarkTime(MarkKind.EXIT, "14:00"), viewModel.state.value.editor?.form)
+        assertEquals(EditorForm.MarkTime(MarkKind.EXIT, 14 * 60), viewModel.state.value.editor?.form)
         assertEquals(bogota("2026-11-19 14:00"), viewModel.state.value.editor?.typedTime)
 
         viewModel.onIntent(AttendanceReviewIntent.ReasonChange("Se le olvidó marcar"))
@@ -206,7 +210,10 @@ class AttendanceReviewViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(AttendanceReviewIntent.RegisterShift("ana-wed"))
         val editor = assertNotNull(viewModel.state.value.editor)
         assertNull(editor.record)
-        assertEquals(EditorForm.Registration("06:00", "14:00"), editor.form)
+        assertEquals(EditorForm.Registration(6 * 60, 14 * 60), editor.form)
+        viewModel.onIntent(AttendanceReviewIntent.PickTime(MarkKind.EXIT))
+        viewModel.onIntent(AttendanceReviewIntent.TimeChosen(14 * 60 + 30))
+        assertEquals(EditorForm.Registration(6 * 60, 14 * 60 + 30), viewModel.state.value.editor?.form)
 
         viewModel.onIntent(AttendanceReviewIntent.ReasonChange("Marcó en la planilla de papel"))
         viewModel.onIntent(AttendanceReviewIntent.Save)

@@ -29,6 +29,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationToCh
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ModifyReservationUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ReservationChangeRequest
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ReservationRequest
+import com.peakdevcol.project.hotelmanagement.domain.usecase.GetRecentGuestsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveGuestUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SearchGuestsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.StayRequest
@@ -104,6 +105,8 @@ data class NewReservationState(
     val roomPicker: RoomPicker? = null,
     val guestQuery: String = "",
     val guestSearch: GuestSearch = GuestSearch.Idle,
+    /** RF-RES-01: the last guests created, shown while nothing is typed. */
+    val recentGuests: List<Guest> = emptyList(),
     val guest: Guest? = null,
     val guestForm: GuestForm? = null,
     val isSavingGuest: Boolean = false,
@@ -221,6 +224,7 @@ class NewReservationViewModel(
     private val getReservationContext: GetReservationContextUseCase,
     private val findFreeRooms: FindFreeRoomsUseCase,
     private val searchGuests: SearchGuestsUseCase,
+    private val getRecentGuests: GetRecentGuestsUseCase,
     private val saveGuest: SaveGuestUseCase,
     private val createReservation: CreateReservationUseCase,
     private val loadReservationToChange: LoadReservationToChangeUseCase,
@@ -247,6 +251,7 @@ class NewReservationViewModel(
             _state.update { it.copy(today = context.today, canChangeRate = context.canChangeRate) }
             val reservationId = arguments.reservationId
             val start = arguments.start
+            if (reservationId == null) launch { loadRecentGuests() }
             when {
                 reservationId != null -> startChange(reservationId)
                 arguments.walkIn -> {
@@ -416,8 +421,15 @@ class NewReservationViewModel(
         }
     }
 
+    // A failed reading leaves the list empty: the search and the new guest still work.
+    private suspend fun loadRecentGuests() {
+        val recent = getRecentGuests().getOrDefault(emptyList())
+        _state.update { it.copy(recentGuests = recent) }
+    }
+
     private fun selectGuest(guestId: String) = _state.update { state ->
-        val found = (state.guestSearch as? GuestSearch.Found)?.guests?.firstOrNull { it.id == guestId } ?: return@update state
+        val shown = (state.guestSearch as? GuestSearch.Found)?.guests.orEmpty() + state.recentGuests
+        val found = shown.firstOrNull { it.id == guestId } ?: return@update state
         state.copy(guest = found, guestQuery = "", guestSearch = GuestSearch.Idle, error = null, checkInForm = CheckInForm.of(found, state.adults, state.children))
     }
 
@@ -493,7 +505,7 @@ class NewReservationViewModel(
                 onFailure = { failure ->
                     val error = failure as? ReservationError ?: ReservationError.Unknown
                     _state.update { it.copy(isReserving = false, error = error) }
-                    if (error is ReservationError.NightsTaken) searchRooms()
+                    if (error.takesAnotherRoom) searchRooms()
                 },
             )
         }

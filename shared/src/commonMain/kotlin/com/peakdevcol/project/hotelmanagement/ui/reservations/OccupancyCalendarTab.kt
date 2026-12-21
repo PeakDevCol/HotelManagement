@@ -54,6 +54,8 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
 import org.jetbrains.compose.resources.stringResource
+import com.peakdevcol.project.hotelmanagement.resources.calendar_block_open_label
+import com.peakdevcol.project.hotelmanagement.resources.calendar_block_open_description
 
 /** RF-RES-04: the rooms by day, in two weeks or a month, with arrows and "Hoy". */
 @Composable
@@ -153,19 +155,27 @@ private fun OccupancyGridOf(occupancy: OccupancyCalendar, today: CalendarDate, o
 
 private const val BLOCK_BAR_PREFIX = "block-"
 
-/** RF-RES-04 and RF-MAN-03: the nights a block holds inside the period, like a reservation. */
+/**
+ * RF-RES-04 and RF-MAN-03: the nights a block holds inside the period, like a reservation. One with
+ * no end date goes on to the end of the period (item 8 of the review of 2026-12-21).
+ */
 @Composable
 private fun blockBarOf(block: RoomBlock, period: OccupancyPeriod): OccupancyBar {
-    val stay = block.stay
-    val lastNight = stay.checkOut.plusDays(-1)
+    val from = block.days.from
+    val until = block.days.until
+    val lastNight = until?.plusDays(-1) ?: period.lastDay.plusDays(1)
     return OccupancyBar(
         id = BLOCK_BAR_PREFIX + block.id,
-        label = stringResource(Res.string.calendar_block_label),
-        description = stringResource(Res.string.calendar_block_description, formatDayRange(stay.checkIn, stay.checkOut)),
-        firstColumn = (maxOf(stay.checkIn, period.firstDay).epochDay - period.firstDay.epochDay).toInt(),
+        label = stringResource(if (until == null) Res.string.calendar_block_open_label else Res.string.calendar_block_label),
+        description = if (until == null) {
+            stringResource(Res.string.calendar_block_open_description, formatWeekday(from))
+        } else {
+            stringResource(Res.string.calendar_block_description, formatDayRange(from, until))
+        },
+        firstColumn = (maxOf(from, period.firstDay).epochDay - period.firstDay.epochDay).toInt(),
         lastColumn = (minOf(lastNight, period.lastDay).epochDay - period.firstDay.epochDay).toInt(),
         tone = OccupancyTone.Maintenance,
-        continuesBefore = stay.checkIn < period.firstDay,
+        continuesBefore = from < period.firstDay,
         continuesAfter = lastNight > period.lastDay,
     )
 }

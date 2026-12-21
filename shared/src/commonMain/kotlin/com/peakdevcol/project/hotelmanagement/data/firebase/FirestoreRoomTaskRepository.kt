@@ -18,12 +18,13 @@ import dev.gitlive.firebase.firestore.Timestamp
 import kotlin.time.Instant
 import com.peakdevcol.project.hotelmanagement.domain.model.Photo
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
-import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAssignee
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskStep
+import com.peakdevcol.project.hotelmanagement.domain.model.BlockDays
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomBlock
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaskProgressRepository
 import dev.gitlive.firebase.firestore.Direction
@@ -204,11 +205,13 @@ internal class FirestoreRoomTaskRepository(
             is TaskStep.Block -> {
                 transaction.set(blocks.document(step.block.id), step.block.toNewDto())
                 step.block.roomNights.forEach { night -> transaction.set(nights.document(night.id), night.toBlockNightDto()) }
+                if (step.block.isOpenEnded) markOpenBlock(transaction, step.block)
             }
             is TaskStep.ExtendBlock -> {
                 val extension: Array<Pair<String, Any?>> = arrayOf(BLOCK_UNTIL_FIELD to step.until.isoText)
                 transaction.update(blocks.document(step.block.id), *(extension + signature))
-                step.block.copy(stay = Stay(step.block.stay.checkOut, step.until)).roomNights
+                val addedNights = BlockDays(step.block.days.until ?: step.until, step.until)
+                step.block.copy(days = addedNights).roomNights
                     .forEach { night -> transaction.set(nights.document(night.id), night.toBlockNightDto()) }
             }
             is TaskStep.Unblock -> lift(transaction, step.lift, signature)
@@ -223,6 +226,15 @@ internal class FirestoreRoomTaskRepository(
         val ended: Array<Pair<String, Any?>> = arrayOf(BLOCK_ACTIVE_FIELD to false, BLOCK_UNTIL_FIELD to lift.from.isoText)
         transaction.update(blocks.document(lift.block.id), *(ended + signature))
         lift.freedNights.forEach { night -> transaction.delete(nights.document(night.id)) }
+        if (lift.block.isOpenEnded) {
+            transaction.update(rooms.document(lift.block.roomId), BLOCKED_SINCE_FIELD to FieldValue.delete, OPEN_BLOCK_ID_FIELD to FieldValue.delete)
+        }
+    }
+
+    // Item 8 of the review of 2026-12-21: a block with no end date holds no nights, so its room
+    // says from which day it is blocked, and the rules refuse every night from then on.
+    private fun markOpenBlock(transaction: Transaction, block: RoomBlock) {
+        transaction.update(rooms.document(block.roomId), BLOCKED_SINCE_FIELD to block.days.from.isoText, OPEN_BLOCK_ID_FIELD to block.id)
     }
 
     // RF-TAR-05: Firestore applies the change on the device at once and sends it when there is

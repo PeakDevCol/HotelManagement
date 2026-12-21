@@ -8,6 +8,7 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.TouchUpRepositor
 import com.peakdevcol.project.hotelmanagement.domain.repository.CleaningDayRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.DailyCleaning
+import com.peakdevcol.project.hotelmanagement.domain.model.BlockDays
 import com.peakdevcol.project.hotelmanagement.domain.model.BlockLift
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
@@ -161,7 +162,7 @@ class FakeRoomTaskRepository(
     override fun observeActiveBlocks(): Flow<List<RoomBlock>> = blocks.map { all -> all.filter { it.active } }
 
     override fun observeBlocksStartingBetween(from: CalendarDate, until: CalendarDate): Flow<List<RoomBlock>> =
-        blocks.map { all -> all.filter { it.stay.checkIn >= from && it.stay.checkIn < until } }
+        blocks.map { all -> all.filter { it.days.from >= from && it.days.from < until } }
 
     private fun holdNights(step: TaskStep) {
         when (step) {
@@ -170,8 +171,8 @@ class FakeRoomTaskRepository(
                 nights.value += step.block.roomNights
             }
             is TaskStep.ExtendBlock -> {
-                blocks.value = blocks.value.map { if (it.id == step.block.id) it.copy(stay = Stay(it.stay.checkIn, step.until)) else it }
-                nights.value += step.block.copy(stay = Stay(step.block.stay.checkOut, step.until)).roomNights
+                blocks.value = blocks.value.map { if (it.id == step.block.id) it.copy(days = BlockDays(it.days.from, step.until)) else it }
+                nights.value += step.block.copy(days = BlockDays(step.block.days.until ?: step.until, step.until)).roomNights
             }
             is TaskStep.Unblock -> lift(step.lift)
             is TaskStep.Finish -> step.lift?.let(::lift)
@@ -194,7 +195,7 @@ class FakeRoomTaskRepository(
     }
 
     private fun lift(lift: BlockLift) {
-        blocks.value = blocks.value.map { if (it.id == lift.block.id) it.copy(active = false, stay = Stay(it.stay.checkIn, lift.from)) else it }
+        blocks.value = blocks.value.map { if (it.id == lift.block.id) it.copy(active = false, days = BlockDays(it.days.from, lift.from)) else it }
         val freed = lift.freedNights.map { it.id }.toSet()
         nights.value = nights.value.filterNot { it.id in freed }
     }
@@ -233,7 +234,7 @@ class FakeRoomBlockRepository(vararg blocks: RoomBlock) : RoomBlockRepository {
     override fun observeActiveBlocks(): Flow<List<RoomBlock>> = this.blocks.map { all -> all.filter { it.active } }
 
     override fun observeBlocksStartingBetween(from: CalendarDate, until: CalendarDate): Flow<List<RoomBlock>> =
-        this.blocks.map { all -> all.filter { it.stay.checkIn >= from && it.stay.checkIn < until } }
+        this.blocks.map { all -> all.filter { it.days.from >= from && it.days.from < until } }
 }
 
 /** Keeps the first [maxBytes] of what it gets, so the tests can see the size was respected; an empty image cannot be read. */

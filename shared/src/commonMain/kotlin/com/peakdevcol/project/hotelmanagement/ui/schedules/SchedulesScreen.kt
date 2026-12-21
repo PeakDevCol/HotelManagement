@@ -48,6 +48,7 @@ import com.peakdevcol.project.hotelmanagement.resources.schedule_error
 import com.peakdevcol.project.hotelmanagement.resources.schedule_error_empty_shift
 import com.peakdevcol.project.hotelmanagement.resources.schedule_error_invalid_time
 import com.peakdevcol.project.hotelmanagement.resources.schedule_error_missing_employee
+import com.peakdevcol.project.hotelmanagement.resources.schedule_error_missing_day
 import com.peakdevcol.project.hotelmanagement.resources.schedule_error_network
 import com.peakdevcol.project.hotelmanagement.resources.schedule_error_not_allowed
 import com.peakdevcol.project.hotelmanagement.resources.schedule_error_nothing_to_copy
@@ -313,6 +314,7 @@ private suspend fun SchedulesEffect.message(): String = when (this) {
 
 fun ScheduleError.messageRes(): StringResource = when (this) {
     ScheduleError.MissingEmployee -> Res.string.schedule_error_missing_employee
+    ScheduleError.MissingDay -> Res.string.schedule_error_missing_day
     ScheduleError.InvalidTime -> Res.string.schedule_error_invalid_time
     ScheduleError.EmptyShift -> Res.string.schedule_error_empty_shift
     ScheduleError.NothingToCopy -> Res.string.schedule_error_nothing_to_copy

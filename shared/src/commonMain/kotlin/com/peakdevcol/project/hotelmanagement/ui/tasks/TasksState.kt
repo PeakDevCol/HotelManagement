@@ -2,7 +2,8 @@ package com.peakdevcol.project.hotelmanagement.ui.tasks
 
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
-import com.peakdevcol.project.hotelmanagement.domain.model.Stay
+import com.peakdevcol.project.hotelmanagement.domain.model.BlockDays
+import com.peakdevcol.project.hotelmanagement.domain.model.MAX_BLOCK_NIGHTS
 import com.peakdevcol.project.hotelmanagement.domain.model.TakenNight
 import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
@@ -36,13 +37,22 @@ sealed interface TaskForm {
         override val error: TaskError? = null,
     ) : TaskForm
 
-    /** RF-MAN-03: [taken] are the nights other stays hold, when the last attempt found some. */
+    /**
+     * RF-MAN-03: [taken] are the nights other stays hold, when the last attempt found some. Item 8
+     * of the review of 2026-12-21: [until] is chosen on a calendar or with a shortcut, and is null
+     * for a block with no end date.
+     */
     data class Block(
         override val taskId: String,
-        val stay: Stay,
+        val from: CalendarDate,
+        val until: CalendarDate?,
         val taken: List<TakenNight> = emptyList(),
         override val error: TaskError? = null,
-    ) : TaskForm
+    ) : TaskForm {
+        val days: BlockDays get() = BlockDays(from, until)
+
+        val length: BlockLength? get() = BlockLength.entries.firstOrNull { it.nights?.let { nights -> from.plusDays(nights.toLong()) } == until }
+    }
 
     /** Decision 4A of the third PR of M14. */
     data class ExtendBlock(
@@ -119,7 +129,7 @@ data class TasksState(
     val assignees: List<AssigneeOption>? = null,
     /** RF-MAN-03: the operational day when the block form opened, the first night it can block. */
     val today: CalendarDate? = null,
-    val isPickingBlockDates: Boolean = false,
+    val pickingBlockDay: BlockDay? = null,
     val photo: PhotoLoad? = null,
     val isPreparingPhoto: Boolean = false,
     val isViewingPhoto: Boolean = false,
@@ -152,7 +162,9 @@ data class TasksState(
 
     val canReport: Boolean get() = board.user != null
 
-    fun actionsOf(listing: TaskListing): List<TaskAction> = board.actionsOf(listing.task)
+    // Item 8 of the review of 2026-12-21: a block with no end date is lifted, never extended.
+    fun actionsOf(listing: TaskListing): List<TaskAction> =
+        board.actionsOf(listing.task).filterNot { it == TaskAction.EXTEND_BLOCK && listing.block?.isOpenEnded == true }
 }
 
 sealed interface TasksIntent {
@@ -176,9 +188,10 @@ sealed interface TasksIntent {
     data class OpenBlock(val taskId: String) : TasksIntent
     data class OpenExtendBlock(val taskId: String) : TasksIntent
     data class OpenUnblock(val taskId: String) : TasksIntent
-    data object PickBlockDates : TasksIntent
-    data class BlockDatesChosen(val firstEpochDay: Long, val lastEpochDay: Long) : TasksIntent
-    data object DismissBlockDates : TasksIntent
+    data class PickBlockDay(val day: BlockDay) : TasksIntent
+    data class BlockDayChosen(val epochDay: Long) : TasksIntent
+    data object DismissBlockDay : TasksIntent
+    data class SelectBlockLength(val length: BlockLength) : TasksIntent
     data class ExtraNightsChange(val nights: Int) : TasksIntent
     data class RoomCleaningChange(val needsCleaning: Boolean) : TasksIntent
 
@@ -219,3 +232,14 @@ sealed interface TasksEffect {
     data object BlockRequested : TasksEffect
     data class PhotoFailed(val error: PhotoError) : TasksEffect
 }
+
+/** Item 8 of the review of 2026-12-21: the shortcuts of the end of a block; [OPEN_ENDED] has none. */
+enum class BlockLength(val nights: Int?) {
+    ONE_NIGHT(1),
+    ONE_WEEK(7),
+    ONE_MONTH(MAX_BLOCK_NIGHTS),
+    OPEN_ENDED(null),
+}
+
+/** The day of the block being chosen on the calendar. */
+enum class BlockDay { FROM, UNTIL }

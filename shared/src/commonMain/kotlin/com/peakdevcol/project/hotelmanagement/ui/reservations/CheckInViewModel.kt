@@ -162,8 +162,8 @@ class CheckInViewModel(
                 },
                 onFailure = { failure ->
                     val error = failure as? ReservationError ?: ReservationError.Unknown
-                    _state.update { it.copy(isCheckingIn = false, error = error, otherRoomId = it.otherRoomId.takeUnless { error is ReservationError.NightsTaken }) }
-                    if (error is ReservationError.NightsTaken) searchAlternatives(reservation)
+                    _state.update { it.copy(isCheckingIn = false, error = error, otherRoomId = it.otherRoomId.takeUnless { error.takesAnotherRoom }) }
+                    if (error.takesAnotherRoom) searchAlternatives(reservation)
                 },
             )
         }

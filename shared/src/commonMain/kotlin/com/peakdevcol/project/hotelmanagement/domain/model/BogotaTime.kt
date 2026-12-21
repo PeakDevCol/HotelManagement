@@ -25,6 +25,19 @@ fun formatBogotaTime(instant: Instant): String {
     return formatTimeOfDay(minuteOfDay = localSeconds.mod(SECONDS_PER_DAY).toInt() / 60)
 }
 
+/**
+ * A moment with its day, the nearest ones in words, in Colombian time: `Hoy, 5:30 p. m.`,
+ * `Ayer, 9:10 a. m.` or `lun 15 dic, 9:10 a. m.`. Days go from midnight, as people say them.
+ */
+fun formatBogotaDayAndTime(instant: Instant, today: CalendarDate): String {
+    val day = when (val date = operationalDateOf(instant, dayStartMinutes = 0)) {
+        today -> "Hoy"
+        today.plusDays(-1) -> "Ayer"
+        else -> formatWeekday(date)
+    }
+    return "$day, ${formatBogotaTime(instant)}"
+}
+
 /** Whole minutes from [from] to [to], never negative even if the clocks of two devices differ. */
 fun minutesBetween(from: Instant, to: Instant): Long = (to - from).inWholeMinutes.coerceAtLeast(0)
 

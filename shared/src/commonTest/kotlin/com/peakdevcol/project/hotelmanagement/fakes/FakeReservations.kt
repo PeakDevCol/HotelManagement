@@ -80,6 +80,12 @@ class FakeGuestRepository(vararg guests: Guest) : GuestRepository {
         return Result.success(guests.value.firstOrNull { it.id == guestId })
     }
 
+    // The guests are kept in the order they were created.
+    override suspend fun recent(limit: Int): Result<List<Guest>> {
+        failure?.let { return Result.failure(it) }
+        return Result.success(guests.value.reversed().take(limit))
+    }
+
     override suspend fun create(guest: Guest, createdBy: String): Result<Unit> {
         failure?.let { return Result.failure(it) }
         guests.value += guest
@@ -197,6 +203,9 @@ class FakeReservationRepository(vararg reservations: Reservation) :
 
     override suspend fun nightsOfRoomBetween(roomId: String, from: CalendarDate, until: CalendarDate): Result<List<RoomNight>> =
         nightsBetween(from, until).map { nights -> nights.filter { it.roomId == roomId } }
+
+    override suspend fun nightsOfRoomFrom(roomId: String, from: CalendarDate): Result<List<RoomNight>> =
+        nightsBetween(from, CalendarDate.fromEpochDay(Long.MAX_VALUE / 2)).map { nights -> nights.filter { it.roomId == roomId } }
 
     override fun observeArrivals(date: CalendarDate): Flow<List<RoomNight>> = nights.map { all -> all.filter { it.date == date && it.arrival } }
 }

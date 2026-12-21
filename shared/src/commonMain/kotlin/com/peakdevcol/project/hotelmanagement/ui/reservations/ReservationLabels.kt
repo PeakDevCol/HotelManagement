@@ -41,6 +41,7 @@ import com.peakdevcol.project.hotelmanagement.resources.reservation_error_over_c
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_past
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_rate
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_rate_not_allowed
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_room_out_of_service
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_too_many_nights
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_unknown
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_not_arrival_day
@@ -92,6 +93,7 @@ fun ReservationError.text(): String = when (this) {
     ReservationError.InvalidRate -> stringResource(Res.string.reservation_error_rate)
     ReservationError.RateNotAllowed -> stringResource(Res.string.reservation_error_rate_not_allowed)
     is ReservationError.NightsTaken -> stringResource(Res.string.reservation_error_nights_taken, nights.joinToString(", ") { formatWeekday(it) })
+    is ReservationError.RoomOutOfService -> stringResource(Res.string.reservation_error_room_out_of_service, formatWeekday(since))
     ReservationError.Changed -> stringResource(Res.string.reservation_error_changed)
     ReservationError.BlankReason -> stringResource(Res.string.reservation_error_blank_reason)
     ReservationError.NotOverdue -> stringResource(Res.string.reservation_error_not_overdue)

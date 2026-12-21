@@ -13,6 +13,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateReservationUs
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindFreeRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationContextUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveGuestUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.GetRecentGuestsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SearchGuestsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.StayPlanner
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
@@ -97,6 +98,7 @@ class NewReservationViewModelTest : MainDispatcherTest() {
             getReservationContext = GetReservationContextUseCase(auth, users, settings, clock),
             findFreeRooms = FindFreeRoomsUseCase(rooms, types, taxes, reservations, settings, clock),
             searchGuests = SearchGuestsUseCase(guests),
+            getRecentGuests = GetRecentGuestsUseCase(guests),
             saveGuest = SaveGuestUseCase(auth, guests),
             createReservation = CreateReservationUseCase(auth, users, planner, reservations),
             loadReservationToChange = LoadReservationToChangeUseCase(reservations, guests),
@@ -252,6 +254,16 @@ class NewReservationViewModelTest : MainDispatcherTest() {
 
         viewModel.onIntent(NewReservationIntent.GuestQueryChange(""))
         assertEquals(GuestSearch.Idle, viewModel.state.value.guestSearch)
+    }
+
+    @Test
+    fun beforeTypingTheLastGuestsAreShownAndOneIsChosenWithATap() {
+        val viewModel = viewModel()
+        assertEquals(listOf("g-ana"), viewModel.state.value.recentGuests.map { it.id })
+
+        viewModel.onIntent(NewReservationIntent.SelectGuest("g-ana"))
+
+        assertEquals("g-ana", viewModel.state.value.guest?.id)
     }
 
     @Test

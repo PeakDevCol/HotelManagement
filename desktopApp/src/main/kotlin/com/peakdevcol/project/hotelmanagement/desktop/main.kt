@@ -27,7 +27,7 @@ fun main() {
             onCloseRequest = ::exitApplication,
             title = windowTitle(generatedEnvironment),
         ) {
-            App()
+            App(usesPointer = true)
         }
     }
 }

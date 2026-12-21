@@ -51,7 +51,7 @@ data class TaskEvent(
     val assignedTo: String? = null,
     val providerName: String? = null,
     /** RF-MAN-03: the days blocked, extended, freed or asked for. */
-    val block: Stay? = null,
+    val block: BlockDays? = null,
     /** RF-LIM-05: why the cleaning was not done. */
     val notDoneReason: NotDoneReason? = null,
 )

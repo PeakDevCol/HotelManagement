@@ -47,6 +47,7 @@ class StayPlanner(
         request.stay.check(settingsRepository.reservationToday(clock))?.let { return Result.failure(it) }
         val rooms = roomRepository.observeRooms().first()
         val room = rooms.firstOrNull { it.id == request.roomId && it.active } ?: return Result.failure(ReservationError.MissingRoom)
+        room.blockedSince?.takeIf { room.isBlockedDuring(request.stay) }?.let { return Result.failure(ReservationError.RoomOutOfService(it)) }
         val type = roomTypeRepository.observeRoomTypes().first().firstOrNull { it.id == room.roomTypeId }
             ?: return Result.failure(ReservationError.MissingRoom)
         checkPeople(request.adults, request.children, type.capacity)?.let { return Result.failure(it) }

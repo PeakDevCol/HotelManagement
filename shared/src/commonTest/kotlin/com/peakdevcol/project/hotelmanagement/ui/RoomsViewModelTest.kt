@@ -9,6 +9,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkHousekeepingUse
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomBoardUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveRoomUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTypeRepository
@@ -24,6 +25,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
+import com.peakdevcol.project.hotelmanagement.domain.model.cleaningTask
 import com.peakdevcol.project.hotelmanagement.fakes.reservation
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomBlockRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeSettingsRepository
@@ -53,7 +57,7 @@ class RoomsViewModelTest : MainDispatcherTest() {
         val auth = FakeAuthRepository(userId = userId)
         return RoomsViewModel(
             observeRoomBoard = ObserveRoomBoardUseCase(auth, users, users, rooms, types, reservations, blocks, FakeSettingsRepository(), clockAt("2026-12-03T15:00:00Z")),
-            markHousekeeping = MarkHousekeepingUseCase(auth, users, rooms),
+            markHousekeeping = MarkHousekeepingUseCase(auth, users, rooms, FakeChecklistTemplateRepository()),
             saveRoom = SaveRoomUseCase(rooms, types),
         ).also { it.state.shown() }
     }
@@ -269,5 +273,37 @@ class RoomsViewModelTest : MainDispatcherTest() {
 
         assertEquals(101, viewModel.state.value.lostItemRoomNumber)
         assertNull(viewModel.state.value.openRoomId)
+    }
+
+    @Test
+    fun markingCleanARoomWithAPendingCleaningConfirmsBeforeCancellingIt() = runTest {
+        rooms.cleanings.value = listOf(cleaningTask("t-1", "r-204", TaskType.DEPARTURE, "reception"))
+        val viewModel = viewModel(userId = "admin")
+        viewModel.onIntent(RoomsIntent.OpenRoom("r-204"))
+
+        viewModel.onIntent(RoomsIntent.MarkHousekeeping("r-204", Housekeeping.CLEAN))
+
+        assertEquals("r-204", viewModel.state.value.confirmingCleanRoomId)
+        assertEquals("r-204", viewModel.state.value.openRoomId, "the detail stays open while asking")
+
+        viewModel.onIntent(RoomsIntent.ConfirmClean)
+
+        assertNull(viewModel.state.value.confirmingCleanRoomId)
+        assertEquals(Housekeeping.CLEAN, rooms.rooms.value.single { it.id == "r-204" }.housekeeping)
+        assertEquals(TaskState.CANCELLED, rooms.cleanings.value.single().state)
+        assertEquals(RoomsEffect.Marked(204, Housekeeping.CLEAN), viewModel.effects.first())
+    }
+
+    @Test
+    fun aCleaningThatIsNotConfirmedLeavesTheRoomAsItWas() {
+        rooms.cleanings.value = listOf(cleaningTask("t-1", "r-204", TaskType.DEPARTURE, "reception"))
+        val viewModel = viewModel(userId = "admin")
+
+        viewModel.onIntent(RoomsIntent.MarkHousekeeping("r-204", Housekeeping.CLEAN))
+        viewModel.onIntent(RoomsIntent.DismissClean)
+
+        assertNull(viewModel.state.value.confirmingCleanRoomId)
+        assertEquals(Housekeeping.DIRTY, rooms.rooms.value.single { it.id == "r-204" }.housekeeping)
+        assertEquals(TaskState.PENDING, rooms.cleanings.value.single().state)
     }
 }

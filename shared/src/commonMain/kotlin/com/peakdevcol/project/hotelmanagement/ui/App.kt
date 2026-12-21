@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +23,7 @@ import com.peakdevcol.project.hotelmanagement.resources.firebase_not_configured
 import com.peakdevcol.project.hotelmanagement.resources.logout
 import com.peakdevcol.project.hotelmanagement.resources.session_error
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.EmptyState
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.LocalUsesPointer
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
@@ -38,21 +40,24 @@ internal data object LoginRoute
 @Serializable
 internal data object SessionRoute
 
+/** [usesPointer]: the app runs with a mouse, as on the desktop, so the filters wrap instead of scrolling sideways. */
 @Composable
-fun App() {
+fun App(usesPointer: Boolean = false) {
     MajesticTheme {
-        Surface(modifier = Modifier.fillMaxSize(), color = MajesticTheme.colors.surface, contentColor = MajesticTheme.colors.ink) {
-            val appViewModel: AppViewModel = koinViewModel()
-            val appState by appViewModel.state.collectAsStateWithLifecycle()
+        CompositionLocalProvider(LocalUsesPointer provides usesPointer) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MajesticTheme.colors.surface, contentColor = MajesticTheme.colors.ink) {
+                val appViewModel: AppViewModel = koinViewModel()
+                val appState by appViewModel.state.collectAsStateWithLifecycle()
 
-            when (val state = appState) {
-                AppState.Loading -> MajesticLoading()
-                // RF-AUTH-03: without a session the app opens on the login (PRD, section 13, 2026-11-20).
-                AppState.LoggedOut -> LoginNavigation()
-                is AppState.LoggedIn -> SessionNavigation()
-                AppState.AccessDenied -> AccessDeniedScreen(onLogOutClick = { appViewModel.onIntent(AppIntent.LogOut) })
-                AppState.FirebaseNotConfigured -> MessageScreen(stringResource(Res.string.firebase_not_configured))
-                is AppState.Error -> MessageScreen(stringResource(Res.string.session_error, state.message))
+                when (val state = appState) {
+                    AppState.Loading -> MajesticLoading()
+                    // RF-AUTH-03: without a session the app opens on the login (PRD, section 13, 2026-11-20).
+                    AppState.LoggedOut -> LoginNavigation()
+                    is AppState.LoggedIn -> SessionNavigation()
+                    AppState.AccessDenied -> AccessDeniedScreen(onLogOutClick = { appViewModel.onIntent(AppIntent.LogOut) })
+                    AppState.FirebaseNotConfigured -> MessageScreen(stringResource(Res.string.firebase_not_configured))
+                    is AppState.Error -> MessageScreen(stringResource(Res.string.session_error, state.message))
+                }
             }
         }
     }
