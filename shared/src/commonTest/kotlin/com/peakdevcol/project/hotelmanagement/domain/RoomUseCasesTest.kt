@@ -8,12 +8,20 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomError
 import com.peakdevcol.project.hotelmanagement.domain.model.Tax
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.model.ChecklistTemplates
+import com.peakdevcol.project.hotelmanagement.domain.model.MARKED_CLEAN_BY_HAND_REASON
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskEventType
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
+import com.peakdevcol.project.hotelmanagement.domain.model.cleaningTask
+import com.peakdevcol.project.hotelmanagement.domain.model.isMarkedByHand
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkHousekeepingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomBoardUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomTypesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveRoomTypeUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveRoomUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTypeRepository
@@ -28,6 +36,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomBlockRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeSettingsRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -138,7 +147,7 @@ class RoomUseCasesTest {
 
     private val now = Instant.parse("2026-11-21T14:00:00Z")
 
-    private fun markAs(userId: String?) = MarkHousekeepingUseCase(FakeAuthRepository(userId = userId), users, rooms)
+    private fun markAs(userId: String?) = MarkHousekeepingUseCase(FakeAuthRepository(userId = userId), users, rooms, FakeChecklistTemplateRepository())
 
     @Test
     fun onlyAnAdministratorCorrectsAFreeRoomByHandInTheirName() = runTest {
@@ -161,6 +170,52 @@ class RoomUseCasesTest {
         assertEquals(RoomError.Changed, markAs("admin")(clean, Housekeeping.CLEAN).exceptionOrNull())
         assertEquals(RoomError.Changed, markAs("admin")(clean.copy(occupancy = Occupancy.OCCUPIED), Housekeeping.DIRTY).exceptionOrNull())
         assertEquals(RoomError.NoSession, markAs(null)(clean, Housekeeping.DIRTY).exceptionOrNull())
+    }
+
+    @Test
+    fun aRoomLeftToBeCleanedByHandGetsItsCleaningOnce() = runTest {
+        val clean = rooms.rooms.value.first()
+
+        markAs("admin")(clean, Housekeeping.DIRTY).getOrThrow()
+
+        val cleaning = rooms.cleanings.value.single()
+        assertEquals(clean.id, cleaning.roomId)
+        assertEquals(TaskType.DEPARTURE, cleaning.type)
+        assertEquals(TaskState.PENDING, cleaning.state)
+        assertEquals("admin", cleaning.createdBy)
+        assertTrue(cleaning.isMarkedByHand)
+        assertEquals(ChecklistTemplates().forNewTask(TaskType.DEPARTURE), cleaning.checklist)
+        assertEquals(Housekeeping.DIRTY, rooms.rooms.value.first().housekeeping)
+    }
+
+    @Test
+    fun aRoomThatAlreadyHasAnOpenCleaningDoesNotGetAnother() = runTest {
+        val clean = rooms.rooms.value.first()
+        rooms.cleanings.value = listOf(cleaningTask("deep", clean.id, TaskType.DEEP, "admin"))
+
+        markAs("admin")(clean, Housekeeping.DIRTY).getOrThrow()
+
+        assertEquals(listOf("deep"), rooms.cleanings.value.map { it.id })
+        assertNull(rooms.marks.single().newCleaning)
+    }
+
+    @Test
+    fun markingCleanARoomWithAPendingCleaningAsksFirstAndThenCancelsIt() = runTest {
+        val dirty = rooms.rooms.value.first().copy(housekeeping = Housekeeping.DIRTY)
+        rooms.rooms.value = listOf(dirty)
+        rooms.cleanings.value = listOf(cleaningTask("t-1", dirty.id, TaskType.DEPARTURE, "reception"))
+
+        assertEquals(RoomError.PendingCleaning, markAs("admin")(dirty, Housekeeping.CLEAN).exceptionOrNull())
+        assertEquals(Housekeeping.DIRTY, rooms.rooms.value.single().housekeeping, "nothing changes before confirming")
+
+        markAs("admin")(dirty, Housekeeping.CLEAN, cancelPendingCleaning = true).getOrThrow()
+
+        assertEquals(Housekeeping.CLEAN, rooms.rooms.value.single().housekeeping)
+        assertEquals(TaskState.CANCELLED, rooms.cleanings.value.single().state)
+        val event = rooms.marks.single().cancelledCleanings.single().event
+        assertEquals(TaskEventType.CANCELLED, event.type)
+        assertEquals(MARKED_CLEAN_BY_HAND_REASON, event.note)
+        assertEquals("admin", event.by)
     }
 
     // ---- RF-HAB-04: the board

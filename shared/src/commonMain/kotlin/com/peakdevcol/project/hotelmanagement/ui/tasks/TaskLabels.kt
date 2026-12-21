@@ -104,6 +104,8 @@ import com.peakdevcol.project.hotelmanagement.ui.currentorders.employeeNameOrUnk
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
+import com.peakdevcol.project.hotelmanagement.resources.task_origin_by_hand
+import com.peakdevcol.project.hotelmanagement.domain.model.isMarkedByHand
 
 fun DamageCategory.label(): StringResource = when (this) {
     DamageCategory.ELECTRICITY -> Res.string.damage_category_electricity
@@ -210,6 +212,7 @@ fun TaskListing.summary(today: CalendarDate?): String {
     return when {
         task.kind != TaskKind.CLEANING -> task.description
         task.isWaitingToRetry -> stringResource(Res.string.task_not_done_dnd)
+        task.isMarkedByHand -> stringResource(Res.string.task_origin_by_hand)
         task.type == TaskType.DEPARTURE -> stringResource(Res.string.task_origin_departure)
         task.type == TaskType.TOUCH_UP -> stringResource(Res.string.task_origin_touch_up)
         dueDate != null && today != null && dueDate < today -> stringResource(Res.string.task_origin_from_day, formatWeekday(dueDate))

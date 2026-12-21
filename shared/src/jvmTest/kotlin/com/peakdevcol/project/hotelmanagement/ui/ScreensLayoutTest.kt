@@ -1651,6 +1651,11 @@ class ScreensLayoutTest {
     }
 
     @Test
+    fun roomsAskingBeforeCancellingACleaning() = checkEveryFrame("habitaciones confirmando limpia a mano") {
+        RoomsContent(state = roomsState.copy(confirmingCleanRoomId = "r-101"), onIntent = {}, onBack = {})
+    }
+
+    @Test
     fun roomsOfAnEmployee() = checkEveryFrame("habitaciones de un empleado") {
         RoomsContent(state = RoomsState(isLoading = false, board = roomBoard.copy(inactiveRooms = emptyList(), canManage = false, canReceiveGuests = false), filter = RoomStatus.OCCUPIED), onIntent = {})
     }

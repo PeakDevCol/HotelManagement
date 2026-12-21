@@ -18,6 +18,7 @@ import com.peakdevcol.project.hotelmanagement.resources.room_capacity
 import com.peakdevcol.project.hotelmanagement.resources.room_error_blank_name
 import com.peakdevcol.project.hotelmanagement.resources.room_error_capacity
 import com.peakdevcol.project.hotelmanagement.resources.room_error_changed
+import com.peakdevcol.project.hotelmanagement.resources.rooms_clean_pending_message
 import com.peakdevcol.project.hotelmanagement.resources.room_error_duplicate_number
 import com.peakdevcol.project.hotelmanagement.resources.room_error_duplicate_type
 import com.peakdevcol.project.hotelmanagement.resources.room_error_floor
@@ -48,6 +49,7 @@ fun RoomError.message(): StringResource = when (this) {
     RoomError.InvalidFloor -> Res.string.room_error_floor
     RoomError.MissingType -> Res.string.room_error_missing_type
     RoomError.Changed -> Res.string.room_error_changed
+    RoomError.PendingCleaning -> Res.string.rooms_clean_pending_message
     RoomError.NotFound -> Res.string.room_error_not_found
     RoomError.NoSession -> Res.string.room_error_no_session
     RoomError.NotAllowed -> Res.string.room_error_not_allowed

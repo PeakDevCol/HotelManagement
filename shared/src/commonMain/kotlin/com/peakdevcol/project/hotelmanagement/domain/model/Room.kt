@@ -107,6 +107,9 @@ sealed class RoomError(message: String) : Exception(message) {
 
     /** The room is no longer as the employee saw it, for example because someone else marked it. */
     data object Changed : RoomError("The room changed in the meantime")
+
+    /** Item 1 of the review of 2026-12-21: marking it clean cancels a pending cleaning, so it is confirmed first. */
+    data object PendingCleaning : RoomError("The room has a pending cleaning")
     data object NotFound : RoomError("It no longer exists")
     data object NoSession : RoomError("There is no session")
     data object NotAllowed : RoomError("Only an administrator changes the rooms")

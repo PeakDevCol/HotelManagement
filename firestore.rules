@@ -782,14 +782,25 @@ service cloud.firestore {
       // rejected if the room changed meanwhile: occupied, or already marked.
       function isHousekeepingByHand() {
         let room = request.resource.data;
-        return room.diff(resource.data).affectedKeys().hasOnly(['housekeeping', 'housekeepingChangedBy', 'housekeepingChangedAt'])
+        return room.diff(resource.data).affectedKeys().hasOnly(['housekeeping', 'housekeepingChangedBy', 'housekeepingChangedAt', 'housekeepingTaskId'])
           && resource.data.occupancy == 'vacant'
           && resource.data.active == true
           && resource.data.housekeeping in ['dirty', 'clean']
           && room.housekeeping in ['dirty', 'clean']
           && room.housekeeping != resource.data.housekeeping
           && room.housekeepingChangedBy == request.auth.uid
-          && room.housekeepingChangedAt == request.time;
+          && room.housekeepingChangedAt == request.time
+          && (room.get('housekeepingTaskId', null) == resource.data.get('housekeepingTaskId', null) || pointsToItsNewCleaning(room));
+      }
+
+      // Item 1 of the review of 2026-12-21: left to be cleaned by hand, the room points to the
+      // cleaning created in the same write. The rule of RoomTasks checks that cleaning.
+      function pointsToItsNewCleaning(room) {
+        let taskPath = /databases/$(database)/documents/RoomTasks/$(room.housekeepingTaskId);
+        return room.housekeeping == 'dirty'
+          && room.housekeepingTaskId is string
+          && !exists(taskPath)
+          && existsAfter(taskPath);
       }
 
       // RF-LIM-03: a cleaning moves its room in the same write as its step: being cleaned while in
@@ -1407,6 +1418,26 @@ service cloud.firestore {
           && getAfter(roomPath).data.occupancy == 'vacant';
       }
 
+      // Item 1 of the review of 2026-12-21: an administrator who leaves a free and clean room to be
+      // cleaned by hand gives it a departure cleaning in the same write, which the room points to.
+      // The mark fails if someone marked the room first, so the cleaning is never created twice.
+      function isManualCleaningTask(task) {
+        let roomPath = /databases/$(database)/documents/Rooms/$(task.roomId);
+        let before = get(roomPath).data;
+        let after = getAfter(roomPath).data;
+        return task.keys().hasOnly(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'checklist'])
+          && task.keys().hasAll(['roomId', 'kind', 'type', 'priority', 'description', 'state', 'createdBy', 'createdAt', 'checklist'])
+          && task.type == 'departure'
+          && isNewCleaning(task)
+          && isAdmin()
+          && before.occupancy == 'vacant'
+          && before.active == true
+          && before.housekeeping == 'clean'
+          && after.housekeeping == 'dirty'
+          && after.housekeepingChangedAt == request.time
+          && after.housekeepingTaskId == taskId;
+      }
+
       // RF-MAN-05 with decision 7A of M14: who finished a maintenance leaves its free room to be cleaned with a touch-up, in the same write.
       function isTouchUpTask(task) {
         let source = get(/databases/$(database)/documents/RoomTasks/$(task.sourceTaskId)).data;
@@ -1438,7 +1469,7 @@ service cloud.firestore {
 
       function isCleaningTask(task) {
         return task.type in ['stayover', 'deep'] ? isDailyCleaningTask(task)
-          : task.type == 'departure' ? isDepartureTask(task)
+          : task.type == 'departure' ? ('reservationId' in task ? isDepartureTask(task) : isManualCleaningTask(task))
           : isTouchUpTask(task);
       }
 

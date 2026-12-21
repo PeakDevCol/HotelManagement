@@ -65,6 +65,11 @@ import org.jetbrains.compose.resources.stringResource
 import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageSheet
 import com.peakdevcol.project.hotelmanagement.ui.lostitems.RegisterLostItemSheet
 import org.koin.compose.viewmodel.koinViewModel
+import com.peakdevcol.project.hotelmanagement.resources.rooms_clean_pending_title
+import com.peakdevcol.project.hotelmanagement.resources.rooms_clean_pending_message
+import com.peakdevcol.project.hotelmanagement.resources.rooms_mark_clean
+import com.peakdevcol.project.hotelmanagement.resources.cancel
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ConfirmDialog
 
 /**
  * RF-HAB-04: the board of the rooms, live, by floor. [onBack] is the arrow back to "Más", when the
@@ -137,6 +142,20 @@ fun RoomsContent(state: RoomsState, onIntent: (RoomsIntent) -> Unit, onBack: (()
     }
     state.openRoom?.let { room -> RoomDetailSheet(room = room, state = state, onIntent = onIntent) }
     state.form?.let { form -> RoomFormSheet(form = form, state = state, onIntent = onIntent) }
+    if (state.confirmingCleanRoomId != null) ConfirmCleanDialog(onIntent)
+}
+
+// Item 1 of the review of 2026-12-21: the pending cleaning is cancelled with the reason the history keeps.
+@Composable
+private fun ConfirmCleanDialog(onIntent: (RoomsIntent) -> Unit) {
+    ConfirmDialog(
+        title = stringResource(Res.string.rooms_clean_pending_title),
+        message = stringResource(Res.string.rooms_clean_pending_message),
+        confirmText = stringResource(Res.string.rooms_mark_clean),
+        dismissText = stringResource(Res.string.cancel),
+        onConfirm = { onIntent(RoomsIntent.ConfirmClean) },
+        onDismiss = { onIntent(RoomsIntent.DismissClean) },
+    )
 }
 
 @Composable

@@ -1,9 +1,12 @@
 package com.peakdevcol.project.hotelmanagement.fakes
 
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
+import com.peakdevcol.project.hotelmanagement.domain.model.HousekeepingMark
 import com.peakdevcol.project.hotelmanagement.domain.model.Room
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomError
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomType
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.repository.HousekeepingRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTypeRepository
@@ -67,11 +70,21 @@ class FakeRoomRepository(vararg rooms: Room, private val now: Instant = Instant.
         return Result.success(Unit)
     }
 
-    override suspend fun mark(roomId: String, housekeeping: Housekeeping, markedBy: String): Result<Unit> {
+    /** The cleanings of the rooms, which a mark by hand creates or cancels in the same write. */
+    val cleanings = MutableStateFlow<List<RoomTask>>(emptyList())
+    val marks = mutableListOf<HousekeepingMark>()
+
+    override suspend fun openCleanings(roomId: String): Result<List<RoomTask>> =
+        Result.success(cleanings.value.filter { it.roomId == roomId && it.isOpen })
+
+    override suspend fun mark(mark: HousekeepingMark): Result<Unit> {
         markFailure?.let { return Result.failure(it) }
+        marks += mark
         rooms.value = rooms.value.map { stored ->
-            if (stored.id == roomId) stored.copy(housekeeping = housekeeping, housekeepingChangedBy = markedBy, housekeepingChangedAt = now) else stored
+            if (stored.id == mark.roomId) stored.copy(housekeeping = mark.housekeeping, housekeepingChangedBy = mark.markedBy, housekeepingChangedAt = now) else stored
         }
+        val cancelledIds = mark.cancelledCleanings.map { it.task.id }.toSet()
+        cleanings.value = cleanings.value.map { if (it.id in cancelledIds) it.copy(state = TaskState.CANCELLED) else it } + listOfNotNull(mark.newCleaning)
         return Result.success(Unit)
     }
 }

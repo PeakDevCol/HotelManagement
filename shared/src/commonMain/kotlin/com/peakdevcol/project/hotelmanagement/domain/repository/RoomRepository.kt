@@ -1,7 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.domain.repository
 
-import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
+import com.peakdevcol.project.hotelmanagement.domain.model.HousekeepingMark
 import com.peakdevcol.project.hotelmanagement.domain.model.Room
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomType
 import kotlinx.coroutines.flow.Flow
 
@@ -31,6 +32,12 @@ interface RoomRepository {
 
 /** RF-HAB-03: the housekeeping marked by hand, until the cleaning tasks of phase 4 replace it. */
 interface HousekeepingRepository {
-    /** Moves the room to [housekeeping], signed by [markedBy] with the time of the server. */
-    suspend fun mark(roomId: String, housekeeping: Housekeeping, markedBy: String): Result<Unit>
+    /** The pending and in-progress cleanings of [roomId], from the server or, without connection, from the device. */
+    suspend fun openCleanings(roomId: String): Result<List<RoomTask>>
+
+    /**
+     * Moves the room as [mark] says, signed with the time of the server, and creates or cancels its
+     * cleanings in the same write. It works without connection (RNF-04).
+     */
+    suspend fun mark(mark: HousekeepingMark): Result<Unit>
 }

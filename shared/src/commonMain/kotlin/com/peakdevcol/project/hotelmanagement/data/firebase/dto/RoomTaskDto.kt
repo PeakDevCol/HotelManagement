@@ -79,6 +79,20 @@ internal data class NewDepartureDto(
     val checklist: List<TaskChecklistItemDto>,
 )
 
+/** Item 1 of the review of 2026-12-21: the cleaning of a free room an administrator leaves to be cleaned by hand. */
+@Serializable
+internal data class NewManualCleaningDto(
+    val roomId: String,
+    val kind: String,
+    val type: String,
+    val priority: String,
+    val description: String,
+    val state: String,
+    val createdBy: String,
+    val createdAt: BaseTimestamp,
+    val checklist: List<TaskChecklistItemDto>,
+)
+
 /** RF-MAN-05 with decision 7A of M14: the touch-up of a free room after a maintenance. */
 @Serializable
 internal data class NewTouchUpDto(
@@ -226,6 +240,18 @@ internal fun RoomTask.toNewDepartureDto() = NewDepartureDto(
     createdBy = createdBy,
     createdAt = Timestamp.ServerTimestamp,
     reservationId = reservationId.orEmpty(),
+    checklist = checklist.map { it.toDto() },
+)
+
+internal fun RoomTask.toNewManualCleaningDto() = NewManualCleaningDto(
+    roomId = roomId,
+    kind = kind.code(),
+    type = type.code(),
+    priority = priority.code(),
+    description = description,
+    state = state.code(),
+    createdBy = createdBy,
+    createdAt = Timestamp.ServerTimestamp,
     checklist = checklist.map { it.toDto() },
 )
 
