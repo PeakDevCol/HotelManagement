@@ -108,7 +108,7 @@ fun RoomDetailFields(room: BoardRoom, state: RoomsState, onIntent: (RoomsIntent)
     }
     room.block?.let { block ->
         Text(text = stringResource(Res.string.rooms_block_reason, block.reason), style = typography.body, color = colors.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        Text(text = stringResource(Res.string.rooms_free_from, formatWeekday(block.stay.checkOut)), style = typography.body, color = colors.inkMuted)
+        Text(text = block.freeAgainLabel(), style = typography.body, color = if (block.isOpenEnded) colors.danger else colors.inkMuted)
     }
     room.lastChangeLabel()?.let { Text(text = it, style = typography.caption, color = colors.inkMuted) }
     if (state.canWalkIn(room)) {

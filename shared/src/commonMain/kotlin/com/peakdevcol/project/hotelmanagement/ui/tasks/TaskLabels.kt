@@ -39,7 +39,6 @@ import com.peakdevcol.project.hotelmanagement.resources.task_event_photo
 import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
 import com.peakdevcol.project.hotelmanagement.domain.model.formatDayRange
 import com.peakdevcol.project.hotelmanagement.domain.model.TakenNight
-import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.resources.task_taken_night_reserved
 import com.peakdevcol.project.hotelmanagement.resources.task_taken_night_guest
 import com.peakdevcol.project.hotelmanagement.resources.task_taken_night_block
@@ -106,6 +105,8 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 import com.peakdevcol.project.hotelmanagement.resources.task_origin_by_hand
 import com.peakdevcol.project.hotelmanagement.domain.model.isMarkedByHand
+import com.peakdevcol.project.hotelmanagement.domain.model.BlockDays
+import com.peakdevcol.project.hotelmanagement.resources.task_block_days_open
 
 fun DamageCategory.label(): StringResource = when (this) {
     DamageCategory.ELECTRICITY -> Res.string.damage_category_electricity
@@ -263,7 +264,12 @@ fun TaskHistoryEntry.label(): String {
 }
 
 /** The nights of a block, from the first one to the morning it is free: "3 – 6 dic 2026". */
-private fun Stay?.daysLabel(): String = this?.let { formatDayRange(it.checkIn, it.checkOut) }.orEmpty()
+@Composable
+private fun BlockDays?.daysLabel(): String {
+    val days = this ?: return ""
+    val until = days.until ?: return stringResource(Res.string.task_block_days_open, formatWeekday(days.from))
+    return formatDayRange(days.from, until)
+}
 
 /** Decision 3A of the third PR of M14: "vie 5 dic · Ana Rojas", or "· reservada" for who does not see the guests. */
 @Composable

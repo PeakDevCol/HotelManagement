@@ -66,7 +66,8 @@ data class OccupancyCalendar(
 /** Whether the reservation holds at least one night of the period. */
 fun Reservation.holdsANightIn(period: OccupancyPeriod): Boolean = stay.holdsANightIn(period)
 
-fun RoomBlock.holdsANightIn(period: OccupancyPeriod): Boolean = stay.holdsANightIn(period)
+fun RoomBlock.holdsANightIn(period: OccupancyPeriod): Boolean =
+    days.stay?.holdsANightIn(period) ?: (active && days.from <= period.lastDay)
 
 private fun Stay.holdsANightIn(period: OccupancyPeriod): Boolean = nightCount > 0 && checkIn <= period.lastDay && checkOut > period.firstDay
 

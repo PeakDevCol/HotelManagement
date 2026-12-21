@@ -1,9 +1,9 @@
 package com.peakdevcol.project.hotelmanagement.data.firebase.dto
 
+import com.peakdevcol.project.hotelmanagement.domain.model.BlockDays
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomBlock
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
-import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import dev.gitlive.firebase.firestore.BaseTimestamp
 import dev.gitlive.firebase.firestore.Timestamp
 import kotlinx.serialization.Serializable
@@ -13,7 +13,8 @@ import kotlinx.serialization.Serializable
 internal data class NewRoomBlockDto(
     val roomId: String,
     val from: String,
-    val until: String,
+    /** Item 8 of the review of 2026-12-21: null for a block with no end date. */
+    val until: String?,
     val reason: String,
     val taskId: String,
     val createdBy: String,
@@ -26,7 +27,7 @@ internal data class NewRoomBlockDto(
 internal data class RoomBlockDto(
     val roomId: String = "",
     val from: String = "",
-    val until: String = "",
+    val until: String? = null,
     val reason: String = "",
     val taskId: String = "",
     val createdBy: String = "",
@@ -44,8 +45,8 @@ internal data class BlockNightDto(
 
 internal fun RoomBlock.toNewDto() = NewRoomBlockDto(
     roomId = roomId,
-    from = stay.checkIn.isoText,
-    until = stay.checkOut.isoText,
+    from = days.from.isoText,
+    until = days.until?.isoText,
     reason = reason,
     taskId = taskId,
     createdBy = createdBy,
@@ -56,11 +57,11 @@ internal fun RoomBlock.toNewDto() = NewRoomBlockDto(
 /** Null when its days cannot be read, so the board and the calendar never show a block they cannot place. */
 internal fun RoomBlockDto.toRoomBlock(id: String): RoomBlock? {
     val first = CalendarDate.parse(from) ?: return null
-    val last = CalendarDate.parse(until) ?: return null
+    val last = until?.let { CalendarDate.parse(it) ?: return null }
     return RoomBlock(
         id = id,
         roomId = roomId,
-        stay = Stay(first, last),
+        days = BlockDays(first, last),
         reason = reason,
         taskId = taskId,
         createdBy = createdBy,

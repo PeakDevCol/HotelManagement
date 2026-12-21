@@ -152,6 +152,17 @@ internal class FirestoreRoomNightRepository(
             ?.let { snapshot -> Result.success(snapshot.documents.mapNotNull { it.data<RoomNightDto>().toRoomNight() }) }
             ?: Result.failure(ReservationError.NoConnection)
     }
+
+    // RNF-12: only the nights of one room, with the index of `roomId` and `date`.
+    override suspend fun nightsOfRoomFrom(roomId: String, from: CalendarDate): Result<List<RoomNight>> = guarded {
+        withTimeoutOrNull(serverWait) {
+            nights
+                .where { all(ROOM_NIGHT_ROOM_FIELD equalTo roomId, ROOM_NIGHT_DATE_FIELD greaterThanOrEqualTo from.isoText) }
+                .get(Source.SERVER)
+        }
+            ?.let { snapshot -> Result.success(snapshot.documents.mapNotNull { it.data<RoomNightDto>().toRoomNight() }) }
+            ?: Result.failure(ReservationError.NoConnection)
+    }
 }
 
 internal inline fun <T> guarded(block: () -> Result<T>): Result<T> = try {

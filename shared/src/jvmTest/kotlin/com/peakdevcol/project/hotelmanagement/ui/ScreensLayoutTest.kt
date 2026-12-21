@@ -321,6 +321,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CleaningTypeSummary
 import com.peakdevcol.project.hotelmanagement.domain.model.CLEANING_REPORT_TYPES
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingAtClose
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingCleaning
+import com.peakdevcol.project.hotelmanagement.domain.model.BlockDays
 import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.CleaningReportContent
 import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.CleaningReportState
 import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.PendingDayFields
@@ -1250,19 +1251,25 @@ class ScreensLayoutTest {
 
     @Test
     fun taskBlockForm() = checkEveryFrame("bloquear la habitación") {
-        val form = TaskForm.Block("doing", Stay(CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 31)), taken = takenNights, error = TaskError.NightsTaken(takenNights, requested = true))
+        val form = TaskForm.Block("doing", CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 31), taken = takenNights, error = TaskError.NightsTaken(takenNights, requested = true))
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(form = form), onIntent = {}) }
+    }
+
+    @Test
+    fun taskBlockFormWithNoEndDate() = checkEveryFrame("bloquear sin fecha de fin") {
+        val form = TaskForm.Block("doing", CalendarDate(2026, 12, 2), until = null, taken = takenNights, error = TaskError.NightsTaken(takenNights, requested = false))
         EditorFrame { TaskFormFields(form = form, state = tasksState.copy(form = form), onIntent = {}) }
     }
 
     @Test
     fun taskBlockFormWithWrongDays() = checkEveryFrame("bloquear con días inválidos") {
-        val form = TaskForm.Block("doing", Stay(CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 3)), error = TaskError.InvalidBlockDates)
+        val form = TaskForm.Block("doing", CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 3), error = TaskError.InvalidBlockDates)
         EditorFrame { TaskFormFields(form = form, state = tasksState.copy(form = form), onIntent = {}) }
     }
 
     @Test
     fun taskExtendBlockForm() = checkEveryFrame("ampliar el bloqueo") {
-        val listing = taskListings[0].copy(task = taskListings[0].task.copy(blockId = "block"), block = longBlock.copy(stay = Stay(CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 20))))
+        val listing = taskListings[0].copy(task = taskListings[0].task.copy(blockId = "block"), block = longBlock.copy(days = BlockDays(CalendarDate(2026, 12, 2), CalendarDate(2026, 12, 20))))
         val form = TaskForm.ExtendBlock("doing", extraNights = 12, taken = takenNights.take(1), error = TaskError.NightsTaken(takenNights.take(1), requested = false))
         EditorFrame { TaskFormFields(form = form, state = tasksState.copy(board = TaskBoard(user = technicianUser, tasks = listOf(listing)), form = form), onIntent = {}) }
     }
@@ -1790,6 +1797,30 @@ class ScreensLayoutTest {
     @Test
     fun reservationsWithoutArrivalsSoon() = checkEveryFrame("reservas sin llegadas pronto") {
         ReservationsContent(state = ReservationsState(tab = ReservationsTab.UPCOMING, isLoading = false, laterLoad = LaterLoad.LOADING), onIntent = {})
+    }
+
+    @Test
+    fun reservationsCalendarWithABlockWithNoEndDate() = checkEveryFrame("calendario con bloqueo sin fecha de fin") {
+        val period = OccupancyPeriod.from(CalendarDate(2026, 12, 28), OccupancySpan.MONTH)
+        val room = freeRooms.last().room
+        val block = RoomBlock("open-block", room.id, BlockDays(CalendarDate(2026, 11, 2), until = null), longDamage, "doing", "carlos")
+        ReservationsContent(
+            state = ReservationsState(
+                tab = ReservationsTab.CALENDAR,
+                isLoading = false,
+                calendarToday = CalendarDate(2026, 12, 28),
+                calendarPeriod = period,
+                occupancy = OccupancyCalendar(period = period, rooms = listOf(OccupancyRoom(room, null, emptyList(), blocks = listOf(block)))),
+            ),
+            onIntent = {},
+        )
+    }
+
+    @Test
+    fun roomsWithABlockWithNoEndDate() = checkEveryFrame("habitación fuera de servicio sin fecha de fin") {
+        val room = Room("r-1310", 1_310, "suite", floor = 13, blockedSince = CalendarDate(2026, 11, 2))
+        val blocked = BoardRoom(room, null, block = RoomBlock("open-block", room.id, BlockDays(CalendarDate(2026, 11, 2), until = null), longDamage, "doing", "carlos"))
+        RoomsContent(state = roomsState.copy(board = roomBoard.copy(rooms = roomBoard.rooms + blocked), openRoomId = room.id), onIntent = {}, onBack = {})
     }
 
     @Test

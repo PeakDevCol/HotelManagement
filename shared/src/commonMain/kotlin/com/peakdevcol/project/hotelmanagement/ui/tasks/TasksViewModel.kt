@@ -133,9 +133,10 @@ class TasksViewModel(
             is TasksIntent.OpenBlock -> openBlock(intent.taskId)
             is TasksIntent.OpenExtendBlock -> openForm(intent.taskId, TaskAction.EXTEND_BLOCK) { TaskForm.ExtendBlock(it.id) }
             is TasksIntent.OpenUnblock -> openForm(intent.taskId, TaskAction.UNBLOCK) { TaskForm.Unblock(it.id) }
-            TasksIntent.PickBlockDates -> if (_state.value.form is TaskForm.Block) _state.update { it.copy(isPickingBlockDates = true) }
-            is TasksIntent.BlockDatesChosen -> chooseBlockDates(intent.firstEpochDay, intent.lastEpochDay)
-            TasksIntent.DismissBlockDates -> _state.update { it.copy(isPickingBlockDates = false) }
+            is TasksIntent.PickBlockDay -> pickBlockDay(intent.day)
+            is TasksIntent.BlockDayChosen -> chooseBlockDay(CalendarDate.fromEpochDay(intent.epochDay))
+            TasksIntent.DismissBlockDay -> _state.update { it.copy(pickingBlockDay = null) }
+            is TasksIntent.SelectBlockLength -> editBlock { it.copy(until = intent.length.nights?.let { nights -> it.from.plusDays(nights.toLong()) }) }
             is TasksIntent.ExtraNightsChange -> editForm { (it as? TaskForm.ExtendBlock)?.copy(extraNights = intent.nights, taken = emptyList(), error = null) }
             is TasksIntent.RoomCleaningChange -> editFinish { it.copy(roomNeedsCleaning = intent.needsCleaning) }
             is TasksIntent.PhotoPicked -> addPhoto(intent.taskId, intent.image)
@@ -280,7 +281,7 @@ class TasksViewModel(
 
     private fun closeForm() {
         listeners.stop("assignees")
-        _state.update { it.copy(form = null, assignees = null, isPickingBlockDates = false) }
+        _state.update { it.copy(form = null, assignees = null, pickingBlockDay = null) }
     }
 
     // Who is on shift comes live, so the form follows whoever marks their entry meanwhile.
@@ -301,15 +302,34 @@ class TasksViewModel(
     // RF-MAN-03: it starts on the days reception was asked for, or on tonight.
     private fun openBlock(taskId: String) {
         val today = operationalDateOf(clock.now(), _state.value.board.settings.operationalDayStartMinutes)
-        openForm(taskId, TaskAction.BLOCK) { task -> TaskForm.Block(task.id, stay = task.blockRequest?.takeIf { it.checkIn >= today } ?: Stay(today, today.plusDays(1))) }
+        openForm(taskId, TaskAction.BLOCK) { task ->
+            val stay = task.blockRequest?.takeIf { it.checkIn >= today } ?: Stay(today, today.plusDays(1))
+            TaskForm.Block(task.id, from = stay.checkIn, until = stay.checkOut)
+        }
         if (_state.value.form is TaskForm.Block) _state.update { it.copy(today = today) }
     }
 
-    private fun chooseBlockDates(firstEpochDay: Long, lastEpochDay: Long) {
-        val stay = Stay(CalendarDate.fromEpochDay(firstEpochDay), CalendarDate.fromEpochDay(lastEpochDay))
-        _state.update { state ->
-            state.copy(isPickingBlockDates = false, form = (state.form as? TaskForm.Block)?.copy(stay = stay, taken = emptyList(), error = null) ?: state.form)
+    private fun pickBlockDay(day: BlockDay) {
+        if (_state.value.form is TaskForm.Block) _state.update { it.copy(pickingBlockDay = day) }
+    }
+
+    // A new first night keeps the length chosen, so a shortcut still means the same; the end is
+    // always after the first night and at most 30 nights later.
+    private fun chooseBlockDay(day: CalendarDate) {
+        val picking = _state.value.pickingBlockDay
+        _state.update { it.copy(pickingBlockDay = null) }
+        editBlock { form ->
+            when (picking) {
+                BlockDay.FROM -> form.copy(from = day, until = form.until?.let { day.plusDays(it.epochDay - form.from.epochDay) })
+                BlockDay.UNTIL -> form.copy(until = day)
+                null -> form
+            }
         }
+    }
+
+    private fun editBlock(change: (TaskForm.Block) -> TaskForm.Block) = _state.update { state ->
+        val form = state.form as? TaskForm.Block ?: return@update state
+        state.copy(form = change(form).copy(taken = emptyList(), error = null))
     }
 
     private fun editAssign(change: (TaskForm.Assign) -> TaskForm.Assign) =
@@ -369,7 +389,7 @@ class TasksViewModel(
                 is TaskForm.Finish -> finishTask(listing.task, form.details(), listing.block, listing.room)
                 is TaskForm.Cancel -> cancelTask(listing.task, form.reason, listing.block)
                 is TaskForm.Assign -> assignTask(listing.task, form.choice())
-                is TaskForm.Block -> blockRoom(listing.task, form.stay)
+                is TaskForm.Block -> blockRoom(listing.task, form.days)
                 is TaskForm.ExtendBlock -> listing.block?.let { extendBlock(listing.task, it, form.extraNights) } ?: Result.failure(TaskError.Changed)
                 is TaskForm.Unblock -> listing.block?.let { unblockRoom(listing.task, it) } ?: Result.failure(TaskError.Changed)
                 is TaskForm.NotDone -> form.reason?.let { markNotDone(listing.task, it) } ?: Result.failure(TaskError.BlankReason)

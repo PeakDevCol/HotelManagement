@@ -204,6 +204,9 @@ class FakeReservationRepository(vararg reservations: Reservation) :
     override suspend fun nightsOfRoomBetween(roomId: String, from: CalendarDate, until: CalendarDate): Result<List<RoomNight>> =
         nightsBetween(from, until).map { nights -> nights.filter { it.roomId == roomId } }
 
+    override suspend fun nightsOfRoomFrom(roomId: String, from: CalendarDate): Result<List<RoomNight>> =
+        nightsBetween(from, CalendarDate.fromEpochDay(Long.MAX_VALUE / 2)).map { nights -> nights.filter { it.roomId == roomId } }
+
     override fun observeArrivals(date: CalendarDate): Flow<List<RoomNight>> = nights.map { all -> all.filter { it.date == date && it.arrival } }
 }
 

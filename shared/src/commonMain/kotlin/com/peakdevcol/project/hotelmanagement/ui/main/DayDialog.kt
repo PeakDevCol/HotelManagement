@@ -3,6 +3,7 @@ package com.peakdevcol.project.hotelmanagement.ui.main
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -31,10 +32,15 @@ fun DayDialog(
     onConfirm: (epochDay: Long) -> Unit,
     onDismiss: () -> Unit,
     firstSelectableDay: CalendarDate? = null,
+    lastSelectableDay: CalendarDate? = null,
 ) {
     val pickerState = rememberDatePickerState(
         initialSelectedDateMillis = day.epochDay * MILLIS_PER_DAY,
-        selectableDates = firstSelectableDay?.let(::FromDay) ?: DatePickerDefaults.AllDates,
+        selectableDates = when {
+            lastSelectableDay != null -> BetweenDays(firstSelectableDay, lastSelectableDay)
+            firstSelectableDay != null -> FromDay(firstSelectableDay)
+            else -> DatePickerDefaults.AllDates
+        },
     )
     val chosen = pickerState.selectedDateMillis
     DatePickerDialog(
@@ -74,4 +80,15 @@ fun DayDialog(
             showModeToggle = false,
         )
     }
+}
+
+/** Only the days from [firstDay], when given, to [lastDay]. */
+@OptIn(ExperimentalMaterial3Api::class)
+private class BetweenDays(private val firstDay: CalendarDate?, private val lastDay: CalendarDate) : SelectableDates {
+    override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+        val day = utcTimeMillis / MILLIS_PER_DAY
+        return (firstDay == null || day >= firstDay.epochDay) && day <= lastDay.epochDay
+    }
+
+    override fun isSelectableYear(year: Int): Boolean = (firstDay == null || year >= firstDay.year) && year <= lastDay.year
 }

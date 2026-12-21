@@ -19,6 +19,8 @@ internal const val ROOM_STAY_RESERVATION_FIELD = "stayReservationId"
 internal const val HOUSEKEEPING_CHANGED_BY_FIELD = "housekeepingChangedBy"
 internal const val HOUSEKEEPING_CHANGED_AT_FIELD = "housekeepingChangedAt"
 internal const val HOUSEKEEPING_TASK_FIELD = "housekeepingTaskId"
+internal const val BLOCKED_SINCE_FIELD = "blockedSince"
+internal const val OPEN_BLOCK_ID_FIELD = "openBlockId"
 internal const val DEEP_CLEANING_SINCE_FIELD = "deepCleaningSince"
 internal const val SHEETS_CHANGED_ON_FIELD = "sheetsChangedOn"
 

@@ -1353,13 +1353,18 @@
     <string name="room_status_maintenance">En mantenimiento</string>
     <string name="rooms_filter_maintenance">En mantenimiento</string>
     <string name="rooms_free_from">Libre desde el %1$s</string>
+    <string name="rooms_blocked_open">Fuera de servicio · sin fecha de fin</string>
     <string name="rooms_block_reason">En mantenimiento: %1$s</string>
     <string name="calendar_block_label">Mantenimiento</string>
     <string name="calendar_block_description">En mantenimiento, %1$s</string>
+    <string name="calendar_block_open_label">Fuera de servicio</string>
+    <string name="calendar_block_open_description">Fuera de servicio desde el %1$s, sin fecha de fin</string>
     <string name="task_block">Bloquear habitación</string>
     <string name="task_extend_block">Ampliar bloqueo</string>
     <string name="task_unblock">Levantar bloqueo</string>
     <string name="task_block_info">Bloqueada desde el %1$s. Libre otra vez el %2$s.</string>
+    <string name="task_block_info_open">Fuera de servicio desde el %1$s, sin fecha de fin. Nadie puede reservarla hasta que se levante el bloqueo.</string>
+    <string name="task_block_days_open">desde el %1$s, sin fecha de fin</string>
     <string name="task_block_pending">Bloqueo pendiente</string>
     <string name="task_blocked">Habitación bloqueada</string>
     <string name="task_block_request">Bloqueo pendiente desde el %1$s hasta el %2$s: hay noches ocupadas. Recepción mueve a los huéspedes y bloquea.</string>
@@ -1369,8 +1374,16 @@
         <item quantity="one">%1$d noche</item>
         <item quantity="other">%1$d noches</item>
     </plurals>
-    <string name="task_block_pick">Cambiar fechas</string>
-    <string name="task_block_pick_title">Noches en mantenimiento</string>
+    <string name="task_block_from">Desde</string>
+    <string name="task_block_until">Hasta</string>
+    <string name="task_block_until_day">Libre otra vez el %1$s</string>
+    <string name="task_block_one_night">1 noche</string>
+    <string name="task_block_one_week">1 semana</string>
+    <string name="task_block_one_month">1 mes</string>
+    <string name="task_block_open_ended">Sin fecha de fin</string>
+    <string name="task_block_open_warning">Sin fecha de fin: la habitación queda fuera de servicio y nadie puede reservarla hasta que se levante el bloqueo.</string>
+    <string name="task_block_pick_from">Primera noche bloqueada</string>
+    <string name="task_block_pick_until">Día en que vuelve a estar libre</string>
     <string name="task_block_hint">Nadie podrá reservar esas noches. Bloquear necesita conexión.</string>
     <string name="task_extend_title">Ampliar el bloqueo</string>
     <string name="task_extend_nights">Noches más</string>

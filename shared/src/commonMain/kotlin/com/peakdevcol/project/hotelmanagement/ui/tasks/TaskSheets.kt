@@ -62,7 +62,6 @@ import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
 import com.peakdevcol.project.hotelmanagement.resources.task_taken_nights
 import com.peakdevcol.project.hotelmanagement.resources.task_extend_nights
 import com.peakdevcol.project.hotelmanagement.resources.task_block_hint
-import com.peakdevcol.project.hotelmanagement.resources.task_block_pick
 import com.peakdevcol.project.hotelmanagement.resources.task_block_nights
 import com.peakdevcol.project.hotelmanagement.resources.task_block_days
 import com.peakdevcol.project.hotelmanagement.resources.task_finish_occupied
@@ -140,6 +139,15 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticThem
 import com.peakdevcol.project.hotelmanagement.ui.main.LocalWideWindow
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.stringResource
+import com.peakdevcol.project.hotelmanagement.resources.task_block_info_open
+import com.peakdevcol.project.hotelmanagement.resources.task_block_from
+import com.peakdevcol.project.hotelmanagement.resources.task_block_until
+import com.peakdevcol.project.hotelmanagement.resources.task_block_until_day
+import com.peakdevcol.project.hotelmanagement.resources.task_block_open_warning
+import com.peakdevcol.project.hotelmanagement.resources.task_block_one_night
+import com.peakdevcol.project.hotelmanagement.resources.task_block_one_week
+import com.peakdevcol.project.hotelmanagement.resources.task_block_one_month
+import com.peakdevcol.project.hotelmanagement.resources.task_block_open_ended
 
 @Composable
 internal fun TaskDetailSheet(listing: TaskListing, state: TasksState, onIntent: (TasksIntent) -> Unit) {
@@ -179,10 +187,15 @@ fun TaskDetailFields(listing: TaskListing, state: TasksState, onIntent: (TasksIn
         )
     }
     listing.block?.let { block ->
+        val until = block.days.until
         Text(
-            text = stringResource(Res.string.task_block_info, formatWeekday(block.stay.checkIn), formatWeekday(block.stay.checkOut)),
+            text = if (until == null) {
+                stringResource(Res.string.task_block_info_open, formatWeekday(block.days.from))
+            } else {
+                stringResource(Res.string.task_block_info, formatWeekday(block.days.from), formatWeekday(until))
+            },
             style = typography.body,
-            color = colors.ink,
+            color = if (until == null) colors.danger else colors.ink,
         )
     }
     Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
@@ -566,26 +579,49 @@ private fun FinishFields(form: TaskForm.Finish, room: Room?, onIntent: (TasksInt
     }
 }
 
-/** RF-MAN-03 with decision 1A of the third PR of M14: the nights, like a reservation, and what holds them if taken. */
+/**
+ * RF-MAN-03 with decision 1A of the third PR of M14: the nights, like a reservation, and what holds
+ * them if taken. Item 8 of the review of 2026-12-21: the end is chosen on a calendar or with a
+ * shortcut, and a block with no end date says clearly that nobody can reserve the room.
+ */
 @Composable
 private fun BlockFields(form: TaskForm.Block, onIntent: (TasksIntent) -> Unit) {
     val colors = MajesticTheme.colors
     val typography = MajesticTheme.typography
-    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
-        Text(
-            text = stringResource(Res.string.task_block_days, formatWeekday(form.stay.checkIn), formatWeekday(form.stay.checkOut)),
-            style = typography.bodyLarge,
-            color = colors.ink,
-        )
-        Text(text = pluralStringResource(Res.plurals.task_block_nights, form.stay.nightCount, form.stay.nightCount), style = typography.body, color = colors.inkMuted)
-    }
-    MajesticButton(
-        text = stringResource(Res.string.task_block_pick),
-        onClick = { onIntent(TasksIntent.PickBlockDates) },
-        style = ButtonStyle.Outline,
-        icon = MajesticIcons.calendar,
-        modifier = Modifier.fillMaxWidth(),
+    BlockDayButton(
+        label = stringResource(Res.string.task_block_from),
+        text = formatWeekday(form.from),
+        onClick = { onIntent(TasksIntent.PickBlockDay(BlockDay.FROM)) },
     )
+    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+        FieldLabel(text = stringResource(Res.string.task_block_until))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2),
+            verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2),
+        ) {
+            BlockLength.entries.forEach { length ->
+                MajesticChip(
+                    text = length.label(),
+                    selected = form.length == length,
+                    onClick = { onIntent(TasksIntent.SelectBlockLength(length)) },
+                )
+            }
+        }
+        val until = form.until
+        if (until != null) {
+            BlockDayButton(
+                label = null,
+                text = stringResource(Res.string.task_block_until_day, formatWeekday(until)),
+                onClick = { onIntent(TasksIntent.PickBlockDay(BlockDay.UNTIL)) },
+            )
+        }
+    }
+    val nights = form.days.stay?.nightCount
+    if (nights != null) {
+        Text(text = pluralStringResource(Res.plurals.task_block_nights, nights, nights), style = typography.body, color = colors.inkMuted)
+    } else {
+        Banner(tone = BannerTone.Danger, icon = MajesticIcons.block, message = stringResource(Res.string.task_block_open_warning))
+    }
     if (form.error == TaskError.InvalidBlockDates) {
         Text(text = stringResource(TaskError.InvalidBlockDates.message()), style = typography.caption, color = colors.danger)
     }
@@ -593,20 +629,36 @@ private fun BlockFields(form: TaskForm.Block, onIntent: (TasksIntent) -> Unit) {
     Text(text = stringResource(Res.string.task_block_hint), style = typography.caption, color = colors.inkMuted)
 }
 
+@Composable
+private fun BlockDayButton(label: String?, text: String, onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+        label?.let { FieldLabel(text = it) }
+        MajesticButton(text = text, onClick = onClick, style = ButtonStyle.Outline, icon = MajesticIcons.calendar, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun BlockLength.label(): String = when (this) {
+    BlockLength.ONE_NIGHT -> stringResource(Res.string.task_block_one_night)
+    BlockLength.ONE_WEEK -> stringResource(Res.string.task_block_one_week)
+    BlockLength.ONE_MONTH -> stringResource(Res.string.task_block_one_month)
+    BlockLength.OPEN_ENDED -> stringResource(Res.string.task_block_open_ended)
+}
+
 /** Decision 4A of the third PR of M14: more nights, up to 30 in all. */
 @Composable
 private fun ExtendBlockFields(form: TaskForm.ExtendBlock, state: TasksState, onIntent: (TasksIntent) -> Unit) {
-    val block = state.board.listingOf(form.taskId)?.block ?: return
-    val until = block.stay.checkOut.plusDays(form.extraNights.toLong())
+    val stay = state.board.listingOf(form.taskId)?.block?.days?.stay ?: return
+    val until = stay.checkOut.plusDays(form.extraNights.toLong())
     CountStepper(
         label = stringResource(Res.string.task_extend_nights),
         count = form.extraNights,
         onCountChange = { onIntent(TasksIntent.ExtraNightsChange(it)) },
         minimum = 1,
-        maximum = (MAX_BLOCK_NIGHTS - block.stay.nightCount).coerceAtLeast(1),
+        maximum = (MAX_BLOCK_NIGHTS - stay.nightCount).coerceAtLeast(1),
     )
     Text(
-        text = stringResource(Res.string.task_block_days, formatWeekday(block.stay.checkIn), formatWeekday(until)),
+        text = stringResource(Res.string.task_block_days, formatWeekday(stay.checkIn), formatWeekday(until)),
         style = MajesticTheme.typography.body,
         color = MajesticTheme.colors.ink,
     )

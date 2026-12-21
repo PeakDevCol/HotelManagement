@@ -31,10 +31,13 @@ class ObserveOccupancyUseCase(
         roomTypeRepository.observeRoomTypes(),
         // RF-MAN-03: a block also has at most 30 nights, so the same margin brings every one that touches the period.
         roomBlockRepository.observeBlocksStartingBetween(period.firstDay.plusDays(-MAX_BLOCK_NIGHTS.toLong()), period.lastDay.plusDays(1)),
-    ) { reservations, rooms, types, blocks ->
+        // Item 8 of the review of 2026-12-21: a block with no end date may have started long before.
+        roomBlockRepository.observeActiveBlocks(),
+    ) { reservations, rooms, types, startingBlocks, activeBlocks ->
         val holding = reservations
             .filter { it.state in HOLDING_STATES && it.holdsANightIn(period) }
             .groupBy { it.roomId }
+        val blocks = (startingBlocks + activeBlocks.filter { it.isOpenEnded }).distinctBy { it.id }
         val blocked = blocks.filter { it.holdsANightIn(period) }.groupBy { it.roomId }
         val typeNames = types.associate { it.id to it.name }
         // An inactive room still shows while a reservation holds it, so no stay gets lost from sight.
@@ -46,7 +49,7 @@ class ObserveOccupancyUseCase(
                     room = room,
                     typeName = typeNames[room.roomTypeId],
                     reservations = holding[room.id].orEmpty().sortedBy { it.stay.checkIn },
-                    blocks = blocked[room.id].orEmpty().sortedBy { it.stay.checkIn },
+                    blocks = blocked[room.id].orEmpty().sortedBy { it.days.from },
                 )
             }
         OccupancyCalendar(period = period, rooms = shown)

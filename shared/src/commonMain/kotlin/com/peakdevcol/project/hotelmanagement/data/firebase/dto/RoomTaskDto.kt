@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.data.firebase.dto
 
+import com.peakdevcol.project.hotelmanagement.domain.model.BlockDays
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
 import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
@@ -324,8 +325,8 @@ internal fun TaskEvent.toNewDto() = TaskEventDto(
     note = notDoneReason?.code() ?: note,
     assignedTo = assignedTo,
     providerName = providerName,
-    from = block?.checkIn?.isoText,
-    until = block?.checkOut?.isoText,
+    from = block?.from?.isoText,
+    until = block?.until?.isoText,
 )
 
 /** The days of a block as Firestore stores them inside the task. */
@@ -354,10 +355,11 @@ internal fun TaskEventDto.toEvent(id: String): TaskEvent? {
     )
 }
 
-private fun TaskEventDto.blockDays(): Stay? {
+// Item 8 of the review of 2026-12-21: a block with no end date has no last day.
+private fun TaskEventDto.blockDays(): BlockDays? {
     val first = from?.let(CalendarDate::parse) ?: return null
-    val last = until?.let(CalendarDate::parse) ?: return null
-    return Stay(first, last)
+    val last = until?.let { CalendarDate.parse(it) ?: return null }
+    return BlockDays(first, last)
 }
 
 internal fun TaskKind.code(): String = when (this) {

@@ -64,6 +64,8 @@ import com.peakdevcol.project.hotelmanagement.fakes.FakeMaintenancePlanRepositor
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.ui.tasks.FreeDaysLoad
+import com.peakdevcol.project.hotelmanagement.ui.tasks.BlockDay
+import com.peakdevcol.project.hotelmanagement.ui.tasks.BlockLength
 import com.peakdevcol.project.hotelmanagement.fakes.plan
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishCleaningUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNotDoneUseCase
@@ -79,6 +81,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskChecklistItem
+import com.peakdevcol.project.hotelmanagement.domain.model.BlockDays
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -408,15 +411,35 @@ class TasksViewModelTest : MainDispatcherTest() {
         val viewModel = viewModel()
 
         viewModel.onIntent(TasksIntent.OpenBlock("doing"))
-        assertEquals(TaskForm.Block("doing", stay = Stay(day("2026-12-02"), day("2026-12-03"))), viewModel.state.value.form)
+        assertEquals(TaskForm.Block("doing", from = day("2026-12-02"), until = day("2026-12-03")), viewModel.state.value.form)
+        assertEquals(BlockLength.ONE_NIGHT, (viewModel.state.value.form as TaskForm.Block).length)
         assertEquals(day("2026-12-02"), viewModel.state.value.today)
 
-        viewModel.onIntent(TasksIntent.PickBlockDates)
-        assertTrue(viewModel.state.value.isPickingBlockDates)
-        viewModel.onIntent(TasksIntent.BlockDatesChosen(day("2026-12-04").epochDay, day("2026-12-06").epochDay))
+        viewModel.onIntent(TasksIntent.PickBlockDay(BlockDay.UNTIL))
+        assertEquals(BlockDay.UNTIL, viewModel.state.value.pickingBlockDay)
+        viewModel.onIntent(TasksIntent.BlockDayChosen(day("2026-12-06").epochDay))
 
-        assertEquals(Stay(day("2026-12-04"), day("2026-12-06")), (viewModel.state.value.form as TaskForm.Block).stay)
-        assertFalse(viewModel.state.value.isPickingBlockDates)
+        assertEquals(BlockDays(day("2026-12-02"), day("2026-12-06")), (viewModel.state.value.form as TaskForm.Block).days)
+        assertNull(viewModel.state.value.pickingBlockDay)
+    }
+
+    @Test
+    fun theShortcutsSetTheEndAndANewFirstNightKeepsTheLength() {
+        val viewModel = viewModel()
+        viewModel.onIntent(TasksIntent.OpenBlock("doing"))
+        fun form() = viewModel.state.value.form as TaskForm.Block
+
+        viewModel.onIntent(TasksIntent.SelectBlockLength(BlockLength.ONE_WEEK))
+        assertEquals(day("2026-12-09"), form().until)
+
+        viewModel.onIntent(TasksIntent.PickBlockDay(BlockDay.FROM))
+        viewModel.onIntent(TasksIntent.BlockDayChosen(day("2026-12-04").epochDay))
+        assertEquals(BlockDays(day("2026-12-04"), day("2026-12-11")), form().days)
+        assertEquals(BlockLength.ONE_WEEK, form().length)
+
+        viewModel.onIntent(TasksIntent.SelectBlockLength(BlockLength.OPEN_ENDED))
+        assertNull(form().until)
+        assertEquals(BlockLength.OPEN_ENDED, form().length)
     }
 
     @Test
@@ -427,7 +450,7 @@ class TasksViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(TasksIntent.SubmitForm)
 
         assertEquals(TasksEffect.Done(TaskAction.BLOCK, 305), viewModel.effects.first())
-        assertEquals(Stay(day("2026-12-02"), day("2026-12-03")), viewModel.state.value.board.listingOf("doing")?.block?.stay)
+        assertEquals(BlockDays(day("2026-12-02"), day("2026-12-03")), viewModel.state.value.board.listingOf("doing")?.block?.days)
         assertNull(viewModel.state.value.form)
     }
 
@@ -467,7 +490,7 @@ class TasksViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(TasksIntent.ExtraNightsChange(2))
         viewModel.onIntent(TasksIntent.SubmitForm)
         assertEquals(TasksEffect.Done(TaskAction.EXTEND_BLOCK, 305), viewModel.effects.first())
-        assertEquals(day("2026-12-05"), viewModel.state.value.board.listingOf("doing")?.block?.stay?.checkOut)
+        assertEquals(day("2026-12-05"), viewModel.state.value.board.listingOf("doing")?.block?.days?.until)
 
         viewModel.onIntent(TasksIntent.OpenUnblock("doing"))
         viewModel.onIntent(TasksIntent.SubmitForm)

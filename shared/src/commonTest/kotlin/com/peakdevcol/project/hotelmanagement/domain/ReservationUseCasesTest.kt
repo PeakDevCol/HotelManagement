@@ -115,6 +115,16 @@ class ReservationUseCasesTest {
     }
 
     @Test
+    fun aRoomBlockedWithNoEndDateIsFreeOnlyBeforeItsFirstNight() = runTest {
+        rooms.rooms.value = rooms.rooms.value.map { if (it.number == 204) it.copy(blockedSince = day("2026-11-28")) else it }
+        val find = FindFreeRoomsUseCase(rooms, types, taxes, reservations, settings, clock)
+
+        assertEquals(listOf(101, 204), find(Stay(day("2026-11-26"), day("2026-11-28"))).getOrThrow().map { it.room.number })
+        assertEquals(listOf(101), find(Stay(day("2026-11-27"), day("2026-11-29"))).getOrThrow().map { it.room.number })
+        assertEquals(listOf(101), find(Stay(day("2027-05-01"), day("2027-05-02"))).getOrThrow().map { it.room.number })
+    }
+
+    @Test
     fun aFreeRoomCarriesTheBaseRateAndTheTaxOfItsType() = runTest {
         val double = findRooms()(Stay(day("2026-11-26"), day("2026-11-27")), adults = 1, children = 0).getOrThrow().first { it.room.number == 204 }
 

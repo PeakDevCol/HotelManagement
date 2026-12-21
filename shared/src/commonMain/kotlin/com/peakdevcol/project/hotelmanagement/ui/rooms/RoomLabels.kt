@@ -38,6 +38,8 @@ import com.peakdevcol.project.hotelmanagement.resources.rooms_type_missing
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomBlock
+import com.peakdevcol.project.hotelmanagement.resources.rooms_blocked_open
 
 fun RoomError.message(): StringResource = when (this) {
     RoomError.BlankName -> Res.string.room_error_blank_name
@@ -83,12 +85,18 @@ fun BoardRoom.typeName(): String = type?.name ?: stringResource(Res.string.rooms
 
 /**
  * RF-HAB-04: when an occupied room is expected to be left, as the board shows it: "Sale el dom 22 nov".
- * A room in maintenance says instead when it is free again (RF-MAN-03): "Libre desde el vie 6 dic".
+ * A room in maintenance says instead when it is free again (RF-MAN-03): "Libre desde el vie 6 dic",
+ * or that it has no end date (item 8 of the review of 2026-12-21).
  */
 @Composable
 fun BoardRoom.checkOutLabel(): String? {
-    block?.let { return stringResource(Res.string.rooms_free_from, formatWeekday(it.stay.checkOut)) }
+    block?.let { return it.freeAgainLabel() }
     return room.expectedCheckOutDate
         ?.takeIf { room.occupancy == Occupancy.OCCUPIED }
         ?.let { stringResource(Res.string.rooms_check_out, formatWeekday(it)) }
 }
+
+/** RF-MAN-03: when the room is free again, or "Fuera de servicio · sin fecha de fin". */
+@Composable
+fun RoomBlock.freeAgainLabel(): String =
+    days.until?.let { stringResource(Res.string.rooms_free_from, formatWeekday(it)) } ?: stringResource(Res.string.rooms_blocked_open)
