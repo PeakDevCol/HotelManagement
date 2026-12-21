@@ -55,6 +55,9 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpac
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
  * Adds or takes away units without opening the keyboard (RF-ORD-01: 1 to 99). At 1, the minus
@@ -367,11 +370,28 @@ fun ChipGroupDivider(modifier: Modifier = Modifier) {
 }
 
 /**
- * The filters of a list on a phone: one row that scrolls sideways and fades at the right edge, so
- * it is clear there is more. With a pointer, use a wrapping group instead.
+ * Whether the app is used with a mouse, as on the desktop, where a row that scrolls sideways
+ * cannot be moved with the wheel. The desktop app says so once, at its root.
  */
+val LocalUsesPointer = staticCompositionLocalOf { false }
+
+/**
+ * The filters of a list. On a phone, one row that scrolls sideways and fades at the right edge, so
+ * it is clear there is more. With a mouse, every filter in sight, going on to another line when they
+ * do not fit.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScrollingChipRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    if (LocalUsesPointer.current) {
+        FlowRow(
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2),
+            verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) { content() }
+        return
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
