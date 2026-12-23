@@ -1181,9 +1181,17 @@
     <string name="stay_over_title">La estadía ya terminó</string>
     <string name="stay_over_message">Alguien hizo el check-out en otro dispositivo.</string>
     <plurals name="stay_unpaid_orders">
-        <item quantity="one">Hay %1$d pedido sin pagar a la habitación %2$d, por %3$s. Se cobra aparte.</item>
-        <item quantity="other">Hay %1$d pedidos sin pagar a la habitación %2$d, por %3$s. Se cobran aparte.</item>
+        <item quantity="one">Hay %1$d pedido sin pagar a la habitación %2$d, por %3$s. Se cobra al hacer el check-out.</item>
+        <item quantity="other">Hay %1$d pedidos sin pagar a la habitación %2$d, por %3$s. Se cobran al hacer el check-out.</item>
     </plurals>
+    <plurals name="check_out_orders_left">
+        <item quantity="one">Hay %1$d pedido sin pagar a la habitación %2$d, por %3$s. Queda sin cobrar en Pedidos.</item>
+        <item quantity="other">Hay %1$d pedidos sin pagar a la habitación %2$d, por %3$s. Quedan sin cobrar en Pedidos.</item>
+    </plurals>
+    <string name="check_out_orders_label">Pedidos a la habitación</string>
+    <string name="check_out_stay_label">Saldo de la estadía</string>
+    <string name="check_out_total_label">Total</string>
+    <string name="reservation_error_orders_changed">Un pedido de la habitación cambió en otro dispositivo. Revisa el total y vuelve a intentar.</string>
     <string name="stay_check_out">Hacer check-out</string>
     <string name="stay_check_out_hint">La habitación queda libre y por limpiar.</string>
     <string name="stay_refund">Registrar devolución</string>
@@ -1262,6 +1270,9 @@
     <string name="task_take">Tomar tarea</string>
     <string name="task_take_hint">Tomarla necesita conexión. Después la puedes iniciar y terminar sin conexión.</string>
     <string name="task_start">Iniciar</string>
+    <string name="task_begin">Empezar</string>
+    <string name="task_begin_hint">Necesita conexión. Después la puedes terminar sin conexión.</string>
+    <string name="task_take_for_later">Tomar para después</string>
     <string name="task_finish">Terminar</string>
     <string name="task_return">Devolver</string>
     <string name="task_cancel">Cancelar tarea</string>
@@ -1562,7 +1573,8 @@
     <string name="task_checklist">Lista · %1$d de %2$d</string>
     <string name="task_checklist_required">Obligatorio</string>
     <string name="task_checklist_pending">Marca los puntos obligatorios de la lista para terminar.</string>
-    <string name="task_checklist_start_hint">Inicia la limpieza para marcar la lista.</string>
+    <string name="task_checklist_start_hint">Empieza la limpieza para marcar la lista.</string>
+    <string name="task_checklist_all_done">Todo hecho</string>
     <string name="settings_cleaning_title">Limpieza</string>
     <string name="settings_cleaning_hint">Los repasos, el cambio de sábanas, la limpieza profunda, el “no molestar” y los objetos olvidados.</string>
     <string name="settings_daily_stayover">Repaso diario de las ocupadas</string>

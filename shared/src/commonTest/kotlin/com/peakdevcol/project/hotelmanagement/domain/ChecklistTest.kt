@@ -18,6 +18,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.domain.model.dailyCleaningOf
 import com.peakdevcol.project.hotelmanagement.domain.model.departureCleaningOf
 import com.peakdevcol.project.hotelmanagement.domain.model.hasRequiredPending
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckAllItemsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckItemUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CleaningSettingsDraft
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishCleaningUseCase
@@ -107,6 +108,21 @@ class ChecklistTest {
         assertEquals(listOf(true, false), task("c1").checklist.map { it.done })
         check(task("c1"), 0).getOrThrow()
         assertEquals(listOf(false, false), task("c1").checklist.map { it.done })
+    }
+
+    @Test
+    fun whoHasTheCleaningInProgressChecksTheWholeListAtOnce() = runTest {
+        val list = listOf(TaskChecklistItem("Tender la cama", required = true, done = true), TaskChecklistItem("Reponer amenities", required = false))
+        tasks.tasks.value = listOf(cleaning("c1", TaskType.STAYOVER, assignedTo = "lina").copy(checklist = list))
+        val checkAll = CheckAllItemsUseCase(runner("lina"), tasks)
+
+        assertEquals(TaskError.Changed, checkAll(task("c1")).exceptionOrNull(), "not started yet")
+        tasks.tasks.value = listOf(task("c1").copy(state = TaskState.IN_PROGRESS))
+        assertEquals(TaskError.Changed, CheckAllItemsUseCase(runner("sara"), tasks).invoke(task("c1")).exceptionOrNull())
+        checkAll(task("c1")).getOrThrow()
+
+        assertEquals(list.map { it.copy(done = true) }, task("c1").checklist)
+        assertTrue(tasks.steps.isEmpty(), "it leaves no event in the history")
     }
 
     @Test

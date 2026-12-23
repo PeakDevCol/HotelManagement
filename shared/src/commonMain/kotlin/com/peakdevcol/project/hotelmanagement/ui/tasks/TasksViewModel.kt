@@ -22,8 +22,10 @@ import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignChoice
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AttachPhotoUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.BeginCleaningUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.BlockRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckAllItemsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckItemUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDailyCleaningTasksUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDuePreventiveTasksUseCase
@@ -84,6 +86,8 @@ class TasksViewModel(
     private val prioritizeTask: PrioritizeTaskUseCase,
     createDailyCleaningTasks: CreateDailyCleaningTasksUseCase,
     private val checkItem: CheckItemUseCase,
+    private val beginCleaning: BeginCleaningUseCase,
+    private val checkAllItems: CheckAllItemsUseCase,
     minuteTicks: Flow<Instant> = everyMinute(),
     private val clock: Clock = Clock.System,
 ) : ViewModel() {
@@ -117,6 +121,7 @@ class TasksViewModel(
             TasksIntent.CloseTask -> closeTask()
             is TasksIntent.Take -> act(intent.taskId, TaskAction.TAKE) { takeTask(it) }
             is TasksIntent.Start -> act(intent.taskId, TaskAction.START) { startTask(it) }
+            is TasksIntent.Begin -> act(intent.taskId, TaskAction.TAKE, done = TaskAction.START) { beginCleaning(it) }
             is TasksIntent.OpenReturn -> openForm(intent.taskId, TaskAction.RETURN) { TaskForm.Return(it.id) }
             is TasksIntent.OpenFinish -> openFinish(intent.taskId)
             is TasksIntent.OpenCancel -> openForm(intent.taskId, TaskAction.CANCEL) { TaskForm.Cancel(it.id) }
@@ -148,7 +153,8 @@ class TasksViewModel(
             is TasksIntent.SelectNotDoneReason -> editForm { (it as? TaskForm.NotDone)?.copy(reason = intent.reason, error = null) }
             is TasksIntent.Prioritize -> act(intent.taskId, TaskAction.PRIORITIZE) { prioritizeTask(it) }
             is TasksIntent.SelectKind -> _state.update { it.copy(kindFilter = intent.kind) }
-            is TasksIntent.ToggleChecklistItem -> toggleItem(intent.taskId, intent.index)
+            is TasksIntent.ToggleChecklistItem -> saveChecklist(intent.taskId) { checkItem(it, intent.index) }
+            is TasksIntent.CheckAllItems -> saveChecklist(intent.taskId) { checkAllItems(it) }
             is TasksIntent.RegisterLostItem -> _state.update { it.copy(lostItemRoomNumber = intent.roomNumber, openTaskId = null, form = null) }
             TasksIntent.CloseLostItem -> _state.update { it.copy(lostItemRoomNumber = null) }
             TasksIntent.SubmitForm -> submitForm()
@@ -262,10 +268,10 @@ class TasksViewModel(
     }
 
     // Decision 4A of the second PR of M15: saved at once and silently; the list shows it from the task itself.
-    private fun toggleItem(taskId: String, index: Int) {
+    private fun saveChecklist(taskId: String, save: suspend (RoomTask) -> Result<Unit>) {
         val task = _state.value.board.listingOf(taskId)?.task ?: return
         viewModelScope.launch {
-            checkItem(task, index).onFailure { error -> _effects.send(TasksEffect.Failed(error as? TaskError ?: TaskError.Unknown)) }
+            save(task).onFailure { error -> _effects.send(TasksEffect.Failed(error as? TaskError ?: TaskError.Unknown)) }
         }
     }
 
@@ -335,7 +341,8 @@ class TasksViewModel(
     private fun editAssign(change: (TaskForm.Assign) -> TaskForm.Assign) =
         editForm { form -> (form as? TaskForm.Assign)?.let(change)?.copy(error = null) }
 
-    private fun act(taskId: String, action: TaskAction, change: suspend (RoomTask) -> Result<Unit>) {
+    // [action] is what the task must allow now; [done], what the message says was done.
+    private fun act(taskId: String, action: TaskAction, done: TaskAction = action, change: suspend (RoomTask) -> Result<Unit>) {
         val state = _state.value
         if (state.workingTaskId != null) return
         val listing = state.board.listingOf(taskId) ?: return
@@ -344,7 +351,7 @@ class TasksViewModel(
         viewModelScope.launch {
             val error = change(listing.task).exceptionOrNull()?.let { it as? TaskError ?: TaskError.Unknown }
             _state.update { it.copy(workingTaskId = null) }
-            _effects.send(if (error == null) TasksEffect.Done(action, listing.roomNumber) else TasksEffect.Failed(error))
+            _effects.send(if (error == null) TasksEffect.Done(done, listing.roomNumber) else TasksEffect.Failed(error))
         }
     }
 

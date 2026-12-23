@@ -9,12 +9,14 @@ import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomNight
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskStep
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.usecase.BeginCleaningUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CreateDailyCleaningTasksUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FinishCleaningUseCase
@@ -26,6 +28,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskBoardUse
 import com.peakdevcol.project.hotelmanagement.domain.usecase.PrioritizeTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ReturnTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.StartTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.TakeTaskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.TaskStepRunner
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
@@ -126,6 +129,31 @@ class CleaningTaskUseCasesTest {
         // Decision 3A of the second PR of M15: a departure always changes the sheets.
         assertEquals(HousekeepingChange("r-305", Housekeeping.CLEAN, sheetsChangedOn = today), finish.room)
         assertEquals(TaskState.DONE, task("c1").state)
+    }
+
+    private fun begin(userId: String) = BeginCleaningUseCase(runner(userId), TakeTaskUseCase(runner(userId)), StartTaskUseCase(runner(userId)))
+
+    @Test
+    fun aFreeCleaningIsTakenAndStartedInOneStep() = runTest {
+        tasks.tasks.value = listOf(cleaning("c1"))
+
+        begin("lina")(task("c1")).getOrThrow()
+
+        assertEquals("lina" to TaskState.IN_PROGRESS, task("c1").let { it.assignedTo to it.state })
+        assertEquals(listOf(TaskEventType.TAKEN, TaskEventType.STARTED), tasks.events.value.getValue("c1").map { it.type })
+        assertEquals(HousekeepingChange("r-305", Housekeeping.CLEANING), (lastStep() as TaskStep.Start).room)
+    }
+
+    @Test
+    fun aCleaningThatCannotBeTakenIsNotStarted() = runTest {
+        tasks.tasks.value = listOf(cleaning("c1"), cleaning("sara", assignedTo = "sara"), damageTask("d1"))
+
+        assertEquals(TaskError.Changed, begin("lina")(task("sara")).exceptionOrNull())
+        assertEquals(TaskError.Changed, begin("rita")(task("c1")).exceptionOrNull(), "reception does not clean")
+        assertEquals(TaskError.Changed, begin("carlos")(task("d1")).exceptionOrNull(), "a maintenance is taken as always")
+        tasks.stepFailure = TaskError.NoConnection
+        assertEquals(TaskError.NoConnection, begin("lina")(task("c1")).exceptionOrNull())
+        assertTrue(tasks.steps.isEmpty())
     }
 
     @Test

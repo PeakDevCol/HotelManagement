@@ -47,7 +47,9 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.UnblockRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaskProgressRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.BeginCleaningUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckAllItemsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveAssigneesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTaskAlertsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveMaintenanceTimesUseCase
@@ -96,6 +98,7 @@ internal val roomTasksModule = module {
     factoryOf(::SaveChecklistUseCase)
     factoryOf(::SaveCleaningSettingsUseCase)
     factoryOf(::CheckItemUseCase)
+    factoryOf(::CheckAllItemsUseCase)
     viewModelOf(::ChecklistsViewModel)
     single<LostItemRepository> { FirestoreLostItemRepository(firestore = lazy { Firebase.firestore }) }
     factoryOf(::LostItemEmployee)
@@ -135,6 +138,7 @@ internal val roomTasksModule = module {
     factoryOf(::ReportDamageUseCase)
     factoryOf(::TakeTaskUseCase)
     factoryOf(::StartTaskUseCase)
+    factoryOf(::BeginCleaningUseCase)
     factoryOf(::ReturnTaskUseCase)
     factoryOf(::FinishTaskUseCase)
     factoryOf(::CancelTaskUseCase)
@@ -168,6 +172,8 @@ internal val roomTasksModule = module {
             prioritizeTask = get(),
             createDailyCleaningTasks = get(),
             checkItem = get(),
+            beginCleaning = get(),
+            checkAllItems = get(),
         )
     }
     viewModelOf(::ReportDamageViewModel)

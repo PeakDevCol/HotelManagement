@@ -7,6 +7,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.CheckOutBlocker
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_RESERVATION_NIGHTS
+import com.peakdevcol.project.hotelmanagement.domain.model.Order
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
@@ -127,9 +128,23 @@ data class StayState(
             return form.method != null && form.reason.isNotBlank() && amount in 1..(reservation?.paidAmount ?: 0) && !isSaving
         }
 
-    /** Decision 1A of 2026-12-12: what the check-out charges first, the balance of the stay as it ends today. */
+    /** RF-EST-07 with the decision of 2026-12-23: the orders to the room that the check-out charges, all but the ones left apart. */
+    val checkOutOrders: List<Order>
+        get() {
+            val form = checkOutForm ?: return emptyList()
+            if (form.withoutCharge || blocker is CheckOutBlocker.Credit) return emptyList()
+            return view?.unpaidOrders.orEmpty().filterNot { it.id in form.ordersApart }
+        }
+
+    /** Decision 1A of 2026-12-12: what is left of the stay as it ends today. */
+    val checkOutBalance: Long get() = (blocker as? CheckOutBlocker.Balance)?.amount ?: 0
+
+    /** What the check-out charges first, the balance of the stay and the orders to its room; null when there is nothing to charge. */
     val checkOutCharge: Long?
-        get() = (blocker as? CheckOutBlocker.Balance)?.amount?.takeUnless { checkOutForm?.withoutCharge == true }
+        get() {
+            if (checkOutForm?.withoutCharge == true || (checkOutBalance == 0L && checkOutOrders.isEmpty())) return null
+            return checkOutBalance + checkOutOrders.sumOf { it.totalAmount }
+        }
 
     /**
      * RF-EST-07: never with money to give back. With something to pay, it is charged with a method;
@@ -142,7 +157,7 @@ data class StayState(
             return when (blocker) {
                 is CheckOutBlocker.Credit -> false
                 is CheckOutBlocker.Balance -> if (form.withoutCharge) byAdministrator && form.reason.isNotBlank() else form.method != null
-                null -> true
+                null -> checkOutCharge == null || form.method != null
             }
         }
 }
@@ -164,6 +179,9 @@ sealed interface StayIntent {
 
     data object StartCheckOut : StayIntent
     data class CheckOutMethodSelect(val method: PaymentMethod) : StayIntent
+
+    /** Charges an order with the check-out, or leaves it apart. */
+    data class CheckOutOrderToggle(val orderId: String) : StayIntent
     data class CheckOutWithoutChargeChange(val withoutCharge: Boolean) : StayIntent
     data class CheckOutReasonChange(val text: String) : StayIntent
     data object ConfirmCheckOut : StayIntent
@@ -238,6 +256,11 @@ class StayViewModel(
             StayIntent.ConfirmRefund -> confirmRefund()
             StayIntent.StartCheckOut -> _state.update { if (it.reservation == null) it else it.closingForms().copy(checkOutForm = CheckOutForm()) }
             is StayIntent.CheckOutMethodSelect -> _state.update { it.copy(checkOutForm = it.checkOutForm?.copy(method = intent.method, error = null)) }
+            is StayIntent.CheckOutOrderToggle -> _state.update { state ->
+                val form = state.checkOutForm ?: return@update state
+                val apart = if (intent.orderId in form.ordersApart) form.ordersApart - intent.orderId else form.ordersApart + intent.orderId
+                state.copy(checkOutForm = form.copy(ordersApart = apart, error = null))
+            }
             is StayIntent.CheckOutWithoutChargeChange -> _state.update { state ->
                 if (intent.withoutCharge && !state.byAdministrator) return@update state
                 state.copy(checkOutForm = state.checkOutForm?.copy(withoutCharge = intent.withoutCharge, error = null))
@@ -336,9 +359,10 @@ class StayViewModel(
         checkingOut = true
         val charge = state.checkOutCharge
         val method = form.method
+        val orders = state.checkOutOrders
         if (charge != null && method != null) {
             save(
-                action = { chargeAndCheckOut(reservation, method).map { it.checkedOut } },
+                action = { chargeAndCheckOut(reservation, method, orders).map { it.checkedOut } },
                 done = { StayEffect.ChargedAndCheckedOut(reservation.guestName, reservation.roomNumber, charge) },
                 failed = { error ->
                     checkingOut = false

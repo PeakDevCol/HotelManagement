@@ -185,8 +185,11 @@ sealed class ReservationError(message: String) : Exception(message) {
     /** Decisions 9A and 10A of M12: leaving early, the guest paid more than the shorter stay costs; an administrator refunds it first. */
     data class CreditToRefund(val credit: Long) : ReservationError("The guest paid more than the stay costs")
 
-    /** Decision 4A of 2026-12-12: the balance was charged, but the check-out that followed failed with [checkOutError]. */
+    /** Decision 4A of 2026-12-12: [amount] was charged, of the stay or its orders, but what followed failed with [checkOutError]. */
     data class PaidButNotCheckedOut(val amount: Long, val checkOutError: ReservationError) : ReservationError("The payment went in, the check-out did not")
+
+    /** RF-EST-07: an order to the room was charged, reopened or cancelled on another device before the check-out charged it. */
+    data object OrdersChanged : ReservationError("The orders to the room changed in the meantime")
 
     /** RF-EST-05: the new check-out is tomorrow at least; leaving today is the check-out. */
     data object CheckOutNotAfterToday : ReservationError("The new check-out must be tomorrow or later")

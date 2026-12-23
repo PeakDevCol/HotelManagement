@@ -14,8 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import com.peakdevcol.project.hotelmanagement.domain.model.CheckOutBlocker
+import com.peakdevcol.project.hotelmanagement.domain.model.Order
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
+import com.peakdevcol.project.hotelmanagement.domain.model.formatBogotaDateTime
 import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
 import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
 import com.peakdevcol.project.hotelmanagement.resources.Res
@@ -50,7 +52,11 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticThem
 import org.jetbrains.compose.resources.stringResource
 import com.peakdevcol.project.hotelmanagement.resources.check_out_charge_and_leave
 import com.peakdevcol.project.hotelmanagement.resources.check_out_charge_label
+import com.peakdevcol.project.hotelmanagement.resources.check_out_orders_label
+import com.peakdevcol.project.hotelmanagement.resources.check_out_stay_label
+import com.peakdevcol.project.hotelmanagement.resources.check_out_total_label
 import com.peakdevcol.project.hotelmanagement.resources.check_out_without_charge
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticCheckRow
 
 /**
  * RF-EST-07 with decisions 9A and 10A of M12 and 3A of its third PR: what leaving now means, what
@@ -67,6 +73,10 @@ internal fun CheckOutFields(state: StayState, onIntent: (StayIntent) -> Unit) {
         today != null && today > reservation.stay.checkOut -> StayNote(stringResource(Res.string.check_out_late, formatWeekday(reservation.stay.checkOut)))
         else -> StayNote(stringResource(Res.string.stay_check_out_hint))
     }
+    if (state.offersCheckOutCharge) {
+        CheckOutChargeFields(state = state, form = form, onIntent = onIntent)
+        return
+    }
     when (val blocker = state.blocker) {
         is CheckOutBlocker.Credit -> {
             Banner(tone = BannerTone.Warning, message = stringResource(Res.string.check_out_credit, formatPesos(blocker.amount)))
@@ -74,10 +84,7 @@ internal fun CheckOutFields(state: StayState, onIntent: (StayIntent) -> Unit) {
                 MajesticButton(text = stringResource(Res.string.stay_refund), onClick = { onIntent(StayIntent.StartRefund) }, style = ButtonStyle.Outline)
             }
         }
-        is CheckOutBlocker.Balance -> if (!form.withoutCharge) {
-            CheckOutChargeFields(state = state, amount = blocker.amount, form = form, onIntent = onIntent)
-            return
-        } else {
+        is CheckOutBlocker.Balance -> {
             Banner(tone = BannerTone.Warning, message = stringResource(Res.string.check_out_balance_admin, formatPesos(blocker.amount)))
             MajesticTextField(
                 value = form.reason,
@@ -102,25 +109,31 @@ internal fun CheckOutFields(state: StayState, onIntent: (StayIntent) -> Unit) {
     )
 }
 
+/** The check-out has something to charge, or orders to the room that were left apart and can be charged again. */
+private val StayState.offersCheckOutCharge: Boolean
+    get() = checkOutForm?.withoutCharge == false && blocker !is CheckOutBlocker.Credit && (checkOutBalance > 0 || view?.unpaidOrders.orEmpty().isNotEmpty())
+
 /**
- * Decisions 1A, 3A and 6A of 2026-12-12: with a balance, the check-out charges it first, with the
- * method chosen each time. An administrator may still let the guest leave owing, with a reason.
+ * Decisions 1A, 3A and 6A of 2026-12-12 and the one of 2026-12-23: the check-out charges first the
+ * balance and the orders to the room, with the method chosen each time. An administrator may still
+ * let the guest leave owing the stay, with a reason.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CheckOutChargeFields(state: StayState, amount: Long, form: CheckOutForm, onIntent: (StayIntent) -> Unit) {
-    AmountRow(label = stringResource(Res.string.check_out_charge_label), amount = amount, emphasized = true)
-    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
-        FieldLabel(text = stringResource(Res.string.payment_form_method))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
-            PaymentMethod.entries.forEach { method ->
-                MajesticChip(text = stringResource(method.label()), selected = form.method == method, onClick = { onIntent(StayIntent.CheckOutMethodSelect(method)) })
-            }
-        }
+private fun CheckOutChargeFields(state: StayState, form: CheckOutForm, onIntent: (StayIntent) -> Unit) {
+    val orders = state.view?.unpaidOrders.orEmpty()
+    val charge = state.checkOutCharge
+    if (orders.isNotEmpty()) {
+        CheckOutOrders(orders = orders, form = form, enabled = !state.isSaving, onIntent = onIntent)
+        if (state.checkOutBalance > 0) AmountRow(label = stringResource(Res.string.check_out_stay_label), amount = state.checkOutBalance)
+    }
+    if (charge != null) {
+        AmountRow(label = stringResource(if (orders.isEmpty()) Res.string.check_out_charge_label else Res.string.check_out_total_label), amount = charge, emphasized = true)
+        CheckOutMethod(form = form, onIntent = onIntent)
     }
     form.error?.let { error -> Banner(tone = BannerTone.Danger, message = error.text()) }
     MajesticButton(
-        text = stringResource(Res.string.check_out_charge_and_leave, formatPesos(amount)),
+        text = if (charge != null) stringResource(Res.string.check_out_charge_and_leave, formatPesos(charge)) else stringResource(Res.string.stay_check_out),
         onClick = { onIntent(StayIntent.ConfirmCheckOut) },
         size = ButtonSize.Large,
         enabled = state.canConfirmCheckOut,
@@ -129,7 +142,7 @@ private fun CheckOutChargeFields(state: StayState, amount: Long, form: CheckOutF
         modifier = Modifier.fillMaxWidth(),
     )
     FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2, Alignment.End)) {
-        if (state.byAdministrator) {
+        if (state.byAdministrator && state.checkOutBalance > 0) {
             MajesticButton(
                 text = stringResource(Res.string.check_out_without_charge),
                 onClick = { onIntent(StayIntent.CheckOutWithoutChargeChange(true)) },
@@ -137,6 +150,39 @@ private fun CheckOutChargeFields(state: StayState, amount: Long, form: CheckOutF
             )
         }
         MajesticButton(text = stringResource(Res.string.payment_form_back), onClick = { onIntent(StayIntent.DismissForm) }, style = ButtonStyle.Text)
+    }
+}
+
+/**
+ * The orders to the room still to be paid, all charged unless one is unchecked: one of an earlier
+ * guest, or one the guest pays apart, stays in the current orders as before.
+ */
+@Composable
+private fun CheckOutOrders(orders: List<Order>, form: CheckOutForm, enabled: Boolean, onIntent: (StayIntent) -> Unit) {
+    Column {
+        FieldLabel(text = stringResource(Res.string.check_out_orders_label))
+        orders.forEach { order ->
+            MajesticCheckRow(
+                title = listOfNotNull(formatPesos(order.totalAmount), order.createdAt?.let(::formatBogotaDateTime)).joinToString(" · "),
+                help = order.products.joinToString { "${it.quantity} ${it.name}" },
+                checked = order.id !in form.ordersApart,
+                onCheckedChange = { onIntent(StayIntent.CheckOutOrderToggle(order.id)) },
+                enabled = enabled,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CheckOutMethod(form: CheckOutForm, onIntent: (StayIntent) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+        FieldLabel(text = stringResource(Res.string.payment_form_method))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+            PaymentMethod.entries.forEach { method ->
+                MajesticChip(text = stringResource(method.label()), selected = form.method == method, onClick = { onIntent(StayIntent.CheckOutMethodSelect(method)) })
+            }
+        }
     }
 }
 

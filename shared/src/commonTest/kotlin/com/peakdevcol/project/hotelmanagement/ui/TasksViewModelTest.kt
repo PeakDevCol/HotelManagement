@@ -82,6 +82,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskChecklistItem
 import com.peakdevcol.project.hotelmanagement.domain.model.BlockDays
+import com.peakdevcol.project.hotelmanagement.domain.usecase.BeginCleaningUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckAllItemsUseCase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -146,6 +148,8 @@ class TasksViewModelTest : MainDispatcherTest() {
             markNotDone = MarkNotDoneUseCase(runner),
             prioritizeTask = PrioritizeTaskUseCase(runner),
             checkItem = CheckItemUseCase(runner, tasks),
+            beginCleaning = BeginCleaningUseCase(runner, TakeTaskUseCase(runner), StartTaskUseCase(runner)),
+            checkAllItems = CheckAllItemsUseCase(runner, tasks),
             createDailyCleaningTasks = CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = userId), cleanings, rooms, tasks, reservations, settings, FakeChecklistTemplateRepository(), today),
             minuteTicks = ticks,
             clock = clock,
@@ -316,6 +320,8 @@ class TasksViewModelTest : MainDispatcherTest() {
             markNotDone = MarkNotDoneUseCase(runner),
             prioritizeTask = PrioritizeTaskUseCase(runner),
             checkItem = CheckItemUseCase(runner, tasks),
+            beginCleaning = BeginCleaningUseCase(runner, TakeTaskUseCase(runner), StartTaskUseCase(runner)),
+            checkAllItems = CheckAllItemsUseCase(runner, tasks),
             createDailyCleaningTasks = CreateDailyCleaningTasksUseCase(FakeAuthRepository(userId = "carlos"), cleanings, rooms, tasks, reservations, settings, FakeChecklistTemplateRepository(), today),
             minuteTicks = flowOf(ticks),
         ).also { it.state.shown() }
@@ -696,6 +702,36 @@ class TasksViewModelTest : MainDispatcherTest() {
         assertEquals(listOf(true, false), tasks.tasks.value.single().checklist.map { it.done })
         viewModel.onIntent(TasksIntent.OpenFinish("c1"))
         assertEquals(TasksEffect.Done(TaskAction.FINISH, 305), viewModel.effects.first())
+    }
+
+    @Test
+    fun aFreeCleaningIsDoneInFourTouches() = runTest {
+        val list = List(8) { TaskChecklistItem("Punto $it", required = it != 7) }
+        tasks.tasks.value = listOf(cleaning("c1").copy(checklist = list))
+        val viewModel = viewModel("lina")
+
+        viewModel.onIntent(TasksIntent.OpenTask("c1"))
+        viewModel.onIntent(TasksIntent.Begin("c1"))
+        assertEquals(TasksEffect.Done(TaskAction.START, 305), viewModel.effects.first())
+        assertEquals("lina" to TaskState.IN_PROGRESS, viewModel.state.value.openTask?.task?.let { it.assignedTo to it.state })
+        viewModel.onIntent(TasksIntent.CheckAllItems("c1"))
+        assertTrue(tasks.tasks.value.single().checklist.all { it.done })
+        viewModel.onIntent(TasksIntent.OpenFinish("c1"))
+
+        assertEquals(TasksEffect.Done(TaskAction.FINISH, 305), viewModel.effects.first())
+        assertEquals(TaskState.DONE, tasks.tasks.value.single().state)
+    }
+
+    @Test
+    fun aPointCanBeUncheckedAfterCheckingThemAll() {
+        val list = List(3) { TaskChecklistItem("Punto $it", required = true) }
+        tasks.tasks.value = listOf(cleaning("c1", state = TaskState.IN_PROGRESS, assignedTo = "lina").copy(checklist = list))
+        val viewModel = viewModel("lina")
+
+        viewModel.onIntent(TasksIntent.CheckAllItems("c1"))
+        viewModel.onIntent(TasksIntent.ToggleChecklistItem("c1", 1))
+
+        assertEquals(listOf(true, false, true), tasks.tasks.value.single().checklist.map { it.done })
     }
 
     @Test

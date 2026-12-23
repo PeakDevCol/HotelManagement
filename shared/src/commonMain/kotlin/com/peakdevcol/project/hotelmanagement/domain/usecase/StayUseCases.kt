@@ -31,7 +31,7 @@ import kotlin.time.Clock
 
 /**
  * RF-EST-07 and RF-EST-09: a stay in the hotel, live, with the orders to its room that are still
- * open (P16). It emits null once the stay is no longer in the hotel: checked out on this device or
+ * open. It emits null once the stay is no longer in the hotel: checked out on this device or
  * on another one. Only reception and the administrators read the reservations (RNF-14).
  */
 class ObserveStayUseCase(
