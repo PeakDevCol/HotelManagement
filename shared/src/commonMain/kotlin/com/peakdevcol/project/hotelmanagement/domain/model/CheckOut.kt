@@ -38,7 +38,7 @@ fun checkOutBlockerOf(departed: Reservation): CheckOutBlocker? = when {
 
 /**
  * RF-EST-07: a stay in the hotel with what its screen needs: the orders to its room still to be
- * paid, which are charged apart (P16), the operational day and whether the employee is an administrator.
+ * paid, which the check-out charges with it, the operational day and whether the employee is an administrator.
  */
 data class StayView(
     val reservation: Reservation,

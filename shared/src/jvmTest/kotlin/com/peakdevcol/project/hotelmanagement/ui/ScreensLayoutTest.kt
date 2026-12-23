@@ -2347,6 +2347,24 @@ class ScreensLayoutTest {
         EditorFrame { CheckOutFields(state = StayState(isLoading = false, view = reception, checkOutForm = CheckOutForm(method = PaymentMethod.CASH, error = error)), onIntent = {}) }
     }
 
+    // 2026-12-23: the orders to the room are charged with the check-out, and one can be left apart.
+    @Test
+    fun checkOutOfAPaidStayWithOrders() = checkEveryFrame("check-out de una estadía pagada con pedidos") {
+        val paid = longStayView.copy(reservation = owingStay.copy(paidAmount = owingStay.total), today = owingStay.stay.checkOut, unpaidOrders = longStayView.unpaidOrders.take(2))
+        EditorFrame { CheckOutFields(state = StayState(isLoading = false, view = paid, checkOutForm = CheckOutForm(ordersApart = setOf("o0"), error = ReservationError.OrdersChanged)), onIntent = {}) }
+    }
+
+    @Test
+    fun checkOutLeavingEveryOrderApart() = checkEveryFrame("check-out con los pedidos aparte") {
+        val paid = longStayView.copy(reservation = owingStay.copy(paidAmount = owingStay.total), today = owingStay.stay.checkOut, unpaidOrders = longStayView.unpaidOrders.take(1))
+        EditorFrame { CheckOutFields(state = StayState(isLoading = false, view = paid, checkOutForm = CheckOutForm(ordersApart = setOf("o0"))), onIntent = {}) }
+    }
+
+    @Test
+    fun checkOutWithoutChargingTheOrders() = checkEveryFrame("check-out sin cobrar, con pedidos") {
+        StayContent(state = StayState(isLoading = false, view = longStayView.copy(today = CalendarDate(2027, 1, 30)), checkOutForm = CheckOutForm(withoutCharge = true)), onIntent = {}, onBack = {})
+    }
+
     // Decision 5A of 2026-12-12: right after the check-in.
     @Test
     fun stayArrivalPayment() = checkEveryFrame("cobro de llegada") {

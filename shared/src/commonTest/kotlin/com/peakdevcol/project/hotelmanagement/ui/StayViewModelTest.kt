@@ -7,6 +7,8 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPl
 import com.peakdevcol.project.hotelmanagement.domain.model.CheckOutBlocker
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
+import com.peakdevcol.project.hotelmanagement.domain.model.OrderDestination
+import com.peakdevcol.project.hotelmanagement.domain.model.OrderState
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
@@ -17,6 +19,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeAndCheckOutUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeOrderUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindFreeRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
@@ -39,6 +42,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.FakeUserRepository
 import com.peakdevcol.project.hotelmanagement.fakes.clockAt
 import com.peakdevcol.project.hotelmanagement.fakes.day
 import com.peakdevcol.project.hotelmanagement.fakes.employee
+import com.peakdevcol.project.hotelmanagement.fakes.order
 import com.peakdevcol.project.hotelmanagement.fakes.reservation
 import com.peakdevcol.project.hotelmanagement.fakes.room
 import com.peakdevcol.project.hotelmanagement.fakes.roomType
@@ -72,6 +76,7 @@ class StayViewModelTest : MainDispatcherTest() {
         room("r-103", 103).copy(housekeeping = Housekeeping.CLEANING),
     )
     private val types = FakeRoomTypeRepository(roomType("double", "Doble", capacity = 2))
+    private val orders = FakeOrderRepository()
     private val checkOuts = FakeCheckOutRepository(reservations, rooms)
     private val changes = FakeStayChangeRepository(reservations, rooms)
 
@@ -84,12 +89,12 @@ class StayViewModelTest : MainDispatcherTest() {
         return StayViewModel(
             reservationId = "pedro",
             chargeArrival = chargeArrival,
-            observeStay = ObserveStayUseCase(preparer, reservations, FakeOrderRepository(), settings, clock),
+            observeStay = ObserveStayUseCase(preparer, reservations, orders, settings, clock),
             loadReservationHistory = LoadReservationHistoryUseCase(reservations, users),
             registerStayPayment = registerStayPayment,
             registerRefund = RegisterRefundUseCase(preparer, payments, clock),
             checkOut = checkOut,
-            chargeAndCheckOut = ChargeAndCheckOutUseCase(settings, registerStayPayment, checkOut, clock),
+            chargeAndCheckOut = ChargeAndCheckOutUseCase(settings, registerStayPayment, ChargeOrderUseCase(FakeAuthRepository(userId), orders), checkOut, clock),
             findAvailableRooms = FindAvailableRoomsUseCase(FindFreeRoomsUseCase(rooms, types, FakeTaxRepository(), reservations, settings, clock)),
             changeCheckOut = ChangeCheckOutUseCase(preparer, planner, settings, changes, clock),
             changeRoom = ChangeRoomUseCase(preparer, rooms, types, planner, settings, changes, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), clock),
@@ -217,6 +222,67 @@ class StayViewModelTest : MainDispatcherTest() {
         assertEquals(StayEffect.CheckedOut("Pedro Ruiz", 101), viewModel.effects.first())
         assertEquals(ReservationState.CHECKED_OUT, reservations.reservations.value.single().state)
         assertFalse(viewModel.state.value.isOver, "checked out here, not on another device")
+    }
+
+    // ---- The orders to the room, charged with the check-out (2026-12-23)
+
+    private val roomOrders = listOf(
+        order("dinner", state = OrderState.CLOSED, destination = OrderDestination.Room(101)),
+        order("drinks", destination = OrderDestination.Room(101)),
+    )
+
+    @Test
+    fun theCheckOutChargesTheStayAndTheOrdersToItsRoomInOneStep() = runTest {
+        orders.openOrders.value = roomOrders + order("other", destination = OrderDestination.Room(102))
+        val viewModel = viewModel()
+        viewModel.onIntent(StayIntent.StartCheckOut)
+        assertEquals(114_000, viewModel.state.value.checkOutCharge)
+        viewModel.onIntent(StayIntent.CheckOutMethodSelect(PaymentMethod.CASH))
+
+        viewModel.onIntent(StayIntent.ConfirmCheckOut)
+
+        assertEquals(StayEffect.ChargedAndCheckedOut("Pedro Ruiz", 101, 114_000), viewModel.effects.first())
+        assertEquals(listOf(OrderState.PAID, OrderState.PAID, OrderState.IN_PROGRESS), orders.openOrders.value.map { it.state })
+        assertEquals(ReservationState.CHECKED_OUT, reservations.reservations.value.single().state)
+    }
+
+    @Test
+    fun aPaidStayWithOrdersNeedsTheMethodUnlessTheyAreLeftApart() = runTest {
+        reservations.reservations.value = listOf(pedro.copy(paidAmount = 100_000))
+        orders.openOrders.value = roomOrders
+        val viewModel = viewModel()
+        viewModel.onIntent(StayIntent.StartCheckOut)
+        assertEquals(14_000, viewModel.state.value.checkOutCharge)
+        assertFalse(viewModel.state.value.canConfirmCheckOut)
+
+        viewModel.onIntent(StayIntent.CheckOutOrderToggle("dinner"))
+        assertEquals(7_000, viewModel.state.value.checkOutCharge)
+        viewModel.onIntent(StayIntent.CheckOutOrderToggle("drinks"))
+        assertNull(viewModel.state.value.checkOutCharge)
+        assertTrue(viewModel.state.value.canConfirmCheckOut)
+        viewModel.onIntent(StayIntent.CheckOutOrderToggle("drinks"))
+        assertEquals(7_000, viewModel.state.value.checkOutCharge, "checked again")
+        viewModel.onIntent(StayIntent.CheckOutOrderToggle("drinks"))
+
+        viewModel.onIntent(StayIntent.ConfirmCheckOut)
+
+        assertEquals(StayEffect.CheckedOut("Pedro Ruiz", 101), viewModel.effects.first())
+        assertTrue(orders.appliedChanges.isEmpty())
+    }
+
+    @Test
+    fun anAdministratorWhoDoesNotChargeLeavesTheOrdersToo() {
+        orders.openOrders.value = roomOrders
+        val viewModel = viewModel("admin")
+        viewModel.onIntent(StayIntent.StartCheckOut)
+        viewModel.onIntent(StayIntent.CheckOutWithoutChargeChange(true))
+        assertNull(viewModel.state.value.checkOutCharge)
+        viewModel.onIntent(StayIntent.CheckOutReasonChange("Paga la empresa"))
+
+        viewModel.onIntent(StayIntent.ConfirmCheckOut)
+
+        assertEquals(ReservationState.CHECKED_OUT, reservations.reservations.value.single().state)
+        assertTrue(orders.appliedChanges.isEmpty())
     }
 
     // ---- RF-EST-01 with decision 5A of 2026-12-12

@@ -60,6 +60,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import com.peakdevcol.project.hotelmanagement.resources.check_out_charged_done
+import com.peakdevcol.project.hotelmanagement.resources.check_out_orders_left
 
 /** RF-EST-05 to RF-EST-07, RF-EST-09 and decision 2A of M12: a stay in the hotel, opened from "En casa", "Hoy" or the board. */
 @Composable
@@ -146,7 +147,8 @@ private fun StayBody(view: StayView, state: StayState, onIntent: (StayIntent) ->
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        UnpaidOrders(view)
+        // The check-out form lists the orders it charges.
+        if (state.checkOutForm == null || state.checkOutForm.withoutCharge) UnpaidOrders(view, leftUnpaid = state.checkOutForm != null)
         SectionCard {
             ReservationDetailFields(reservation)
         }
@@ -204,13 +206,13 @@ private fun StayActions(state: StayState, onIntent: (StayIntent) -> Unit) {
     }
 }
 
-/** P16: the orders to the room still to be paid are charged apart; the check-out only warns about them. */
+/** RF-EST-07: the orders to the room still to be paid, which the check-out charges unless an administrator lets the guest leave without charging. */
 @Composable
-private fun UnpaidOrders(view: StayView) {
+private fun UnpaidOrders(view: StayView, leftUnpaid: Boolean) {
     val orders = view.unpaidOrders
     if (orders.isEmpty()) return
     Banner(
         tone = BannerTone.Warning,
-        message = pluralStringResource(Res.plurals.stay_unpaid_orders, orders.size, orders.size, view.reservation.roomNumber, formatPesos(orders.sumOf { it.totalAmount })),
+        message = pluralStringResource(if (leftUnpaid) Res.plurals.check_out_orders_left else Res.plurals.stay_unpaid_orders, orders.size, orders.size, view.reservation.roomNumber, formatPesos(orders.sumOf { it.totalAmount })),
     )
 }
