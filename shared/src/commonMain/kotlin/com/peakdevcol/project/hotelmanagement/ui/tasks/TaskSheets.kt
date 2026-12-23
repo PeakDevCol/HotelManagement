@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -91,6 +92,8 @@ import com.peakdevcol.project.hotelmanagement.resources.task_assign_employees
 import com.peakdevcol.project.hotelmanagement.resources.task_assign_title
 import com.peakdevcol.project.hotelmanagement.resources.task_reassign
 import com.peakdevcol.project.hotelmanagement.resources.task_assign
+import com.peakdevcol.project.hotelmanagement.resources.task_begin
+import com.peakdevcol.project.hotelmanagement.resources.task_begin_hint
 import com.peakdevcol.project.hotelmanagement.resources.task_cancel
 import com.peakdevcol.project.hotelmanagement.resources.task_cancel_reason
 import com.peakdevcol.project.hotelmanagement.resources.task_cancel_reason_help
@@ -148,6 +151,8 @@ import com.peakdevcol.project.hotelmanagement.resources.task_block_one_night
 import com.peakdevcol.project.hotelmanagement.resources.task_block_one_week
 import com.peakdevcol.project.hotelmanagement.resources.task_block_one_month
 import com.peakdevcol.project.hotelmanagement.resources.task_block_open_ended
+import com.peakdevcol.project.hotelmanagement.resources.task_checklist_all_done
+import com.peakdevcol.project.hotelmanagement.resources.task_take_for_later
 
 @Composable
 internal fun TaskDetailSheet(listing: TaskListing, state: TasksState, onIntent: (TasksIntent) -> Unit) {
@@ -250,6 +255,16 @@ private fun TaskChecklist(listing: TaskListing, state: TasksState, onIntent: (Ta
         if (!canCheck && task.isOpen && task.assignedTo == state.board.user?.id) {
             Text(text = stringResource(Res.string.task_checklist_start_hint), style = MajesticTheme.typography.caption, color = MajesticTheme.colors.inkMuted)
         }
+        if (canCheck && task.checklist.any { !it.done }) {
+            MajesticButton(
+                text = stringResource(Res.string.task_checklist_all_done),
+                onClick = { onIntent(TasksIntent.CheckAllItems(task.id)) },
+                style = ButtonStyle.Outline,
+                icon = MajesticIcons.checkCircle,
+                enabled = state.workingTaskId != task.id,
+                modifier = Modifier.fillMaxWidth().padding(vertical = MajesticSpacing.space2),
+            )
+        }
         task.checklist.forEachIndexed { index, item ->
             MajesticCheckRow(
                 title = item.text,
@@ -282,6 +297,7 @@ private fun TaskActions(listing: TaskListing, state: TasksState, onIntent: (Task
     val actions = state.actionsOf(listing)
     val taskId = listing.task.id
     val working = state.workingTaskId == taskId
+    val isCleaning = listing.task.kind == TaskKind.CLEANING
     val typography = MajesticTheme.typography
     val colors = MajesticTheme.colors
     if (actions.isEmpty() && listing.task.isFree) {
@@ -289,11 +305,24 @@ private fun TaskActions(listing: TaskListing, state: TasksState, onIntent: (Task
     }
     actions.forEach { action ->
         when (action) {
+            // RF-LIM-03: a cleaning starts in one touch; it can still be taken to be started later.
             TaskAction.TAKE -> Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
-                MainActionButton(stringResource(Res.string.task_take), MajesticIcons.person, working) { onIntent(TasksIntent.Take(taskId)) }
-                Text(text = stringResource(Res.string.task_take_hint), style = typography.caption, color = colors.inkMuted)
+                if (isCleaning) {
+                    MainActionButton(stringResource(Res.string.task_begin), MajesticIcons.timelapse, working) { onIntent(TasksIntent.Begin(taskId)) }
+                    Text(text = stringResource(Res.string.task_begin_hint), style = typography.caption, color = colors.inkMuted)
+                    MajesticButton(
+                        text = stringResource(Res.string.task_take_for_later),
+                        onClick = { onIntent(TasksIntent.Take(taskId)) },
+                        style = ButtonStyle.Text,
+                        icon = MajesticIcons.person,
+                        enabled = !working,
+                    )
+                } else {
+                    MainActionButton(stringResource(Res.string.task_take), MajesticIcons.person, working) { onIntent(TasksIntent.Take(taskId)) }
+                    Text(text = stringResource(Res.string.task_take_hint), style = typography.caption, color = colors.inkMuted)
+                }
             }
-            TaskAction.START -> MainActionButton(stringResource(Res.string.task_start), MajesticIcons.timelapse, working) { onIntent(TasksIntent.Start(taskId)) }
+            TaskAction.START -> MainActionButton(stringResource(if (isCleaning) Res.string.task_begin else Res.string.task_start), MajesticIcons.timelapse, working) { onIntent(TasksIntent.Start(taskId)) }
             // RF-LIM-04: a cleaning finishes once its required points are checked.
             TaskAction.FINISH -> Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
                 val pending = listing.task.hasRequiredPending

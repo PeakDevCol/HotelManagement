@@ -16,6 +16,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskStep
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
+import com.peakdevcol.project.hotelmanagement.domain.model.User
 import com.peakdevcol.project.hotelmanagement.domain.model.dailyCleaningOf
 import com.peakdevcol.project.hotelmanagement.domain.model.departureCleaningOf
 import com.peakdevcol.project.hotelmanagement.domain.repository.AuthRepository
@@ -25,6 +26,25 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.first
+
+/**
+ * RF-LIM-03 and RF-TAR-03 with the decision of 2026-12-23: housekeeping takes a free cleaning and
+ * starts it in one step. Two changes, one after the other, so the rules and the history stay as
+ * they are: taking still needs connection, and if starting fails once it is taken, the cleaning is
+ * theirs and only its start is missing.
+ */
+class BeginCleaningUseCase(
+    private val stepRunner: TaskStepRunner,
+    private val takeTask: TakeTaskUseCase,
+    private val startTask: StartTaskUseCase,
+) {
+    suspend operator fun invoke(task: RoomTask): Result<Unit> {
+        if (task.kind != TaskKind.CLEANING) return Result.failure(TaskError.Changed)
+        val user = stepRunner.currentEmployee().getOrElse { return Result.failure(it) }
+        takeTask(task).onFailure { return Result.failure(it) }
+        return startTask(task.copy(assignedTo = user.id))
+    }
+}
 
 /**
  * RF-LIM-03 with decision 3A of the first PR of M15: finishing a cleaning is one touch, once the
@@ -74,11 +94,31 @@ class CheckItemUseCase(
     suspend operator fun invoke(task: RoomTask, index: Int): Result<Unit> {
         val user = stepRunner.currentEmployee().getOrElse { return Result.failure(it) }
         val item = task.checklist.getOrNull(index) ?: return Result.failure(TaskError.Changed)
-        if (task.kind != TaskKind.CLEANING || task.state != TaskState.IN_PROGRESS || task.assignedTo != user.id) return Result.failure(TaskError.Changed)
+        if (!task.hasItsListCheckedBy(user)) return Result.failure(TaskError.Changed)
         val checklist = task.checklist.toMutableList().apply { set(index, item.copy(done = !item.done)) }
         return checklistProgressRepository.saveChecklist(task.id, checklist)
     }
 }
+
+/**
+ * RF-LIM-04 with the decision of 2026-12-23: who has the cleaning in progress checks its whole
+ * list at once, the optional points too. Each one can still be unchecked. Like a single point, it
+ * is saved also without connection and leaves no event in the history.
+ */
+class CheckAllItemsUseCase(
+    private val stepRunner: TaskStepRunner,
+    private val checklistProgressRepository: ChecklistProgressRepository,
+) {
+    suspend operator fun invoke(task: RoomTask): Result<Unit> {
+        val user = stepRunner.currentEmployee().getOrElse { return Result.failure(it) }
+        if (!task.hasItsListCheckedBy(user)) return Result.failure(TaskError.Changed)
+        if (task.checklist.all { it.done }) return Result.success(Unit)
+        return checklistProgressRepository.saveChecklist(task.id, task.checklist.map { it.copy(done = true) })
+    }
+}
+
+private fun RoomTask.hasItsListCheckedBy(user: User): Boolean =
+    kind == TaskKind.CLEANING && state == TaskState.IN_PROGRESS && assignedTo == user.id
 
 /** RF-LIM-02 with decision 7A of M15: reception puts a cleaning first. */
 class PrioritizeTaskUseCase(private val stepRunner: TaskStepRunner) {

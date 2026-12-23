@@ -1501,6 +1501,11 @@ class ScreensLayoutTest {
     }
 
     @Test
+    fun freeCleaning() = checkEveryFrame("limpieza libre") {
+        EditorFrame { TaskDetailFields(listing = cleaningListings[1], state = cleaningState.copy(openTaskId = "departure"), onIntent = {}) }
+    }
+
+    @Test
     fun cleaningInProgress() = checkEveryFrame("limpieza en curso") {
         EditorFrame { TaskDetailFields(listing = cleaningListings.first(), state = cleaningState.copy(openTaskId = "arrival"), onIntent = {}) }
     }

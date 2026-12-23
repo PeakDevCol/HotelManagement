@@ -1262,6 +1262,9 @@
     <string name="task_take">Tomar tarea</string>
     <string name="task_take_hint">Tomarla necesita conexión. Después la puedes iniciar y terminar sin conexión.</string>
     <string name="task_start">Iniciar</string>
+    <string name="task_begin">Empezar</string>
+    <string name="task_begin_hint">Necesita conexión. Después la puedes terminar sin conexión.</string>
+    <string name="task_take_for_later">Tomar para después</string>
     <string name="task_finish">Terminar</string>
     <string name="task_return">Devolver</string>
     <string name="task_cancel">Cancelar tarea</string>
@@ -1562,7 +1565,8 @@
     <string name="task_checklist">Lista · %1$d de %2$d</string>
     <string name="task_checklist_required">Obligatorio</string>
     <string name="task_checklist_pending">Marca los puntos obligatorios de la lista para terminar.</string>
-    <string name="task_checklist_start_hint">Inicia la limpieza para marcar la lista.</string>
+    <string name="task_checklist_start_hint">Empieza la limpieza para marcar la lista.</string>
+    <string name="task_checklist_all_done">Todo hecho</string>
     <string name="settings_cleaning_title">Limpieza</string>
     <string name="settings_cleaning_hint">Los repasos, el cambio de sábanas, la limpieza profunda, el “no molestar” y los objetos olvidados.</string>
     <string name="settings_daily_stayover">Repaso diario de las ocupadas</string>

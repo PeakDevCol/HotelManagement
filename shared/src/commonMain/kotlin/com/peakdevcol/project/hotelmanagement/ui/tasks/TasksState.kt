@@ -172,6 +172,9 @@ sealed interface TasksIntent {
     data object CloseTask : TasksIntent
     data class Take(val taskId: String) : TasksIntent
     data class Start(val taskId: String) : TasksIntent
+
+    /** RF-LIM-03: takes a free cleaning and starts it in one touch. */
+    data class Begin(val taskId: String) : TasksIntent
     data class OpenReturn(val taskId: String) : TasksIntent
     data class OpenFinish(val taskId: String) : TasksIntent
     data class OpenCancel(val taskId: String) : TasksIntent
@@ -212,6 +215,9 @@ sealed interface TasksIntent {
 
     /** RF-LIM-04: checks or unchecks a point of the list of a cleaning in progress. */
     data class ToggleChecklistItem(val taskId: String, val index: Int) : TasksIntent
+
+    /** RF-LIM-04: checks the whole list at once. */
+    data class CheckAllItems(val taskId: String) : TasksIntent
 
     /** RF-LIM-07 with decision 1A of the third PR of M15: what was found while cleaning. */
     data class RegisterLostItem(val roomNumber: Int) : TasksIntent
