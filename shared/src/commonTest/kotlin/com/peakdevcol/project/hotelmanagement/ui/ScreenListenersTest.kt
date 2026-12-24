@@ -94,6 +94,29 @@ class ScreenListenersTest {
     }
 
     @Test
+    fun aReadRunsAgainOnlyWhenTheScreenComesBackAfterItsListenersStopped() = runTest {
+        val listeners = listeners()
+        var reads = 0
+        listeners.readAgainWhenShown { reads++ }
+
+        val screen = screen()
+        runCurrent()
+        assertEquals(0, reads, "the screen made its first read itself")
+
+        screen.cancel()
+        advanceTimeBy(1_000)
+        val quickReturn = screen()
+        runCurrent()
+        assertEquals(0, reads, "a rotation or a quick return does not read again")
+
+        quickReturn.cancel()
+        advanceTimeBy(ScreenListeners.STOP_DELAY.inWholeMilliseconds + 1)
+        screen()
+        runCurrent()
+        assertEquals(1, reads)
+    }
+
+    @Test
     fun aStoppedListenerDoesNotComeBackWithTheScreen() = runTest {
         val listeners = listeners()
         listeners.listenCounting("rooms")

@@ -78,6 +78,7 @@ class CashClosingViewModel(
                 .catch { emit(emptyList()) }
                 .collect { employees -> _state.update { it.copy(employeeNames = employees.associate { e -> e.id to e.fullName }) } }
         }
+        listeners.readAgainWhenShown { load() }
         load()
     }
 
@@ -94,7 +95,7 @@ class CashClosingViewModel(
         }
     }
 
-    private fun load() {
+    private fun load(afterLoading: suspend (CashClosingOverview) -> Unit = {}) {
         loadJob?.cancel()
         _state.update { it.copy(isLoading = true, loadError = null) }
         loadJob = viewModelScope.launch {
@@ -106,15 +107,25 @@ class CashClosingViewModel(
                     loadError = result.exceptionOrNull()?.let { error -> error as? CashClosingError ?: CashClosingError.Unknown },
                 )
             }
+            result.getOrNull()?.let { overview -> afterLoading(overview) }
         }
     }
 
+    // Decision of 2026-12-24: the payments are read again before confirming, so the closing has the
+    // ones received since the screen opened and the cash expected is the cash there is.
     private fun requestSave() {
         val state = _state.value
-        val draft = state.overview?.draft ?: return
+        val number = state.overview?.draft?.number ?: return
         if (state.isSaving || state.isLoading) return
-        val error = draft.validate(state.type, state.countedCash, state.note)
-        _state.update { it.copy(inputError = error, isConfirming = error == null) }
+        load { overview ->
+            if (overview.draft.number == number) confirmIfValid()
+            else _effects.send(CashClosingEffect.SaveFailed(CashClosingError.AlreadyClosed))
+        }
+    }
+
+    private fun confirmIfValid() = _state.update { state ->
+        val error = state.overview?.draft?.validate(state.type, state.countedCash, state.note)
+        state.copy(inputError = error, isConfirming = error == null)
     }
 
     private fun save() {

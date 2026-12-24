@@ -114,6 +114,7 @@ class BalanceViewModel(
                 .catch { }
                 .collect { pending -> _state.update { it.copy(pending = pending) } }
         }
+        listeners.readAgainWhenShown { load(_state.value.period) }
         load(period = null)
     }
 

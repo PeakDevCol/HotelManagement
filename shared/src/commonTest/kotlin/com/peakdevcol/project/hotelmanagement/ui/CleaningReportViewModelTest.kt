@@ -2,6 +2,7 @@ package com.peakdevcol.project.hotelmanagement.ui
 
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.ReportMonth
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CurrentReportMonthUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCleaningReportUseCase
@@ -58,6 +59,17 @@ class CleaningReportViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(CleaningReportIntent.OpenDay(CalendarDate(2026, 12, 4)))
         viewModel.onIntent(CleaningReportIntent.PreviousMonth)
         assertNull(viewModel.state.value.openDay)
+    }
+
+    @Test
+    fun aCleaningDoneWhileTheScreenWasLeftLeavesThePendingWhenItComesBack() {
+        val viewModel = viewModel().also { it.state.shown() }
+        assertEquals(1, viewModel.state.value.report?.pendingByDay?.first()?.count)
+
+        queries.tasks.value = queries.tasks.value.map { it.copy(state = TaskState.DONE, finishedAt = Instant.parse("2026-12-05T14:00:00Z")) }
+        viewModel.state.leftAndShownAgain()
+
+        assertEquals(0, viewModel.state.value.report?.pendingByDay?.first()?.count)
     }
 
     @Test

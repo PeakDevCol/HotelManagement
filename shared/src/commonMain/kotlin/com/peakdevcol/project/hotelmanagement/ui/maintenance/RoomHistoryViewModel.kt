@@ -36,7 +36,8 @@ sealed interface RoomHistoryIntent {
 
 /**
  * RF-TAR-08 with decision 5A of the fifth PR of M14: every task of a room, twenty at a time. It
- * reads the history only of the room chosen, once (RNF-12). Nothing happens once, so it has no effects.
+ * reads the history only of the room chosen, once (RNF-12), and its first page again when the screen
+ * comes back, so a task done meanwhile shows. Nothing happens once, so it has no effects.
  */
 class RoomHistoryViewModel(
     private val observeRooms: ObserveRoomsUseCase,
@@ -48,8 +49,10 @@ class RoomHistoryViewModel(
     private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
     private var pageJob: Job? = null
+    private var olderPagesShown = false
 
     init {
+        listeners.readAgainWhenShown(::readFirstPageAgain)
         listeners.listen("rooms") {
             observeRooms()
                 .catch { emit(emptyList()) }
@@ -62,9 +65,13 @@ class RoomHistoryViewModel(
             is RoomHistoryIntent.SelectRoom -> selectRoom(intent.roomId)
             RoomHistoryIntent.ChangeRoom -> {
                 pageJob?.cancel()
+                olderPagesShown = false
                 _state.update { it.copy(roomId = null, entries = emptyList(), hasMore = false, isLoading = false, loadFailed = false) }
             }
-            RoomHistoryIntent.LoadMore -> if (_state.value.hasMore) loadPage(append = true)
+            RoomHistoryIntent.LoadMore -> if (_state.value.hasMore) {
+                olderPagesShown = true
+                loadPage(append = true)
+            }
             RoomHistoryIntent.Retry -> loadPage(append = _state.value.entries.isNotEmpty())
         }
     }
@@ -72,8 +79,14 @@ class RoomHistoryViewModel(
     private fun selectRoom(roomId: String) {
         if (roomId == _state.value.roomId) return
         pageJob?.cancel()
+        olderPagesShown = false
         _state.update { it.copy(roomId = roomId, entries = emptyList(), hasMore = false, isLoading = false) }
         loadPage(append = false)
+    }
+
+    // The older pages are read once (RNF-12): reading the first one again would drop them from the list.
+    private fun readFirstPageAgain() {
+        if (!olderPagesShown) loadPage(append = false)
     }
 
     private fun loadPage(append: Boolean) {

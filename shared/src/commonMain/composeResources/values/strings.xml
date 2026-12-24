@@ -251,7 +251,7 @@
     <string name="menu_settings">Configuración</string>
     <string name="settings_error">No se pudo cargar la configuración.</string>
     <string name="settings_day_start_title">Inicio del día operativo</string>
-    <string name="settings_day_start_hint">Las ventas de la madrugada cuentan para el día anterior hasta esta hora. Escríbela en formato de 24 horas.</string>
+    <string name="settings_day_start_hint">Las ventas de la madrugada cuentan para el día anterior hasta esta hora.</string>
     <string name="settings_hour">Hora de inicio</string>
     <string name="settings_time_error">Elige la hora en que empieza el día.</string>
     <string name="settings_day_start_preview">Hoy el día operativo empieza a las %1$s</string>

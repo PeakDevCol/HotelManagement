@@ -24,13 +24,31 @@ class ScreenListeners(scope: CoroutineScope, subscriptionCount: StateFlow<Int>) 
     private val listeners = mutableMapOf<String, suspend CoroutineScope.() -> Unit>()
     private val running = mutableMapOf<String, Job>()
     private var shownScope: CoroutineScope? = null
+    private val readsAgain = mutableListOf<() -> Unit>()
+    private var wasShown = false
 
     init {
         scope.launch {
             SharingStarted.WhileSubscribed(STOP_DELAY.inWholeMilliseconds)
                 .command(subscriptionCount)
-                .collectLatest { command -> if (command == SharingCommand.START) runWhileShown() }
+                .collectLatest { command -> if (command == SharingCommand.START) showAgain() }
         }
+    }
+
+    /**
+     * Decision of 2026-12-24: runs [read] each time the screen is shown again after its listeners
+     * stopped, not the first time. It is for what the screen reads once (RNF-12) and someone may
+     * have changed meanwhile: the navigation keeps a section with its view model, so no one would
+     * read it again.
+     */
+    fun readAgainWhenShown(read: () -> Unit) {
+        readsAgain += read
+    }
+
+    private suspend fun showAgain() {
+        if (wasShown) readsAgain.forEach { read -> read() }
+        wasShown = true
+        runWhileShown()
     }
 
     /** Runs [listener] while the screen is shown, from now if it is, in place of the one with the same [key]. */

@@ -118,6 +118,24 @@ class LostItemViewModelsTest : MainDispatcherTest() {
     }
 
     @Test
+    fun theClosedOnesShownAreReadAgainAfterReturningOneAndWhenTheScreenComesBack() {
+        val viewModel = lostItems()
+        viewModel.onIntent(LostItemsIntent.SelectTab(LostItemsTab.CLOSED))
+        assertTrue(viewModel.state.value.shown.isEmpty())
+
+        viewModel.onIntent(LostItemsIntent.SelectTab(LostItemsTab.STORED))
+        viewModel.onIntent(LostItemsIntent.OpenReturn("i1"))
+        viewModel.onIntent(LostItemsIntent.ReceiverChange("Pedro Pérez"))
+        viewModel.onIntent(LostItemsIntent.SubmitForm)
+        viewModel.onIntent(LostItemsIntent.SelectTab(LostItemsTab.CLOSED))
+        assertEquals(listOf("i1"), viewModel.state.value.shown.map { it.item.id })
+
+        items.items.value += lostItem("i2", state = LostItemState.RETURNED).copy(closedAt = Instant.parse("2026-12-05T15:00:00Z"))
+        viewModel.state.leftAndShownAgain()
+        assertEquals(listOf("i1", "i2"), viewModel.state.value.shown.map { it.item.id }.sorted())
+    }
+
+    @Test
     fun theDetailReadsItsPhotoAndReturnsTheObjectToWhoReceivesIt() = runTest {
         photos.photos.value = mapOf("p1" to Photo("p1", "i1", byteArrayOf(5), "lina"))
         items.items.value = listOf(items.items.value.single().copy(photoId = "p1"))

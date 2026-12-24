@@ -1,5 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
+import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEventType
 import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
@@ -115,6 +117,16 @@ class StayViewModelTest : MainDispatcherTest() {
         viewModel.onIntent(StayIntent.PaymentMethodSelect(PaymentMethod.CASH))
         viewModel.onIntent(StayIntent.PaymentAmountChange("200001"))
         assertFalse(viewModel.state.value.canConfirmPayment, "no more than the balance")
+    }
+
+    @Test
+    fun aPaymentMadeWhileTheScreenWasLeftShowsInTheHistoryWhenItComesBack() {
+        val viewModel = viewModel()
+
+        reservations.events["pedro"] = listOf(ReservationEvent(id = "p1", type = ReservationEventType.PAYMENT, by = "reception", amount = 100_000, method = PaymentMethod.CASH))
+        viewModel.state.leftAndShownAgain()
+
+        assertEquals(listOf("p1"), assertIs<HistoryLoad.Loaded>(viewModel.state.value.history).history.entries.map { it.event.id })
     }
 
     @Test
