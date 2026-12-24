@@ -24,13 +24,14 @@ class LoadCashClosingUseCase(
         return Result.success(CashClosingOverview(CashClosingDraft(lastClosing, payments), recentClosings))
     }
 
-    private fun Throwable.toCashClosingError(): CashClosingError = when (this) {
-        PaymentReadError.NoConnection -> CashClosingError.NoConnection
-        PaymentReadError.NotAllowed -> CashClosingError.NotAllowed
-        else -> CashClosingError.Unknown
-    }
-
     private companion object {
         const val RECENT_CLOSINGS = 10
     }
+}
+
+/** The closing tells a failed reading of the payments as one of its own. */
+internal fun Throwable.toCashClosingError(): CashClosingError = when (this) {
+    PaymentReadError.NoConnection -> CashClosingError.NoConnection
+    PaymentReadError.NotAllowed -> CashClosingError.NotAllowed
+    else -> CashClosingError.Unknown
 }

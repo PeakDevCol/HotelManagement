@@ -10,6 +10,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PaymentReadError
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadBalanceUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObservePendingCollectionUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RefreshBalanceUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCashClosingRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeOrderRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakePaymentRepository
@@ -39,6 +40,7 @@ class BalanceViewModelTest : MainDispatcherTest() {
         payment("order_a", "2026-11-16T20:00:00Z", tipAmount = 500),
         payment("order_b", "2026-11-17T15:00:00Z", lines = listOf(burger), method = PaymentMethod.TRANSFER, receivedBy = "uid-2"),
     )
+    private val closings = FakeCashClosingRepository()
     private val orders = FakeOrderRepository()
     private val users = FakeUserRepository(employee("uid-1", "Ana"), employee("uid-2", "Beto"))
     private val now = object : Clock {
@@ -46,7 +48,8 @@ class BalanceViewModelTest : MainDispatcherTest() {
     }
 
     private fun viewModel() = BalanceViewModel(
-        LoadBalanceUseCase(payments, FakeSettingsRepository(), FakeCashClosingRepository(), now),
+        LoadBalanceUseCase(payments, FakeSettingsRepository(), closings, now),
+        RefreshBalanceUseCase(payments, closings, now),
         ObservePendingCollectionUseCase(orders),
         ObserveEmployeeDirectoryUseCase(users),
     ).also { it.state.shown() }
@@ -82,7 +85,7 @@ class BalanceViewModelTest : MainDispatcherTest() {
         viewModel.state.leftAndShownAgain()
 
         assertEquals(3, viewModel.state.value.summary!!.totals.paymentCount)
-        assertEquals(2, payments.reads.size)
+        assertEquals(Instant.parse("2026-11-17T15:00:00Z"), payments.reads.last().first, "only from the newest payment it had")
     }
 
     @Test

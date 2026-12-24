@@ -44,10 +44,11 @@ class LoadBalanceUseCase(
             ),
         )
     }
+}
 
-    private fun Throwable.toPaymentReadError(): PaymentReadError = when (this) {
-        CashClosingError.NoConnection -> PaymentReadError.NoConnection
-        CashClosingError.NotAllowed -> PaymentReadError.NotAllowed
-        else -> PaymentReadError.Unknown
-    }
+/** The balance tells a failed reading of the closings as one of the payments. */
+internal fun Throwable.toPaymentReadError(): PaymentReadError = when (this) {
+    CashClosingError.NoConnection -> PaymentReadError.NoConnection
+    CashClosingError.NotAllowed -> PaymentReadError.NotAllowed
+    else -> PaymentReadError.Unknown
 }

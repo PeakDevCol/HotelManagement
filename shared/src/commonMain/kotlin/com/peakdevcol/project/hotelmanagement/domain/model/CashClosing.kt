@@ -41,6 +41,9 @@ data class CashClosingDraft(
     val payments: List<Payment>,
 ) {
     val number: Long get() = (lastClosing?.number ?: 0) + 1
+
+    /** The draft with the payments received after it was read: they are never edited. */
+    fun withNew(payments: List<Payment>): CashClosingDraft = copy(payments = (this.payments + payments).distinctBy { it.id })
     val from: Instant? get() = lastClosing?.to
     val to: Instant? get() = payments.maxOfOrNull { it.receivedAt } ?: from
 

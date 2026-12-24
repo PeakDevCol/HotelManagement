@@ -10,6 +10,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PaymentReadError
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingCollection
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadBalanceUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObservePendingCollectionUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RefreshBalanceUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCashClosingRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeOrderRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakePaymentRepository
@@ -41,6 +42,19 @@ class BalanceUseCasesTest {
     }
 
     private fun loadBalance() = LoadBalanceUseCase(payments, settings, closings, now)
+
+    @Test
+    fun refreshingABalanceReadsOnlyWhatWasSavedAfterIt() = runTest {
+        val report = loadBalance()().getOrThrow()
+        payments.payments += payment("order_late", "2026-11-17T14:00:00Z")
+        closings.closings += cashClosing(number = 3, to = "2026-11-17T13:00:00Z", createdAt = "2026-11-17T14:30:00Z", from = "2026-11-16T20:00:00Z")
+
+        val refreshed = RefreshBalanceUseCase(payments, closings, now)(report).getOrThrow()
+
+        assertEquals(listOf("order_nov", "order_late"), refreshed.payments.map { it.id })
+        assertEquals(listOf(2L, 3L), refreshed.closings.map { it.number })
+        assertEquals(Instant.parse("2026-11-01T11:00:00Z"), payments.reads.last().first, "from the newest payment it had")
+    }
 
     @Test
     fun opensOnTheCurrentMonthByOperationalDays() = runTest {
