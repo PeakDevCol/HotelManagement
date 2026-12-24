@@ -28,6 +28,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadAttendanceRepor
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenEntriesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterMissingMarksUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ReadAgainOnChange
 import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.everyMinute
 import kotlinx.coroutines.Job
@@ -180,6 +181,10 @@ class AttendanceReviewViewModel(
     val state: StateFlow<AttendanceReviewState> = _state.asStateFlow()
     private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
+    // RNF-12 with the decision of 2026-12-24 (second PR): an entry or an exit marked meanwhile changes
+    // the open entries; a correction made elsewhere waits for "Actualizar".
+    private val freshness = ReadAgainOnChange<Set<String>>(listeners, ::load)
+
     private val _effects = Channel<AttendanceReviewEffect>(Channel.BUFFERED)
     val effects: Flow<AttendanceReviewEffect> = _effects.receiveAsFlow()
 
@@ -187,12 +192,14 @@ class AttendanceReviewViewModel(
 
     init {
         load()
-        listeners.readAgainWhenShown(::load)
         listeners.listen("employees") {
             observeEmployees().catch { emit(emptyList()) }.collect { employees -> _state.update { it.copy(employees = employees) } }
         }
         listeners.listen("openEntries") {
-            observeOpenEntries().catch { emit(emptyList()) }.collect { entries -> updateDerived { it.copy(openEntries = entries) } }
+            observeOpenEntries().catch { emit(emptyList()) }.collect { entries ->
+                updateDerived { it.copy(openEntries = entries) }
+                freshness.watched(entries.mapTo(mutableSetOf()) { it.id })
+            }
         }
         // A forgotten entry becomes a pending exit while the screen is open (RF-ASI-06).
         listeners.listen("minuteTicks") { minuteTicks.collect { now -> updateDerived { it.copy(now = now) } } }
@@ -242,6 +249,7 @@ class AttendanceReviewViewModel(
 
     // A reading that fails keeps the report of before on screen, with the error over it.
     private fun load() {
+        freshness.reading()
         loadJob?.cancel()
         val period = _state.value.period
         _state.update { it.copy(isLoading = true, loadError = null) }

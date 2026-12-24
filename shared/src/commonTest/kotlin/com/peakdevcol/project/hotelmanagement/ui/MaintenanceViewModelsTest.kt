@@ -12,6 +12,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.HotelToday
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadMaintenanceReportUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadRoomHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveMaintenancePlansUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenTaskIdsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveMaintenancePlanUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
@@ -211,9 +212,12 @@ class MaintenanceViewModelsTest : MainDispatcherTest() {
             .copy(finishedAt = Instant.parse("2026-11-10T15:00:00Z"), resolution = TaskResolution(work = "Listo", cost = 80_000, minutes = 30)),
     )
 
+    private val openReportTasks = FakeRoomTaskRepository()
+
     private fun report() = MaintenanceReportViewModel(
         CurrentReportMonthUseCase(settings, clock),
-        LoadMaintenanceReportUseCase(reportTasks, FakeRoomTaskRepository(), FakeRoomBlockRepository(), rooms, FakeSettingsRepository(HotelSettings()), clock),
+        LoadMaintenanceReportUseCase(reportTasks, openReportTasks, FakeRoomBlockRepository(), rooms, FakeSettingsRepository(HotelSettings()), clock),
+        ObserveOpenTaskIdsUseCase(openReportTasks),
     )
 
     @Test
@@ -234,13 +238,25 @@ class MaintenanceViewModelsTest : MainDispatcherTest() {
 
     @Test
     fun aRepairFinishedWhileTheScreenWasLeftShowsWhenItComesBack() {
+        val damage = damageTask("repaired", createdAt = Instant.parse("2026-12-01T13:00:00Z"))
+        openReportTasks.tasks.value = listOf(damage)
         val viewModel = report().also { it.state.shown() }
 
-        reportTasks.tasks.value += damageTask("repaired", state = TaskState.DONE, createdAt = Instant.parse("2026-12-01T13:00:00Z"))
-            .copy(finishedAt = Instant.parse("2026-12-02T14:00:00Z"), resolution = TaskResolution(work = "Listo", cost = 20_000, minutes = 15))
+        val repaired = damage.copy(state = TaskState.DONE, finishedAt = Instant.parse("2026-12-02T14:00:00Z"), resolution = TaskResolution(work = "Listo", cost = 20_000, minutes = 15))
+        reportTasks.tasks.value += repaired
+        openReportTasks.tasks.value = listOf(repaired)
         viewModel.state.leftAndShownAgain()
 
         assertEquals(20_000, viewModel.state.value.report?.monthCost)
+    }
+
+    @Test
+    fun withNoMaintenanceFinishedOrCreatedComingBackReadsNothing() {
+        val viewModel = report().also { it.state.shown() }
+
+        viewModel.state.leftAndShownAgain()
+
+        assertEquals(1, reportTasks.reportReads)
     }
 
     @Test

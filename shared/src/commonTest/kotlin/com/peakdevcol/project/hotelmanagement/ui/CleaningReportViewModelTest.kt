@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CurrentReportMonthUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCleaningReportUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenTaskIdsUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeSettingsRepository
@@ -25,12 +26,15 @@ import kotlin.time.Instant
 
 /** RF-TAR-09 for cleaning with decisions 2A and 5A of the fourth PR of M15. */
 class CleaningReportViewModelTest : MainDispatcherTest() {
-    private val queries = FakeTaskQueryRepository(cleaning("c1", TaskType.STAYOVER, createdAt = Instant.parse("2026-12-03T12:00:00Z")))
+    private val stayover = cleaning("c1", TaskType.STAYOVER, createdAt = Instant.parse("2026-12-03T12:00:00Z"))
+    private val queries = FakeTaskQueryRepository(stayover)
+    private val openTasks = FakeRoomTaskRepository(stayover)
     private val settings = FakeSettingsRepository()
 
     private fun viewModel() = CleaningReportViewModel(
         CurrentReportMonthUseCase(settings, clockAt("2026-12-05T15:00:00Z")),
-        LoadCleaningReportUseCase(queries, FakeRoomTaskRepository(), FakeRoomRepository(room("r-305", 305)), FakeUserRepository(), settings, clockAt("2026-12-05T15:00:00Z")),
+        LoadCleaningReportUseCase(queries, openTasks, FakeRoomRepository(room("r-305", 305)), FakeUserRepository(), settings, clockAt("2026-12-05T15:00:00Z")),
+        ObserveOpenTaskIdsUseCase(openTasks),
     )
 
     @Test
@@ -66,10 +70,22 @@ class CleaningReportViewModelTest : MainDispatcherTest() {
         val viewModel = viewModel().also { it.state.shown() }
         assertEquals(1, viewModel.state.value.report?.pendingByDay?.first()?.count)
 
-        queries.tasks.value = queries.tasks.value.map { it.copy(state = TaskState.DONE, finishedAt = Instant.parse("2026-12-05T14:00:00Z")) }
+        val done = stayover.copy(state = TaskState.DONE, finishedAt = Instant.parse("2026-12-05T14:00:00Z"))
+        queries.tasks.value = listOf(done)
+        openTasks.tasks.value = listOf(done)
         viewModel.state.leftAndShownAgain()
 
         assertEquals(0, viewModel.state.value.report?.pendingByDay?.first()?.count)
+        assertEquals(2, queries.reportReads)
+    }
+
+    @Test
+    fun withNoCleaningFinishedOrCreatedComingBackReadsNothing() {
+        val viewModel = viewModel().also { it.state.shown() }
+
+        viewModel.state.leftAndShownAgain()
+
+        assertEquals(1, queries.reportReads)
     }
 
     @Test

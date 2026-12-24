@@ -115,14 +115,23 @@ class AttendanceReviewViewModelTest : MainDispatcherTest() {
     }
 
     @Test
-    fun aMarkMadeWhileTheScreenWasLeftShowsWhenItComesBack() {
+    fun anExitMarkedWhileTheScreenWasLeftShowsWhenItComesBack() {
         val viewModel = viewModel()
 
-        attendance.records.value += underReview.copy(id = "a-3", employeeId = "luis")
+        attendance.records.value = attendance.records.value.map { if (it.id == "a-2") bogotaRecord("a-2", "luis", "2026-11-19 06:00", "2026-11-19 14:00") else it }
         viewModel.state.leftAndShownAgain()
 
-        assertEquals(listOf("a-1", "a-3"), viewModel.state.value.report?.toConfirm?.map { it.id }?.sorted())
         assertEquals(2, team.reads.size)
+        assertNotNull(viewModel.state.value.data?.records?.single { it.id == "a-2" }?.clockOut)
+    }
+
+    @Test
+    fun withNoEntryOrExitMarkedComingBackReadsNothing() {
+        val viewModel = viewModel()
+
+        viewModel.state.leftAndShownAgain()
+
+        assertEquals(1, team.reads.size)
     }
 
     @Test

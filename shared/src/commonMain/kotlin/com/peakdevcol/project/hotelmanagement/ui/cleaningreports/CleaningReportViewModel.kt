@@ -6,13 +6,17 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.CleaningReport
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingAtClose
 import com.peakdevcol.project.hotelmanagement.domain.model.ReportMonth
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CurrentReportMonthUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCleaningReportUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenTaskIdsUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ReadAgainOnChange
 import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -41,22 +45,26 @@ sealed interface CleaningReportIntent {
 
 /**
  * RF-TAR-09 for cleaning with decision 2A of the fourth PR of M15: a month at a time, from the
- * current one. Each month is read when it is chosen (RNF-12), and again when the screen comes back,
- * so a cleaning done meanwhile shows; nothing happens once, so it has no effects.
+ * current one. Each month is read when it is chosen (RNF-12), and again when the screen comes back
+ * if a cleaning was finished, cancelled or created meanwhile; nothing happens once, so it has no effects.
  */
 class CleaningReportViewModel(
     private val currentReportMonth: CurrentReportMonthUseCase,
     private val loadCleaningReport: LoadCleaningReportUseCase,
+    observeOpenTaskIds: ObserveOpenTaskIdsUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CleaningReportState())
     val state: StateFlow<CleaningReportState> = _state.asStateFlow()
 
     private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
+    private val freshness = ReadAgainOnChange<Set<String>>(listeners, ::load)
     private var reportJob: Job? = null
 
     init {
-        listeners.readAgainWhenShown(::load)
+        listeners.listen("openCleanings") {
+            observeOpenTaskIds(TaskKind.CLEANING).catch { }.collect(freshness::watched)
+        }
         viewModelScope.launch {
             val current = currentReportMonth()
             _state.update { it.copy(month = current, currentMonth = current) }
@@ -82,6 +90,7 @@ class CleaningReportViewModel(
 
     private fun load() {
         val month = _state.value.month ?: return
+        freshness.reading()
         reportJob?.cancel()
         _state.update { it.copy(isLoading = true, loadFailed = false) }
         reportJob = viewModelScope.launch {
