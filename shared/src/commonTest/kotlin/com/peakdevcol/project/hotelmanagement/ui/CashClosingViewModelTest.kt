@@ -73,6 +73,28 @@ class CashClosingViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun theConfirmationHasThePaymentsReceivedSinceTheScreenOpened() {
+        val viewModel = viewModel()
+        viewModel.fill(counted = "8000")
+
+        payments.payments += payment("order_b", "2026-11-17T21:00:00Z", tipAmount = 500)
+        viewModel.onIntent(CashClosingIntent.RequestSave)
+
+        assertTrue(viewModel.state.value.isConfirming)
+        assertEquals(8_000, viewModel.state.value.overview!!.draft.expectedCash)
+    }
+
+    @Test
+    fun aPaymentReceivedWhileTheScreenWasLeftShowsWhenItComesBack() {
+        val viewModel = viewModel()
+
+        payments.payments += payment("order_b", "2026-11-17T21:00:00Z")
+        viewModel.state.leftAndShownAgain()
+
+        assertEquals(2, viewModel.state.value.overview!!.draft.payments.size)
+    }
+
+    @Test
     fun aMissingNoteIsShownWithoutAskingToConfirm() {
         val viewModel = viewModel()
         viewModel.fill(counted = "3000")
@@ -112,11 +134,24 @@ class CashClosingViewModelTest : MainDispatcherTest() {
     }
 
     @Test
-    fun whenAnotherAdministratorClosedFirstItReloads() = runTest {
+    fun whenAnotherAdministratorClosedBeforeConfirmingItSaysSoInsteadOfAsking() = runTest {
         val viewModel = viewModel()
         closings.closings = listOf(cashClosing(number = 1, to = "2026-11-17T20:00:00Z", createdAt = "2026-11-17T21:00:00Z"))
         viewModel.fill()
+
         viewModel.onIntent(CashClosingIntent.RequestSave)
+
+        assertEquals(CashClosingEffect.SaveFailed(CashClosingError.AlreadyClosed), viewModel.effects.first())
+        assertFalse(viewModel.state.value.isConfirming)
+        assertEquals(2, viewModel.state.value.overview!!.draft.number)
+    }
+
+    @Test
+    fun whenAnotherAdministratorClosedWhileConfirmingItReloads() = runTest {
+        val viewModel = viewModel()
+        viewModel.fill()
+        viewModel.onIntent(CashClosingIntent.RequestSave)
+        closings.closings = listOf(cashClosing(number = 1, to = "2026-11-17T20:00:00Z", createdAt = "2026-11-17T21:00:00Z"))
 
         viewModel.onIntent(CashClosingIntent.ConfirmSave)
 
