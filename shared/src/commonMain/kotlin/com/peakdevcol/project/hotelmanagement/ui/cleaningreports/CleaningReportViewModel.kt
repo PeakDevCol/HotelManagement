@@ -8,6 +8,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PendingAtClose
 import com.peakdevcol.project.hotelmanagement.domain.model.ReportMonth
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CurrentReportMonthUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCleaningReportUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +41,8 @@ sealed interface CleaningReportIntent {
 
 /**
  * RF-TAR-09 for cleaning with decision 2A of the fourth PR of M15: a month at a time, from the
- * current one. Each month is read when it is chosen (RNF-12); nothing happens once, so it has no effects.
+ * current one. Each month is read when it is chosen (RNF-12), and again when the screen comes back,
+ * so a cleaning done meanwhile shows; nothing happens once, so it has no effects.
  */
 class CleaningReportViewModel(
     private val currentReportMonth: CurrentReportMonthUseCase,
@@ -50,9 +52,11 @@ class CleaningReportViewModel(
     private val _state = MutableStateFlow(CleaningReportState())
     val state: StateFlow<CleaningReportState> = _state.asStateFlow()
 
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
     private var reportJob: Job? = null
 
     init {
+        listeners.readAgainWhenShown(::load)
         viewModelScope.launch {
             val current = currentReportMonth()
             _state.update { it.copy(month = current, currentMonth = current) }

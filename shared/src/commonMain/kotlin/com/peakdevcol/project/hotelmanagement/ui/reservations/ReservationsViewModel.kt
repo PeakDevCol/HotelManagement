@@ -196,6 +196,7 @@ class ReservationsViewModel(
     init {
         listenToUpcoming()
         listenToToday()
+        listeners.readAgainWhenShown { _state.value.openReservation?.let(::readHistory) }
     }
 
     fun onIntent(intent: ReservationsIntent) {
@@ -308,11 +309,15 @@ class ReservationsViewModel(
             return
         }
         _state.update { it.copy(openReservationId = reservationId, history = HistoryLoad.Loading, cancelReason = null, closeError = null) }
-        val reservation = _state.value.openReservation ?: return
+        _state.value.openReservation?.let(::readHistory)
+    }
+
+    /** Without a loading sign, so the history already shown stays while it is read again. */
+    private fun readHistory(reservation: Reservation) {
         historyJob?.cancel()
         historyJob = viewModelScope.launch {
             val history = loadReservationHistory(reservation).fold(onSuccess = { HistoryLoad.Loaded(it) }, onFailure = { HistoryLoad.Failed })
-            _state.update { state -> if (state.openReservationId == reservationId) state.copy(history = history) else state }
+            _state.update { state -> if (state.openReservationId == reservation.id) state.copy(history = history) else state }
         }
     }
 

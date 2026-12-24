@@ -75,6 +75,17 @@ class BalanceViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun aPaymentReceivedWhileTheScreenWasLeftShowsWhenItComesBack() {
+        val viewModel = viewModel()
+
+        payments.payments += payment("order_c", "2026-11-17T19:00:00Z")
+        viewModel.state.leftAndShownAgain()
+
+        assertEquals(3, viewModel.state.value.summary!!.totals.paymentCount)
+        assertEquals(2, payments.reads.size)
+    }
+
+    @Test
     fun removingAFilterShowsEverythingAgain() {
         val viewModel = viewModel()
         viewModel.onIntent(BalanceIntent.FilterByEmployee("uid-1"))

@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.MaintenanceReport
 import com.peakdevcol.project.hotelmanagement.domain.model.ReportMonth
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CurrentReportMonthUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadMaintenanceReportUseCase
+import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,7 +33,8 @@ sealed interface MaintenanceReportIntent {
 
 /**
  * RF-TAR-09 for maintenance with decision 4A of the fifth PR of M14: a month at a time, from the
- * current one. Each month is read when it is chosen (RNF-12); nothing happens once, so it has no effects.
+ * current one. Each month is read when it is chosen (RNF-12), and again when the screen comes back,
+ * so what was done meanwhile shows; nothing happens once, so it has no effects.
  */
 class MaintenanceReportViewModel(
     private val currentReportMonth: CurrentReportMonthUseCase,
@@ -42,9 +44,11 @@ class MaintenanceReportViewModel(
     private val _state = MutableStateFlow(MaintenanceReportState())
     val state: StateFlow<MaintenanceReportState> = _state.asStateFlow()
 
+    private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
     private var reportJob: Job? = null
 
     init {
+        listeners.readAgainWhenShown(::load)
         viewModelScope.launch {
             val current = currentReportMonth()
             _state.update { it.copy(month = current, currentMonth = current) }

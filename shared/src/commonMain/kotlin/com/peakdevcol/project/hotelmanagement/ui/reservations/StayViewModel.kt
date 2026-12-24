@@ -239,6 +239,7 @@ class StayViewModel(
 
     init {
         listen()
+        listeners.readAgainWhenShown { _state.value.view?.reservation?.let(::readHistory) }
     }
 
     fun onIntent(intent: StayIntent) {
@@ -297,8 +298,13 @@ class StayViewModel(
     }
 
     private fun loadHistory(reservation: Reservation) {
-        historyJob?.cancel()
         _state.update { it.copy(history = HistoryLoad.Loading) }
+        readHistory(reservation)
+    }
+
+    /** Without a loading sign, so the history already shown stays while it is read again. */
+    private fun readHistory(reservation: Reservation) {
+        historyJob?.cancel()
         historyJob = viewModelScope.launch {
             val history = loadReservationHistory(reservation).fold(onSuccess = { HistoryLoad.Loaded(it) }, onFailure = { HistoryLoad.Failed })
             _state.update { it.copy(history = history) }

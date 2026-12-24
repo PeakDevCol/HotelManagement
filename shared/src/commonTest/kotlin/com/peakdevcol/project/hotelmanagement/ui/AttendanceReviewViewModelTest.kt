@@ -115,6 +115,17 @@ class AttendanceReviewViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun aMarkMadeWhileTheScreenWasLeftShowsWhenItComesBack() {
+        val viewModel = viewModel()
+
+        attendance.records.value += underReview.copy(id = "a-3", employeeId = "luis")
+        viewModel.state.leftAndShownAgain()
+
+        assertEquals(listOf("a-1", "a-3"), viewModel.state.value.report?.toConfirm?.map { it.id }?.sorted())
+        assertEquals(2, team.reads.size)
+    }
+
+    @Test
     fun daysChosenByHandMustNotPassAMonth() = runTest {
         val viewModel = viewModel()
         viewModel.onIntent(AttendanceReviewIntent.PickDays)

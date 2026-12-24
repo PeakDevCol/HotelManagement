@@ -187,6 +187,7 @@ class AttendanceReviewViewModel(
 
     init {
         load()
+        listeners.readAgainWhenShown(::load)
         listeners.listen("employees") {
             observeEmployees().catch { emit(emptyList()) }.collect { employees -> _state.update { it.copy(employees = employees) } }
         }

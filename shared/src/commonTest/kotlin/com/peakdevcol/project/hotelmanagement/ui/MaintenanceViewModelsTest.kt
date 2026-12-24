@@ -170,6 +170,29 @@ class MaintenanceViewModelsTest : MainDispatcherTest() {
     }
 
     @Test
+    fun aTaskReportedWhileTheScreenWasLeftShowsWhenItComesBack() {
+        val viewModel = roomHistory()
+        viewModel.onIntent(RoomHistoryIntent.SelectRoom("r-401"))
+
+        history.tasks.value += damageTask("new-401", roomId = "r-401", createdAt = Instant.parse("2026-12-02T14:00:00Z"))
+        viewModel.state.leftAndShownAgain()
+
+        assertEquals(listOf("new-401", "in-401"), viewModel.state.value.entries.map { it.task.id })
+    }
+
+    @Test
+    fun theOlderPagesAreNotReadAgainWhenTheScreenComesBack() {
+        val viewModel = roomHistory()
+        viewModel.onIntent(RoomHistoryIntent.SelectRoom("r-305"))
+        viewModel.onIntent(RoomHistoryIntent.LoadMore)
+
+        viewModel.state.leftAndShownAgain()
+
+        assertEquals(2, history.historyReads.size)
+        assertEquals(23, viewModel.state.value.entries.size)
+    }
+
+    @Test
     fun aHistoryThatCannotBeReadOffersToTryAgain() {
         history.readFailure = IllegalStateException("offline")
         val viewModel = roomHistory()
@@ -207,6 +230,17 @@ class MaintenanceViewModelsTest : MainDispatcherTest() {
         assertEquals(ReportMonth(2026, 11), viewModel.state.value.report?.month)
         assertEquals(80_000, viewModel.state.value.report?.monthCost)
         assertTrue(viewModel.state.value.canGoForward)
+    }
+
+    @Test
+    fun aRepairFinishedWhileTheScreenWasLeftShowsWhenItComesBack() {
+        val viewModel = report().also { it.state.shown() }
+
+        reportTasks.tasks.value += damageTask("repaired", state = TaskState.DONE, createdAt = Instant.parse("2026-12-01T13:00:00Z"))
+            .copy(finishedAt = Instant.parse("2026-12-02T14:00:00Z"), resolution = TaskResolution(work = "Listo", cost = 20_000, minutes = 15))
+        viewModel.state.leftAndShownAgain()
+
+        assertEquals(20_000, viewModel.state.value.report?.monthCost)
     }
 
     @Test

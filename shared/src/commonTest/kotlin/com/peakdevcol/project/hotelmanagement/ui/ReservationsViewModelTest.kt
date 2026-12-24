@@ -4,7 +4,10 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.OccupancyPeriod
 import com.peakdevcol.project.hotelmanagement.domain.model.OccupancySpan
+import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
+import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
+import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationStart
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
@@ -131,6 +134,17 @@ class ReservationsViewModelTest : MainDispatcherTest() {
 
         viewModel.onIntent(ReservationsIntent.SelectTab(ReservationsTab.UPCOMING))
         assertEquals(ReservationsTab.UPCOMING, viewModel.state.value.tab)
+    }
+
+    @Test
+    fun theOpenReservationReadsItsHistoryAgainWhenTheScreenComesBack() {
+        val viewModel = viewModel()
+        viewModel.onIntent(ReservationsIntent.OpenReservation("ana"))
+
+        reservations.events["ana"] = listOf(ReservationEvent(id = "p1", type = ReservationEventType.PAYMENT, by = "reception", amount = 100_000, method = PaymentMethod.CASH))
+        viewModel.state.leftAndShownAgain()
+
+        assertEquals(listOf("p1"), assertIs<HistoryLoad.Loaded>(viewModel.state.value.history).history.entries.map { it.event.id })
     }
 
     @Test

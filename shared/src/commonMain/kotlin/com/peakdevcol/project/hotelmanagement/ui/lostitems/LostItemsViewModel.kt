@@ -141,6 +141,7 @@ class LostItemsViewModel(
 
     init {
         listenToStored()
+        listeners.readAgainWhenShown(::readClosedAgain)
         listeners.listen("minuteTicks") { minuteTicks.collect { now -> _state.update { it.copy(now = now) } } }
     }
 
@@ -189,9 +190,15 @@ class LostItemsViewModel(
         }
     }
 
-    private fun loadClosed(month: ReportMonth) {
+    /** The closed ones already shown are read again without hiding them meanwhile. */
+    private fun readClosedAgain() {
+        val month = _state.value.month ?: return
+        if (_state.value.closed != null) loadClosed(month, showLoading = false)
+    }
+
+    private fun loadClosed(month: ReportMonth, showLoading: Boolean = true) {
         closedJob?.cancel()
-        _state.update { it.copy(month = month, isLoadingClosed = true, closedFailed = false) }
+        _state.update { it.copy(month = month, isLoadingClosed = showLoading, closedFailed = false) }
         closedJob = viewModelScope.launch {
             val result = loadClosedLostItems(month)
             _state.update { state ->
@@ -257,6 +264,7 @@ class LostItemsViewModel(
                     openItemId = current.openItemId.takeIf { fieldError != null },
                 )
             }
+            if (error == null) readClosedAgain()
             when {
                 error == null && form is LostItemForm.Return -> _effects.send(LostItemsEffect.Returned(listing.item.description))
                 error == null -> _effects.send(LostItemsEffect.Discarded(listing.item.description))
