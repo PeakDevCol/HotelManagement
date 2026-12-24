@@ -208,6 +208,7 @@ import dev.gitlive.firebase.auth.auth
 import dev.gitlive.firebase.firestore.firestore
 import dev.gitlive.firebase.initialize
 import org.koin.core.context.startKoin
+import org.koin.core.module.Module
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
@@ -452,7 +453,18 @@ private val uiModule = module {
     viewModel { CurrentOrdersViewModel(observeOpenOrders = get()) }
     viewModel { parameters -> InventoryViewModel(lowStockOnly = parameters.getOrNull() ?: false, observeInventory = get()) }
     viewModelOf(::EmployeesViewModel)
-    viewModelOf(::SettingsViewModel)
+    // Explicit, because Koin does not fill the clock it takes by default.
+    viewModel {
+        SettingsViewModel(
+            observeHotelSettings = get(),
+            saveOperationalDayStart = get(),
+            saveAttendanceRules = get(),
+            saveMaintenanceTimes = get(),
+            savePhotoSettings = get(),
+            saveCleaningSettings = get(),
+            exportBackup = get(),
+        )
+    }
     viewModelOf(::BalanceViewModel)
     viewModel { HomeViewModel(observeHotelDay = get(), loadDayMoney = get(), observeLowStock = get()) }
     viewModelOf(::CashClosingViewModel)
@@ -559,17 +571,19 @@ private val uiModule = module {
 fun initKoin(config: AppConfig, appDeclaration: KoinAppDeclaration = {}) {
     startKoin {
         appDeclaration()
-        modules(
-            module {
-                single { config }
-                single { config.environment }
-            },
-            dataModule,
-            domainModule,
-            uiModule,
-            roomTasksModule,
-            maintenanceModule,
-            stockModule,
-        )
+        modules(appModules(config))
     }
 }
+
+internal fun appModules(config: AppConfig): List<Module> = listOf(
+    module {
+        single { config }
+        single { config.environment }
+    },
+    dataModule,
+    domainModule,
+    uiModule,
+    roomTasksModule,
+    maintenanceModule,
+    stockModule,
+)
