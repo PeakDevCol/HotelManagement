@@ -269,7 +269,6 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskProvider
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssigneeOption
 import com.peakdevcol.project.hotelmanagement.ui.main.UrgentTasksStrip
-import com.peakdevcol.project.hotelmanagement.ui.tasks.AssignTarget
 import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageFields
 import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageState
 import com.peakdevcol.project.hotelmanagement.ui.tasks.TaskDetailFields
@@ -1221,14 +1220,39 @@ class ScreensLayoutTest {
     @Test
     fun taskAssignForm() = checkEveryFrame("asignar la tarea") {
         val board = TaskBoard(user = receptionUser, tasks = taskListings)
-        val form = TaskForm.Assign("doing", target = AssignTarget.Employee("mario"))
+        val form = TaskForm.Assign("doing")
         EditorFrame { TaskFormFields(form = form, state = tasksState.copy(board = board, form = form, assignees = assigneeOptions), onIntent = {}) }
+    }
+
+    @Test
+    fun taskAssignFormOfAnAdministrator() = checkEveryFrame("asignar una tarea libre") {
+        val board = TaskBoard(user = admin, tasks = taskListings)
+        val form = TaskForm.Assign("free")
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(board = board, form = form, assignees = assigneeOptions), onIntent = {}) }
+    }
+
+    @Test
+    fun taskAssignFormWhileItReads() = checkEveryFrame("asignar mientras carga") {
+        val board = TaskBoard(user = receptionUser, tasks = taskListings)
+        val form = TaskForm.Assign("free")
+        EditorFrame { TaskFormFields(form = form, state = tasksState.copy(board = board, form = form), onIntent = {}) }
+    }
+
+    // The detail goes beside the list from 760 dp on, and over it, in its own window, with less.
+    @Test
+    fun taskOpenBesideTheList() = checkEveryFrame("tareas con el detalle al lado") {
+        BoxWithConstraints {
+            val beside = maxWidth >= MajesticSizes.twoColumnsWidth
+            val urgentFree = TaskListing(task("urgent", TaskPriority.URGENT, DamageCategory.AIR_CONDITIONING, TaskState.PENDING), 304, null, employeeName)
+            val board = cleaningState.board.copy(user = admin, tasks = cleaningListings + taskListings + urgentFree)
+            TasksContent(state = tasksState.copy(board = board, openTaskId = "urgent".takeIf { beside }, assignees = assigneeOptions, detailBeside = beside), onIntent = {})
+        }
     }
 
     @Test
     fun taskAssignToAProvider() = checkEveryFrame("asignar a un proveedor") {
         val board = TaskBoard(user = receptionUser, tasks = taskListings)
-        val form = TaskForm.Assign("free", target = AssignTarget.Provider, providerName = "Refrigeración y Plomería Andina de Colombia", providerPhone = "300", error = TaskError.InvalidProviderPhone)
+        val form = TaskForm.Provider("free", name = "Refrigeración y Plomería Andina de Colombia", phone = "300", error = TaskError.InvalidProviderPhone)
         EditorFrame { TaskFormFields(form = form, state = tasksState.copy(board = board, form = form, assignees = null), onIntent = {}) }
     }
 

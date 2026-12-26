@@ -1,14 +1,33 @@
 package com.peakdevcol.project.hotelmanagement.ui.tasks
 
+import com.peakdevcol.project.hotelmanagement.resources.task_take
+import com.peakdevcol.project.hotelmanagement.resources.task_assign
+import com.peakdevcol.project.hotelmanagement.resources.home_tasks_unassigned
+import com.peakdevcol.project.hotelmanagement.resources.home_tasks_urgent
+import com.peakdevcol.project.hotelmanagement.domain.model.seesEveryTask
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskAction
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskRowAction
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskRow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListDivider
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListGroup
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FilterSegments
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
+import org.jetbrains.compose.resources.pluralStringResource
+import androidx.compose.runtime.key
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,16 +35,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.peakdevcol.project.hotelmanagement.domain.model.TaskGroup
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
-import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
-import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.resources.Res
 import com.peakdevcol.project.hotelmanagement.resources.tasks_filter_urgent
 import com.peakdevcol.project.hotelmanagement.ui.lostitems.RegisterLostItemSheet
 import com.peakdevcol.project.hotelmanagement.resources.tasks_filter_all
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ScrollingChipRow
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
 import com.peakdevcol.project.hotelmanagement.resources.task_block_requested
 import com.peakdevcol.project.hotelmanagement.resources.error_check_connection
 import com.peakdevcol.project.hotelmanagement.resources.nav_tasks
@@ -41,8 +55,6 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Majesti
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTopBar
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SectionLabel
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskCard
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskCardMinWidth
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSizes
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
@@ -101,39 +113,34 @@ fun TasksScreen(
     }
 }
 
+/** From [MajesticSizes.twoColumnsWidth] on, the detail goes beside the list; with less room, over it. */
 @Composable
 fun TasksContent(state: TasksState, onIntent: (TasksIntent) -> Unit, onBack: (() -> Unit)? = null) {
     val wide = LocalWideWindow.current
-    Scaffold(
-        topBar = {
-            MajesticTopBar(title = stringResource(Res.string.nav_tasks), onBack = onBack) {
-                if (wide && state.canReport) {
-                    MajesticButton(
-                        text = stringResource(Res.string.tasks_report),
-                        onClick = { onIntent(TasksIntent.ReportDamage()) },
-                        icon = MajesticIcons.maintenance,
-                        modifier = Modifier.padding(end = MajesticSpacing.space3),
-                    )
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val detailBeside = maxWidth >= MajesticSizes.twoColumnsWidth
+        LaunchedEffect(detailBeside) { onIntent(TasksIntent.PlaceDetail(beside = detailBeside)) }
+        Scaffold(
+            topBar = { TasksTopBar(state = state, showsSummary = detailBeside, showsReport = wide && state.canReport, onIntent = onIntent, onBack = onBack) },
+            floatingActionButton = {
+                if (!wide && state.canReport) {
+                    MajesticFloatingActionButton(text = stringResource(Res.string.tasks_report), icon = MajesticIcons.maintenance, onClick = { onIntent(TasksIntent.ReportDamage()) })
                 }
-            }
-        },
-        floatingActionButton = {
-            if (!wide && state.canReport) {
-                MajesticFloatingActionButton(text = stringResource(Res.string.tasks_report), icon = MajesticIcons.maintenance, onClick = { onIntent(TasksIntent.ReportDamage()) })
-            }
-        },
-        snackbarHost = { AppMessagesHost() },
-        containerColor = MajesticTheme.colors.surface,
-    ) { padding ->
-        TaskList(
-            state = state,
-            onIntent = onIntent,
-            // Room for the floating button, so it never covers the last task.
-            bottomClearance = if (!wide && state.canReport) MajesticSizes.floatingActionButtonClearance else MajesticSpacing.space4,
-            modifier = Modifier.padding(padding),
-        )
+            },
+            snackbarHost = { AppMessagesHost() },
+            containerColor = MajesticTheme.colors.surface,
+        ) { padding ->
+            TaskBoardBody(
+                state = state,
+                detailBeside = detailBeside,
+                onIntent = onIntent,
+                // Room for the floating button, so it never covers the last task.
+                bottomClearance = if (!wide && state.canReport) MajesticSizes.floatingActionButtonClearance else MajesticSpacing.space4,
+                modifier = Modifier.padding(padding),
+            )
+        }
+        if (!detailBeside) state.openTask?.let { listing -> TaskDetailSheet(listing = listing, state = state, onIntent = onIntent) }
     }
-    state.openTask?.let { listing -> TaskDetailSheet(listing = listing, state = state, onIntent = onIntent) }
     state.form?.let { form -> TaskFormSheet(form = form, state = state, onIntent = onIntent) }
     val photo = state.loadedPhoto
     if (state.isViewingPhoto && photo != null) TaskPhotoViewer(photo = photo, onDismiss = { onIntent(TasksIntent.ClosePhoto) })
@@ -141,6 +148,36 @@ fun TasksContent(state: TasksState, onIntent: (TasksIntent) -> Unit, onBack: (()
     val today = state.today
     val pickingDay = state.pickingBlockDay
     if (pickingDay != null && blockForm != null && today != null) BlockDayDialog(blockForm, pickingDay, today, onIntent)
+}
+
+@Composable
+private fun TasksTopBar(state: TasksState, showsSummary: Boolean, showsReport: Boolean, onIntent: (TasksIntent) -> Unit, onBack: (() -> Unit)?) {
+    MajesticTopBar(
+        title = stringResource(Res.string.nav_tasks),
+        subtitle = if (showsSummary) state.summary() else null,
+        onBack = onBack,
+    ) {
+        if (showsReport) {
+            MajesticButton(
+                text = stringResource(Res.string.tasks_report),
+                onClick = { onIntent(TasksIntent.ReportDamage()) },
+                style = ButtonStyle.Tonal,
+                icon = MajesticIcons.maintenance,
+                modifier = Modifier.padding(end = MajesticSpacing.space3),
+            )
+        }
+    }
+}
+
+/** "1 urgente · 3 sin asignar", with only what there is. */
+@Composable
+private fun TasksState.summary(): String? {
+    val urgent = board.urgentNotStarted.size
+    val free = board.tasks.count { it.task.isFree }
+    return listOfNotNull(
+        pluralStringResource(Res.plurals.home_tasks_urgent, urgent, urgent).takeIf { urgent > 0 },
+        pluralStringResource(Res.plurals.home_tasks_unassigned, free, free).takeIf { free > 0 },
+    ).joinToString(" · ").ifEmpty { null }
 }
 
 // Item 8 of the review of 2026-12-21: the first night from today, and the end from the night after it, up to 30 nights.
@@ -158,7 +195,7 @@ private fun BlockDayDialog(form: TaskForm.Block, picking: BlockDay, today: Calen
 }
 
 @Composable
-private fun TaskList(state: TasksState, onIntent: (TasksIntent) -> Unit, bottomClearance: Dp, modifier: Modifier = Modifier) {
+private fun TaskBoardBody(state: TasksState, detailBeside: Boolean, onIntent: (TasksIntent) -> Unit, bottomClearance: Dp, modifier: Modifier = Modifier) {
     when {
         state.isLoading -> MajesticLoading(modifier)
         state.loadFailed -> EmptyState(
@@ -175,57 +212,123 @@ private fun TaskList(state: TasksState, onIntent: (TasksIntent) -> Unit, bottomC
             message = stringResource(Res.string.tasks_empty_message),
             modifier = modifier,
         )
-        else -> LazyVerticalGrid(
-            columns = GridCells.Adaptive(TaskCardMinWidth),
-            modifier = modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = MajesticSpacing.space4, end = MajesticSpacing.space4, top = MajesticSpacing.space2, bottom = bottomClearance),
-            horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
-            verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
-        ) {
+        else -> Column(modifier = modifier.fillMaxSize()) {
             if (state.showsFilter) {
-                item(key = "kinds", span = { GridItemSpan(maxLineSpan) }) { KindFilter(state = state, onIntent = onIntent) }
+                TaskFilters(
+                    state = state,
+                    showsCounts = detailBeside,
+                    onIntent = onIntent,
+                    modifier = Modifier.padding(horizontal = MajesticSpacing.space4, vertical = MajesticSpacing.space2),
+                )
             }
-            state.groups.forEach { (group, listings) -> taskGroup(group, listings, state, onIntent) }
+            Row(modifier = Modifier.weight(1f)) {
+                TaskList(state = state, onIntent = onIntent, bottomClearance = bottomClearance, modifier = Modifier.weight(1f))
+                if (detailBeside) {
+                    Column(
+                        modifier = Modifier
+                            .width(MajesticSizes.listPane)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(end = MajesticSpacing.space4, bottom = MajesticSpacing.space4),
+                        verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2),
+                    ) {
+                        TaskDetailPane(state = state, onIntent = onIntent)
+                    }
+                }
+            }
         }
     }
+}
+
+/** What the list shows: every task, the urgent ones someone came to see, or one kind. */
+private sealed interface TaskFilter {
+    data object All : TaskFilter
+    data object Urgent : TaskFilter
+    data class Kind(val kind: TaskKind) : TaskFilter
 }
 
 /** For who sees cleaning and maintenance, reception and the administrators, and for anyone who came to see the urgent ones. */
 @Composable
-private fun KindFilter(state: TasksState, onIntent: (TasksIntent) -> Unit) {
-    ScrollingChipRow {
-        MajesticChip(text = stringResource(Res.string.tasks_filter_all), selected = state.kindFilter == null && !state.urgentOnly, onClick = { onIntent(TasksIntent.SelectKind(null)) })
-        if (state.urgentOnly) {
-            MajesticChip(text = stringResource(Res.string.tasks_filter_urgent), selected = true, onClick = { onIntent(TasksIntent.SelectKind(null)) })
-        }
-        state.kinds.forEach { kind ->
-            MajesticChip(text = stringResource(kind.label()), selected = state.kindFilter == kind, onClick = { onIntent(TasksIntent.SelectKind(kind)) })
+private fun TaskFilters(state: TasksState, showsCounts: Boolean, onIntent: (TasksIntent) -> Unit, modifier: Modifier = Modifier) {
+    FilterSegments(
+        options = listOfNotNull(TaskFilter.All, TaskFilter.Urgent.takeIf { state.urgentOnly }) + state.kinds.map(TaskFilter::Kind),
+        selected = if (state.urgentOnly) TaskFilter.Urgent else state.kindFilter?.let(TaskFilter::Kind) ?: TaskFilter.All,
+        onSelect = { filter ->
+            when (filter) {
+                TaskFilter.All -> onIntent(TasksIntent.SelectKind(null))
+                TaskFilter.Urgent -> Unit
+                is TaskFilter.Kind -> onIntent(TasksIntent.SelectKind(filter.kind))
+            }
+        },
+        label = { filter ->
+            val name = when (filter) {
+                TaskFilter.All -> stringResource(Res.string.tasks_filter_all)
+                TaskFilter.Urgent -> stringResource(Res.string.tasks_filter_urgent)
+                is TaskFilter.Kind -> stringResource(filter.kind.label())
+            }
+            if (showsCounts) "$name ${state.countOf(filter)}" else name
+        },
+        modifier = modifier,
+    )
+}
+
+private fun TasksState.countOf(filter: TaskFilter): Int = when (filter) {
+    TaskFilter.All -> countOf(kind = null)
+    TaskFilter.Urgent -> board.urgentNotStarted.size
+    is TaskFilter.Kind -> countOf(filter.kind)
+}
+
+@Composable
+private fun TaskList(state: TasksState, onIntent: (TasksIntent) -> Unit, bottomClearance: Dp, modifier: Modifier = Modifier) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = MajesticSpacing.space4, end = MajesticSpacing.space4, bottom = bottomClearance),
+        verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
+    ) {
+        items(state.groups, key = { (group, _) -> group.name }) { (group, listings) ->
+            Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+                SectionLabel(text = "${stringResource(group.title())} · ${listings.size}", modifier = Modifier.padding(top = MajesticSpacing.space2))
+                ListGroup {
+                    listings.forEachIndexed { index, listing ->
+                        key(listing.task.id) {
+                            if (index > 0) ListDivider()
+                            BoardTaskRow(listing = listing, state = state, onIntent = onIntent)
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-// Prefixed, so a task id never takes the key of a heading.
-private fun LazyGridScope.taskGroup(group: TaskGroup, listings: List<TaskListing>, state: TasksState, onIntent: (TasksIntent) -> Unit) {
-    item(key = "group-${group.name}", span = { GridItemSpan(maxLineSpan) }) {
-        SectionLabel(text = "${stringResource(group.title())} · ${listings.size}", modifier = Modifier.padding(top = MajesticSpacing.space2))
-    }
-    items(listings, key = { "task-${it.task.id}" }) { listing ->
-        TaskCard(
-            room = listing.roomLabel(),
-            title = listing.title(),
-            description = listing.summary(state.operationalToday),
-            priority = listing.task.priority,
-            state = listing.task.state,
-            meta = listing.meta(state.now, viewerId = state.board.user?.id),
-            isPendingToSend = listing.task.isPendingToSend,
-            late = state.isLate(listing),
-            // RF-MAN-02: an urgent task nobody has started stands out until someone does.
-            highlighted = listing.task.priority == TaskPriority.URGENT && listing.task.state == TaskState.PENDING,
-            blocked = listing.task.blockId != null,
-            blockPending = listing.task.blockId == null && listing.task.blockRequest != null,
-            arrivingToday = state.board.arrivesToday(listing.task),
-            selected = listing.task.id == state.openTaskId,
-            onClick = { onIntent(TasksIntent.OpenTask(listing.task.id)) },
+@Composable
+private fun BoardTaskRow(listing: TaskListing, state: TasksState, onIntent: (TasksIntent) -> Unit) {
+    val task = listing.task
+    TaskRow(
+        title = listing.rowTitle(viewerSeesEveryTask = state.board.user?.seesEveryTask == true),
+        supporting = listing.rowSupporting(state),
+        icon = task.kind.icon(),
+        state = task.state,
+        tone = listing.rowTone(state),
+        action = listing.rowAction(state, onIntent),
+        selected = state.detailBeside && task.id == state.openTaskId,
+        onClick = { onIntent(TasksIntent.OpenTask(task.id)) },
+    )
+}
+
+/** RF-TAR-02 and RF-TAR-03: reception and the administrators assign a free task; who does it takes it. */
+@Composable
+private fun TaskListing.rowAction(state: TasksState, onIntent: (TasksIntent) -> Unit): TaskRowAction? {
+    if (!task.isFree) return null
+    val actions = state.actionsOf(this)
+    val enabled = state.workingTaskId == null
+    return when {
+        TaskAction.ASSIGN in actions -> TaskRowAction(
+            text = stringResource(Res.string.task_assign),
+            onClick = { onIntent(TasksIntent.Open(TasksRequest.Assign(task.id))) },
+            enabled = enabled,
         )
+        TaskAction.TAKE in actions -> TaskRowAction(text = stringResource(Res.string.task_take), onClick = { onIntent(TasksIntent.Take(task.id)) }, enabled = enabled)
+        else -> null
     }
 }

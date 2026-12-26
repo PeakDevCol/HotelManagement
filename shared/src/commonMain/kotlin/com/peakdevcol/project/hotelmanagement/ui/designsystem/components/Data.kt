@@ -49,7 +49,8 @@ fun ListGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
 
 /**
  * One item with its main data at the end, like an employee or a product of the inventory. Title
- * and subtitle take one line each and are cut with an ellipsis; the end data keeps its size.
+ * and subtitle take one line each and are cut with an ellipsis; the end data keeps its size. With a
+ * button at the end, [subtitleMaxLines] leaves the subtitle more room.
  */
 @Composable
 fun ListRow(
@@ -59,6 +60,7 @@ fun ListRow(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    subtitleMaxLines: Int = 1,
 ) {
     val colors = MajesticTheme.colors
     Row(
@@ -74,7 +76,7 @@ fun ListRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, style = MajesticTheme.typography.bodyLarge.copy(fontWeight = MajesticTheme.typography.caption.fontWeight), color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) {
-                Text(text = subtitle, style = MajesticTheme.typography.body, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text = subtitle, style = MajesticTheme.typography.body, color = colors.inkMuted, maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis)
             }
         }
         trailing?.invoke()

@@ -1,5 +1,20 @@
 package com.peakdevcol.project.hotelmanagement.ui.tasks
 
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.DrawableResource
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskRowTone
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RankedAssignee
+import com.peakdevcol.project.hotelmanagement.resources.order_pending_to_send
+import com.peakdevcol.project.hotelmanagement.resources.task_assign_on_shift
+import com.peakdevcol.project.hotelmanagement.resources.task_load_pending
+import com.peakdevcol.project.hotelmanagement.resources.task_load_in_progress
+import com.peakdevcol.project.hotelmanagement.resources.task_load_none
+import com.peakdevcol.project.hotelmanagement.resources.task_block_pending
+import com.peakdevcol.project.hotelmanagement.resources.task_arrival_today
+import com.peakdevcol.project.hotelmanagement.resources.task_late
+import com.peakdevcol.project.hotelmanagement.resources.task_row_departure
 import androidx.compose.runtime.Composable
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAction
@@ -89,7 +104,6 @@ import com.peakdevcol.project.hotelmanagement.resources.task_priority_low
 import com.peakdevcol.project.hotelmanagement.resources.task_priority_normal
 import com.peakdevcol.project.hotelmanagement.resources.task_priority_urgent
 import com.peakdevcol.project.hotelmanagement.resources.task_room_unknown
-import com.peakdevcol.project.hotelmanagement.resources.task_unassigned
 import com.peakdevcol.project.hotelmanagement.resources.task_event_unassigned
 import com.peakdevcol.project.hotelmanagement.resources.task_event_assigned
 import com.peakdevcol.project.hotelmanagement.resources.task_event_assigned_provider
@@ -102,7 +116,6 @@ import com.peakdevcol.project.hotelmanagement.ui.currentorders.elapsedLabel
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.employeeNameOrUnknown
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Instant
 import com.peakdevcol.project.hotelmanagement.resources.task_origin_by_hand
 import com.peakdevcol.project.hotelmanagement.domain.model.isMarkedByHand
 import com.peakdevcol.project.hotelmanagement.domain.model.BlockDays
@@ -224,21 +237,63 @@ fun TaskListing.summary(today: CalendarDate?): String {
     }
 }
 
+/** "304 · Aire acondicionado", as the list names it. Who sees every kind of task needs to know a departure is a cleaning. */
+@Composable
+fun TaskListing.rowTitle(viewerSeesEveryTask: Boolean): String {
+    val what = when {
+        viewerSeesEveryTask && task.type == TaskType.DEPARTURE -> stringResource(Res.string.task_row_departure)
+        // "Otro" says nothing about the damage.
+        task.category == DamageCategory.OTHER && task.description.isNotBlank() -> task.description
+        else -> title()
+    }
+    return "${roomNumber ?: stringResource(Res.string.task_room_unknown)} · $what"
+}
+
 /**
- * Who has the task and how long ago it was reported: "Carlos Pérez · Hace 12 min". The tasks of
- * [viewerId] say only how long ago, since they are under "Mis tareas".
+ * The second line of the list: what makes the task stand out, who has it and how long ago it was
+ * reported, as "Urgente · Carlos Pérez · Hace 12 min". The rest is in its detail.
  */
 @Composable
-fun TaskListing.meta(now: Instant, viewerId: String?): String {
-    val age = elapsedLabel(task.createdAt, now)
-    val provider = task.provider
-    return when {
-        provider != null -> listOf(stringResource(Res.string.task_provider_meta, provider.name), age).joinToString(" · ")
-        task.assignedTo == null -> listOf(stringResource(Res.string.task_unassigned), age).joinToString(" · ")
-        task.assignedTo == viewerId -> age
-        else -> listOf(employeeNameOrUnknown(assignedToName), age).joinToString(" · ")
-    }
+fun TaskListing.rowSupporting(state: TasksState): String = listOfNotNull(
+    stringResource(Res.string.task_priority_urgent).takeIf { task.priority == TaskPriority.URGENT },
+    stringResource(Res.string.task_late).takeIf { state.isLate(this) },
+    stringResource(Res.string.task_arrival_today).takeIf { state.board.arrivesToday(task) },
+    stringResource(Res.string.task_block_pending).takeIf { hasPendingBlock },
+    stringResource(Res.string.order_pending_to_send).takeIf { task.isPendingToSend },
+    holderName(viewerId = state.board.user?.id),
+    elapsedLabel(task.createdAt, state.now),
+).joinToString(" · ")
+
+fun TaskListing.rowTone(state: TasksState): TaskRowTone = when {
+    task.priority == TaskPriority.URGENT && task.state == TaskState.PENDING -> TaskRowTone.Urgent
+    state.isLate(this) || state.board.arrivesToday(task) || hasPendingBlock -> TaskRowTone.Warning
+    else -> TaskRowTone.Quiet
 }
+
+// Decision 3A of the third PR of M14: the block waits for reception to move the guests.
+private val TaskListing.hasPendingBlock: Boolean get() = task.blockId == null && task.blockRequest != null
+
+/** Nobody for a free task or one of the viewer, since its group already says it. */
+@Composable
+private fun TaskListing.holderName(viewerId: String?): String? = when {
+    task.provider != null -> stringResource(Res.string.task_provider_meta, task.provider.name)
+    task.assignedTo == null || task.assignedTo == viewerId -> null
+    else -> employeeNameOrUnknown(assignedToName)
+}
+
+fun TaskKind.icon(): DrawableResource = when (this) {
+    TaskKind.MAINTENANCE -> MajesticIcons.maintenance
+    TaskKind.CLEANING -> MajesticIcons.cleaning
+}
+
+/** "En turno · 1 en curso", or only the tasks for who is not on shift. */
+@Composable
+fun RankedAssignee.supporting(): String = listOfNotNull(
+    stringResource(Res.string.task_assign_on_shift).takeIf { option.onShift },
+    stringResource(Res.string.task_load_none).takeIf { load.total == 0 },
+    stringResource(Res.string.task_load_in_progress, load.inProgress).takeIf { load.inProgress > 0 },
+    pluralStringResource(Res.plurals.task_load_pending, load.pending, load.pending).takeIf { load.pending > 0 },
+).joinToString(" · ")
 
 /** "Devuelta por Carlos Pérez: falta un repuesto". */
 @Composable

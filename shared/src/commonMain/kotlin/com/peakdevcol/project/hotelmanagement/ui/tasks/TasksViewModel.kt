@@ -12,12 +12,10 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PhotoError
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAction
-import com.peakdevcol.project.hotelmanagement.domain.model.TaskAssignee
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
-import com.peakdevcol.project.hotelmanagement.domain.model.assignee
 import com.peakdevcol.project.hotelmanagement.domain.model.operationalDateOf
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignChoice
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssignTaskUseCase
@@ -105,6 +103,9 @@ class TasksViewModel(
     /** What another screen asked to open and the list, not read yet or from a while ago, does not have. */
     private var waitingRequest: TasksRequest? = null
 
+    /** The kind of tasks whose possible assignees are being read. */
+    private var followedKind: TaskKind? = null
+
     init {
         // Decision 10A of M14 and decision 3A of its fifth PR: whoever opens the tasks cleans the
         // expired photos and creates the preventive tasks that are due; failing is fine, the next one will.
@@ -119,8 +120,10 @@ class TasksViewModel(
     }
 
     fun onIntent(intent: TasksIntent) {
-        waitingRequest = null
+        // The window says where the detail goes on its own: nobody asked for anything else.
+        if (intent !is TasksIntent.PlaceDetail) waitingRequest = null
         when (intent) {
+            is TasksIntent.PlaceDetail -> placeDetail(intent.beside)
             is TasksIntent.Open -> open(intent.request)
             is TasksIntent.OpenTask -> openTask(intent.taskId)
             TasksIntent.CloseTask -> closeTask()
@@ -136,10 +139,12 @@ class TasksViewModel(
             is TasksIntent.CostChange -> editFinish { it.copy(costDigits = intent.digits.filter(Char::isDigit)) }
             is TasksIntent.MinutesChange -> editFinish { it.copy(minutesText = intent.text.filter(Char::isDigit).take(MAX_MINUTES_DIGITS)) }
             is TasksIntent.ReasonChange -> editForm { (it as? TaskForm.Cancel)?.copy(reason = intent.text.take(MAX_TASK_TEXT_LENGTH), error = null) }
-            is TasksIntent.OpenAssign -> openAssign(intent.taskId)
-            is TasksIntent.SelectAssignTarget -> editAssign { it.copy(target = intent.target) }
-            is TasksIntent.ProviderNameChange -> editAssign { it.copy(providerName = intent.text.take(MAX_PROVIDER_NAME_LENGTH)) }
-            is TasksIntent.ProviderPhoneChange -> editAssign { it.copy(providerPhone = intent.text.filter(Char::isDigit).take(PROVIDER_PHONE_DIGITS.last)) }
+            is TasksIntent.OpenAssign -> openForm(intent.taskId, TaskAction.ASSIGN) { TaskForm.Assign(it.id) }
+            is TasksIntent.AssignTo -> act(intent.taskId, TaskAction.ASSIGN) { assignTask(it, AssignChoice.Employee(intent.employeeId)) }
+            is TasksIntent.LeaveUnassigned -> act(intent.taskId, TaskAction.ASSIGN) { assignTask(it, AssignChoice.Nobody) }
+            is TasksIntent.OpenProvider -> openForm(intent.taskId, TaskAction.ASSIGN) { TaskForm.Provider(it.id, name = it.provider?.name.orEmpty(), phone = it.provider?.phone.orEmpty()) }
+            is TasksIntent.ProviderNameChange -> editProvider { it.copy(name = intent.text.take(MAX_PROVIDER_NAME_LENGTH)) }
+            is TasksIntent.ProviderPhoneChange -> editProvider { it.copy(phone = intent.text.filter(Char::isDigit).take(PROVIDER_PHONE_DIGITS.last)) }
             is TasksIntent.OpenBlock -> openBlock(intent.taskId)
             is TasksIntent.OpenExtendBlock -> openForm(intent.taskId, TaskAction.EXTEND_BLOCK) { TaskForm.ExtendBlock(it.id) }
             is TasksIntent.OpenUnblock -> openForm(intent.taskId, TaskAction.UNBLOCK) { TaskForm.Unblock(it.id) }
@@ -160,15 +165,48 @@ class TasksViewModel(
             is TasksIntent.SelectKind -> _state.update { it.copy(kindFilter = intent.kind, urgentOnly = false) }
             is TasksIntent.ToggleChecklistItem -> saveChecklist(intent.taskId) { checkItem(it, intent.index) }
             is TasksIntent.CheckAllItems -> saveChecklist(intent.taskId) { checkAllItems(it) }
-            is TasksIntent.RegisterLostItem -> _state.update { it.copy(lostItemRoomNumber = intent.roomNumber, openTaskId = null, form = null) }
+            is TasksIntent.RegisterLostItem -> _state.update { it.leavingDetail().copy(lostItemRoomNumber = intent.roomNumber, form = null) }
             TasksIntent.CloseLostItem -> _state.update { it.copy(lostItemRoomNumber = null) }
             TasksIntent.SubmitForm -> submitForm()
             TasksIntent.DismissForm -> closeForm()
             is TasksIntent.ReportDamage -> if (_state.value.canReport) {
-                _state.update { it.copy(isReporting = true, reportRoomNumber = intent.roomNumber, openTaskId = null, form = null) }
+                _state.update { it.leavingDetail().copy(isReporting = true, reportRoomNumber = intent.roomNumber, form = null) }
             }
             TasksIntent.CloseReport -> _state.update { it.copy(isReporting = false, reportRoomNumber = null) }
             TasksIntent.Retry -> listenToBoard()
+        }
+        followAssignees()
+    }
+
+    // Beside the list, the detail stays; over it, it makes room for the form.
+    private fun TasksState.leavingDetail(): TasksState = if (detailBeside) this else copy(openTaskId = null)
+
+    private fun placeDetail(beside: Boolean) {
+        _state.update { it.copy(detailBeside = beside) }
+        // Another screen may ask to assign before the window is measured.
+        val state = _state.value
+        val listing = (state.form as? TaskForm.Assign)?.let { state.board.listingOf(it.taskId) } ?: return
+        if (state.assignsBeside(listing)) {
+            _state.update { it.copy(form = null) }
+            openTask(listing.task.id)
+        }
+    }
+
+    // Who is on shift comes live, so the list follows whoever marks their entry meanwhile. It is read
+    // only while a task can be assigned (RNF-12).
+    private fun followAssignees() {
+        val kind = _state.value.assigningKind
+        if (kind == followedKind) return
+        followedKind = kind
+        _state.update { it.copy(assignees = null) }
+        if (kind == null) {
+            listeners.stop("assignees")
+        } else {
+            listeners.listen("assignees") {
+                observeAssignees(kind)
+                    .catch { emit(emptyList()) }
+                    .collect { options -> _state.update { it.copy(assignees = options) } }
+            }
         }
     }
 
@@ -193,6 +231,7 @@ class TasksViewModel(
                     if (_state.value.openTaskId == null) listeners.stop("history")
                     followPhotoOfOpenTask()
                     waitingRequest?.let(::open)
+                    followAssignees()
                 }
         }
     }
@@ -210,7 +249,7 @@ class TasksViewModel(
         when (request) {
             TasksRequest.Urgent -> _state.update { it.copy(kindFilter = null, urgentOnly = true) }
             is TasksRequest.Detail -> openTask(request.taskId)
-            is TasksRequest.Assign -> openAssign(request.taskId)
+            is TasksRequest.Assign -> openAssignment(request.taskId)
         }
     }
 
@@ -229,10 +268,9 @@ class TasksViewModel(
 
     private fun closeTask() {
         listeners.stop("history")
-        listeners.stop("assignees")
         photoJob?.cancel()
         freeDaysJob?.cancel()
-        _state.update { it.copy(openTaskId = null, history = null, form = null, assignees = null, photo = null, isViewingPhoto = false, freeDays = null) }
+        _state.update { it.copy(openTaskId = null, history = null, form = null, photo = null, isViewingPhoto = false, freeDays = null) }
     }
 
     // V7: the photo is read only when the detail is open, and again when the task gets another one.
@@ -309,24 +347,12 @@ class TasksViewModel(
         }
     }
 
-    private fun closeForm() {
-        listeners.stop("assignees")
-        _state.update { it.copy(form = null, assignees = null, pickingBlockDay = null) }
-    }
+    private fun closeForm() = _state.update { it.copy(form = null, pickingBlockDay = null) }
 
-    // Who is on shift comes live, so the form follows whoever marks their entry meanwhile.
-    private fun openAssign(taskId: String) {
+    // Beside the list, a free task is assigned from its detail.
+    private fun openAssignment(taskId: String) {
         val listing = _state.value.board.listingOf(taskId) ?: return
-        openForm(taskId, TaskAction.ASSIGN) { task ->
-            TaskForm.Assign(task.id, target = task.assignee.toTarget(), providerName = task.provider?.name.orEmpty(), providerPhone = task.provider?.phone.orEmpty())
-        }
-        if (_state.value.form !is TaskForm.Assign) return
-        _state.update { it.copy(assignees = null) }
-        listeners.listen("assignees") {
-            observeAssignees(listing.task.kind)
-                .catch { emit(emptyList()) }
-                .collect { options -> _state.update { it.copy(assignees = options) } }
-        }
+        if (_state.value.assignsBeside(listing)) openTask(taskId) else openForm(taskId, TaskAction.ASSIGN) { TaskForm.Assign(it.id) }
     }
 
     // RF-MAN-03: it starts on the days reception was asked for, or on tonight.
@@ -362,8 +388,8 @@ class TasksViewModel(
         state.copy(form = change(form).copy(taken = emptyList(), error = null))
     }
 
-    private fun editAssign(change: (TaskForm.Assign) -> TaskForm.Assign) =
-        editForm { form -> (form as? TaskForm.Assign)?.let(change)?.copy(error = null) }
+    private fun editProvider(change: (TaskForm.Provider) -> TaskForm.Provider) =
+        editForm { form -> (form as? TaskForm.Provider)?.let(change)?.copy(error = null) }
 
     // [action] is what the task must allow now; [done], what the message says was done.
     private fun act(taskId: String, action: TaskAction, done: TaskAction = action, change: suspend (RoomTask) -> Result<Unit>) {
@@ -374,7 +400,8 @@ class TasksViewModel(
         _state.update { it.copy(workingTaskId = taskId) }
         viewModelScope.launch {
             val error = change(listing.task).exceptionOrNull()?.let { it as? TaskError ?: TaskError.Unknown }
-            _state.update { it.copy(workingTaskId = null) }
+            _state.update { state -> state.copy(workingTaskId = null, form = state.form.takeUnless { it is TaskForm.Assign && it.taskId == taskId }) }
+            followAssignees()
             _effects.send(if (error == null) TasksEffect.Done(done, listing.roomNumber) else TasksEffect.Failed(error))
         }
     }
@@ -402,16 +429,12 @@ class TasksViewModel(
             is TaskForm.Return -> TaskAction.RETURN
             is TaskForm.Finish -> TaskAction.FINISH
             is TaskForm.Cancel -> TaskAction.CANCEL
-            is TaskForm.Assign -> TaskAction.ASSIGN
+            is TaskForm.Provider -> TaskAction.ASSIGN
+            is TaskForm.Assign -> return
             is TaskForm.Block -> TaskAction.BLOCK
             is TaskForm.ExtendBlock -> TaskAction.EXTEND_BLOCK
             is TaskForm.Unblock -> TaskAction.UNBLOCK
             is TaskForm.NotDone -> TaskAction.NOT_DONE
-        }
-        // Giving a pending task to who already has it changes nothing.
-        if (form is TaskForm.Assign && listing.task.state == TaskState.PENDING && form.target == listing.task.assignee.toTarget() && form.target != AssignTarget.Provider) {
-            closeForm()
-            return
         }
         _state.update { it.copy(workingTaskId = form.taskId) }
         viewModelScope.launch {
@@ -419,7 +442,8 @@ class TasksViewModel(
                 is TaskForm.Return -> returnTask(listing.task, form.note)
                 is TaskForm.Finish -> finishTask(listing.task, form.details(), listing.block, listing.room)
                 is TaskForm.Cancel -> cancelTask(listing.task, form.reason, listing.block)
-                is TaskForm.Assign -> assignTask(listing.task, form.choice())
+                is TaskForm.Provider -> assignTask(listing.task, AssignChoice.Provider(form.name, form.phone))
+                is TaskForm.Assign -> return@launch
                 is TaskForm.Block -> blockRoom(listing.task, form.days)
                 is TaskForm.ExtendBlock -> listing.block?.let { extendBlock(listing.task, it, form.extraNights) } ?: Result.failure(TaskError.Changed)
                 is TaskForm.Unblock -> listing.block?.let { unblockRoom(listing.task, it) } ?: Result.failure(TaskError.Changed)
@@ -432,10 +456,8 @@ class TasksViewModel(
                 current.copy(
                     workingTaskId = null,
                     form = fieldError?.let { form.withError(it) },
-                    assignees = current.assignees.takeIf { fieldError != null },
                 )
             }
-            if (fieldError == null) listeners.stop("assignees")
             when {
                 error == null -> _effects.send(TasksEffect.Done(action, listing.roomNumber))
                 error is TaskError.NightsTaken && error.requested -> _effects.send(TasksEffect.BlockRequested)
@@ -462,23 +484,12 @@ class TasksViewModel(
         is TaskForm.Return -> copy(error = error)
         is TaskForm.Finish -> copy(error = error)
         is TaskForm.Cancel -> copy(error = error)
-        is TaskForm.Assign -> copy(error = error)
+        is TaskForm.Assign -> this
+        is TaskForm.Provider -> copy(error = error)
         is TaskForm.Block -> copy(error = error, taken = (error as? TaskError.NightsTaken)?.nights.orEmpty())
         is TaskForm.ExtendBlock -> copy(error = error, taken = (error as? TaskError.NightsTaken)?.nights.orEmpty())
         is TaskForm.Unblock -> copy(error = error)
         is TaskForm.NotDone -> copy(error = error)
-    }
-
-    private fun TaskForm.Assign.choice(): AssignChoice = when (target) {
-        is AssignTarget.Employee -> AssignChoice.Employee(target.employeeId)
-        AssignTarget.Provider -> AssignChoice.Provider(providerName, providerPhone)
-        AssignTarget.Nobody -> AssignChoice.Nobody
-    }
-
-    private fun TaskAssignee.toTarget(): AssignTarget = when (this) {
-        is TaskAssignee.Employee -> AssignTarget.Employee(employeeId)
-        is TaskAssignee.Provider -> AssignTarget.Provider
-        TaskAssignee.Nobody -> AssignTarget.Nobody
     }
 
     private companion object {
@@ -488,7 +499,6 @@ class TasksViewModel(
             TaskError.BlankWork,
             TaskError.InvalidMinutes,
             TaskError.BlankReason,
-            TaskError.InvalidAssignee,
             TaskError.BlankProviderName,
             TaskError.InvalidProviderPhone,
             TaskError.InvalidBlockDates,
