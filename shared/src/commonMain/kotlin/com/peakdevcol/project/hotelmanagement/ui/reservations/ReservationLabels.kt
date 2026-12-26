@@ -29,6 +29,7 @@ import com.peakdevcol.project.hotelmanagement.resources.reservation_children
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_blank_reason
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_changed
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_dates
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_invalid_departure_day
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_missing_guest
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_missing_room
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_nights_taken
@@ -113,6 +114,7 @@ fun ReservationError.text(): String = when (this) {
     is ReservationError.PaidButNotCheckedOut -> stringResource(Res.string.reservation_error_paid_but_not_checked_out, formatPesos(amount), checkOutError.text())
     ReservationError.OrdersChanged -> stringResource(Res.string.reservation_error_orders_changed)
     ReservationError.CheckOutNotAfterToday -> stringResource(Res.string.reservation_error_check_out_not_after_today)
+    ReservationError.InvalidDepartureDay -> stringResource(Res.string.reservation_error_invalid_departure_day)
     ReservationError.NoNightsLeft -> stringResource(Res.string.reservation_error_no_nights_left)
     ReservationError.NoConnection -> stringResource(Res.string.reservation_error_no_connection)
     ReservationError.Unknown -> stringResource(Res.string.reservation_error_unknown)

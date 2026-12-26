@@ -13,9 +13,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.CheckOutBlocker
 import com.peakdevcol.project.hotelmanagement.domain.model.Order
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
+import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.formatBogotaDateTime
 import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
@@ -24,9 +26,14 @@ import com.peakdevcol.project.hotelmanagement.resources.Res
 import com.peakdevcol.project.hotelmanagement.resources.check_out_balance_admin
 import com.peakdevcol.project.hotelmanagement.resources.check_out_credit
 import com.peakdevcol.project.hotelmanagement.resources.check_out_early
-import com.peakdevcol.project.hotelmanagement.resources.check_out_late
+import com.peakdevcol.project.hotelmanagement.resources.check_out_late_question
+import com.peakdevcol.project.hotelmanagement.resources.check_out_left_earlier
+import com.peakdevcol.project.hotelmanagement.resources.check_out_left_expected
+import com.peakdevcol.project.hotelmanagement.resources.check_out_left_later
+import com.peakdevcol.project.hotelmanagement.resources.check_out_nights_taken
 import com.peakdevcol.project.hotelmanagement.resources.check_out_reason
 import com.peakdevcol.project.hotelmanagement.resources.check_out_reason_error
+import com.peakdevcol.project.hotelmanagement.resources.new_reservation_nights
 import com.peakdevcol.project.hotelmanagement.resources.payment_form_amount
 import com.peakdevcol.project.hotelmanagement.resources.payment_form_back
 import com.peakdevcol.project.hotelmanagement.resources.payment_form_method
@@ -42,6 +49,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerT
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AmountRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonSize
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.CountStepper
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FieldLabel
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
@@ -49,6 +57,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Majesti
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MoneyField
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
+import kotlin.math.abs
 import org.jetbrains.compose.resources.stringResource
 import com.peakdevcol.project.hotelmanagement.resources.check_out_charge_and_leave
 import com.peakdevcol.project.hotelmanagement.resources.check_out_charge_label
@@ -67,10 +76,10 @@ internal fun CheckOutFields(state: StayState, onIntent: (StayIntent) -> Unit) {
     val reservation = state.reservation ?: return
     val departure = state.departure ?: return
     val form = state.checkOutForm ?: return
-    val today = state.view?.today
+    val leftOn = form.leftOn
     when {
+        leftOn != null -> DepartureDayFields(state = state, reservation = reservation, departure = departure, leftOn = leftOn, onIntent = onIntent)
         departure.stay != reservation.stay -> StayNote(stringResource(Res.string.check_out_early, nightsLabel(departure.stay.nightCount), formatPesos(departure.total)))
-        today != null && today > reservation.stay.checkOut -> StayNote(stringResource(Res.string.check_out_late, formatWeekday(reservation.stay.checkOut)))
         else -> StayNote(stringResource(Res.string.stay_check_out_hint))
     }
     if (state.offersCheckOutCharge) {
@@ -99,7 +108,7 @@ internal fun CheckOutFields(state: StayState, onIntent: (StayIntent) -> Unit) {
         }
         null -> Unit
     }
-    form.error?.takeUnless { it == ReservationError.BlankReason }?.let { error -> Banner(tone = BannerTone.Danger, message = error.text()) }
+    form.error?.takeUnless { it == ReservationError.BlankReason }?.let { error -> Banner(tone = BannerTone.Danger, message = error.checkOutText()) }
     StayFormButtons(
         confirm = stringResource(Res.string.stay_check_out),
         canConfirm = state.canConfirmCheckOut,
@@ -108,6 +117,40 @@ internal fun CheckOutFields(state: StayState, onIntent: (StayIntent) -> Unit) {
         onIntent = onIntent,
     )
 }
+
+/**
+ * Decision of 2026-12-26: the expected day has passed, so the check-out asks which day the guest
+ * left. A later day charges the nights after the expected one; an earlier one, fewer.
+ */
+@Composable
+private fun DepartureDayFields(state: StayState, reservation: Reservation, departure: Reservation, leftOn: CalendarDate, onIntent: (StayIntent) -> Unit) {
+    StayNote(stringResource(Res.string.check_out_late_question, formatWeekday(reservation.stay.checkOut)))
+    CountStepper(
+        label = stringResource(Res.string.new_reservation_nights),
+        count = departure.stay.nightCount,
+        onCountChange = { onIntent(StayIntent.DepartureNightsChange(it)) },
+        minimum = 1,
+        maximum = state.mostDepartureNights,
+    )
+    StayNote(departureDayLabel(reservation = reservation, departure = departure, leftOn = leftOn))
+}
+
+@Composable
+private fun departureDayLabel(reservation: Reservation, departure: Reservation, leftOn: CalendarDate): String {
+    val day = formatWeekday(leftOn)
+    val extraNights = departure.stay.nightCount - reservation.stay.nightCount
+    val difference = formatPesos(abs(departure.total - reservation.total))
+    return when {
+        extraNights > 0 -> stringResource(Res.string.check_out_left_later, day, nightsLabel(extraNights), difference)
+        extraNights < 0 -> stringResource(Res.string.check_out_left_earlier, day, nightsLabel(-extraNights), difference)
+        else -> stringResource(Res.string.check_out_left_expected, day)
+    }
+}
+
+/** A night taken by another reservation stops the late check-out at that day, not the room. */
+@Composable
+private fun ReservationError.checkOutText(): String =
+    if (this is ReservationError.NightsTaken) stringResource(Res.string.check_out_nights_taken, nights.joinToString(", ") { formatWeekday(it) }) else text()
 
 /** The check-out has something to charge, or orders to the room that were left apart and can be charged again. */
 private val StayState.offersCheckOutCharge: Boolean
@@ -131,7 +174,7 @@ private fun CheckOutChargeFields(state: StayState, form: CheckOutForm, onIntent:
         AmountRow(label = stringResource(if (orders.isEmpty()) Res.string.check_out_charge_label else Res.string.check_out_total_label), amount = charge, emphasized = true)
         CheckOutMethod(form = form, onIntent = onIntent)
     }
-    form.error?.let { error -> Banner(tone = BannerTone.Danger, message = error.text()) }
+    form.error?.let { error -> Banner(tone = BannerTone.Danger, message = error.checkOutText()) }
     MajesticButton(
         text = if (charge != null) stringResource(Res.string.check_out_charge_and_leave, formatPesos(charge)) else stringResource(Res.string.stay_check_out),
         onClick = { onIntent(StayIntent.ConfirmCheckOut) },
