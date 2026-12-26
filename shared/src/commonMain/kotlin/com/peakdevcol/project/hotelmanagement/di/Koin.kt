@@ -100,6 +100,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.IdentifyThisDeviceU
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadAttendanceReportUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadBalanceUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCashClosingUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RefreshBalanceUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCheckInUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadDayMoneyUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadLaterReservationsUseCase
@@ -146,6 +147,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTodayReserva
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveUpcomingReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveWhoIsWorkingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ReconcilePendingAdditionsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RefreshCashClosingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterMissingMarksUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterRefundUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStayPaymentUseCase
@@ -322,7 +324,9 @@ private val domainModule = module {
     factoryOf(::MoveCategoryUseCase)
     factoryOf(::DeleteCategoryUseCase)
     factory { LoadBalanceUseCase(paymentRepository = get(), settingsRepository = get(), cashClosingRepository = get()) }
+    factory { RefreshBalanceUseCase(paymentRepository = get(), cashClosingRepository = get()) }
     factoryOf(::LoadCashClosingUseCase)
+    factoryOf(::RefreshCashClosingUseCase)
     factoryOf(::SaveCashClosingUseCase)
     factoryOf(::ObservePendingCollectionUseCase)
     factory {

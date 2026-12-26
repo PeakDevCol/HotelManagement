@@ -1657,7 +1657,11 @@
     <string name="cleaning_report_by_type_help">Las no realizadas incluyen los repasos que cerró la salida del huésped.</string>
     <string name="cleaning_report_type_count">%1$s %2$d</string>
     <string name="cleaning_report_pending">Pendientes al cierre del día</string>
-    <string name="cleaning_report_pending_help">Las limpiezas sin terminar cuando acabó el día operativo, incluidas las que venían de días anteriores. Toca un día para ver sus habitaciones.</string>
+    <string name="cleaning_report_pending_help">Las limpiezas sin terminar cuando acabó el día operativo, incluidas las que venían de días anteriores. Un día cerrado no cambia: tócalo para ver sus habitaciones y cómo terminó después cada limpieza.</string>
+    <string name="cleaning_report_ended_done">Terminada el %1$s</string>
+    <string name="cleaning_report_ended_not_done">No realizada el %1$s</string>
+    <string name="cleaning_report_ended_do_not_disturb">Quedó en “no molestar” el %1$s</string>
+    <string name="cleaning_report_ended_cancelled">Cancelada el %1$s</string>
     <string name="cleaning_report_pending_none">Sin días para mostrar.</string>
     <string name="cleaning_report_today">Hoy · %1$s</string>
     <string name="cleaning_report_pending_today">El día no ha cerrado: son las que siguen abiertas ahora.</string>

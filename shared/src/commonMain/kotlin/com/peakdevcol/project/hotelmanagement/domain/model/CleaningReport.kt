@@ -32,8 +32,13 @@ data class CleanerSummary(
     val done: Int get() = doneByType.values.sum()
 }
 
-/** A cleaning that was not finished when a day closed. */
-data class PendingCleaning(val roomNumber: Int?, val type: TaskType)
+/** A cleaning that was not finished when a day closed, and how it ended afterwards once it has. */
+data class PendingCleaning(val roomNumber: Int?, val type: TaskType, val endedLater: EndedCleaning? = null)
+
+/** How a cleaning stopped being pending, and on which operational day. */
+data class EndedCleaning(val outcome: CleaningOutcome, val on: CalendarDate)
+
+enum class CleaningOutcome { DONE, NOT_DONE, DO_NOT_DISTURB, CANCELLED }
 
 /** Decision 5A: the cleanings not finished at the close of [day]; today counts until [CleaningReport.readAt]. */
 data class PendingAtClose(val day: CalendarDate, val cleanings: List<PendingCleaning>, val isToday: Boolean) {
@@ -145,7 +150,7 @@ private fun pendingByDay(month: ReportMonth, cleanings: List<RoomTask>, rooms: L
             val close = if (isToday) now else startOfOperationalDay(day.plusDays(1), dayStart)
             val pending = cleanings
                 .filter { it.isPendingAt(close, dayStart) }
-                .map { PendingCleaning(numbers[it.roomId], it.type) }
+                .map { PendingCleaning(numbers[it.roomId], it.type, it.ending(dayStart)) }
                 .sortedWith(compareBy<PendingCleaning> { it.roomNumber ?: Int.MAX_VALUE }.thenBy { CLEANING_REPORT_TYPES.indexOf(it.type) })
             PendingAtClose(day, pending, isToday)
         }
@@ -158,6 +163,18 @@ private fun RoomTask.isPendingAt(close: Instant, dayStart: Int): Boolean {
     if (created >= close) return false
     val closedAt = closedAt(dayStart) ?: return true
     return closedAt >= close
+}
+
+// Decision of 2026-12-25: a closed day keeps what was left at its close, so each one says how it
+// ended afterwards; otherwise a cleaning done the next morning looks still pending.
+private fun RoomTask.ending(dayStart: Int): EndedCleaning? {
+    val (outcome, at) = when (state) {
+        TaskState.PENDING, TaskState.IN_PROGRESS -> return null
+        TaskState.DONE -> CleaningOutcome.DONE to finishedAt
+        TaskState.NOT_DONE -> (if (notDoneReason == NotDoneReason.DO_NOT_DISTURB) CleaningOutcome.DO_NOT_DISTURB else CleaningOutcome.NOT_DONE) to notDoneAt
+        TaskState.CANCELLED -> CleaningOutcome.CANCELLED to (cancelledAt ?: createdAt)
+    }
+    return at?.let { EndedCleaning(outcome, operationalDateOf(it, dayStart)) }
 }
 
 /**

@@ -89,6 +89,13 @@ data class BalanceReport(
     /** The operational day when the report was read, which has not ended yet. */
     val today: CalendarDate? = null,
 ) {
+    /** The report with the payments and closings saved after it was read: neither is ever edited. */
+    fun withNew(payments: List<Payment>, closings: List<CashClosing>, today: CalendarDate): BalanceReport = copy(
+        payments = (this.payments + payments).distinctBy { it.id },
+        closings = (this.closings + closings).distinctBy { it.number },
+        today = today,
+    )
+
     /**
      * RF-BAL-06: the operational days that had payments and ended without a "Cierre del día".
      * A daily closing belongs to the operational day in which it is saved.

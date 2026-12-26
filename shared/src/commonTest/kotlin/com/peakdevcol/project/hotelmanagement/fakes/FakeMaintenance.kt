@@ -69,6 +69,8 @@ class FakeTaskQueryRepository(vararg tasks: RoomTask) : RoomHistoryRepository, T
     val tasks = MutableStateFlow(tasks.toList())
     var readFailure: Throwable? = null
     val historyReads = mutableListOf<Pair<String, String?>>()
+    /** How many times the tasks of a period were read, as a report does. */
+    var reportReads = 0
 
     override suspend fun tasksOfRoom(roomId: String, after: RoomTask?, limit: Int): Result<List<RoomTask>> {
         readFailure?.let { return Result.failure(it) }
@@ -82,6 +84,7 @@ class FakeTaskQueryRepository(vararg tasks: RoomTask) : RoomHistoryRepository, T
 
     override suspend fun tasksCreatedBetween(kind: TaskKind, from: Instant, until: Instant): Result<List<RoomTask>> {
         readFailure?.let { return Result.failure(it) }
+        reportReads++
         return Result.success(tasks.value.filter { task -> task.kind == kind && task.createdAt?.let { it >= from && it < until } == true })
     }
 

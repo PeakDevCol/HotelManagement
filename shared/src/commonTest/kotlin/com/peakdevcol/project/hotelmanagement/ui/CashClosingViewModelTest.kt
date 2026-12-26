@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PaymentReadError
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCashClosingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RefreshCashClosingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCashClosingUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCashClosingRepository
@@ -17,6 +18,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.payment
 import com.peakdevcol.project.hotelmanagement.ui.balance.CashClosingEffect
 import com.peakdevcol.project.hotelmanagement.ui.balance.CashClosingIntent
 import com.peakdevcol.project.hotelmanagement.ui.balance.CashClosingViewModel
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -32,6 +34,7 @@ class CashClosingViewModelTest : MainDispatcherTest() {
 
     private fun viewModel() = CashClosingViewModel(
         LoadCashClosingUseCase(closings, payments),
+        RefreshCashClosingUseCase(closings, payments, LoadCashClosingUseCase(closings, payments)),
         SaveCashClosingUseCase(FakeAuthRepository(userId = "admin"), users, closings),
         ObserveEmployeeDirectoryUseCase(users),
     ).also { it.state.shown() }
@@ -92,6 +95,7 @@ class CashClosingViewModelTest : MainDispatcherTest() {
         viewModel.state.leftAndShownAgain()
 
         assertEquals(2, viewModel.state.value.overview!!.draft.payments.size)
+        assertEquals(Instant.parse("2026-11-17T20:00:00Z"), payments.readsAfter.last(), "only after the last payment it had")
     }
 
     @Test

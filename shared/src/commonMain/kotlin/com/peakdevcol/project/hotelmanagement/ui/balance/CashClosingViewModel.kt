@@ -7,6 +7,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CashClosingOverview
 import com.peakdevcol.project.hotelmanagement.domain.model.CashClosingType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCashClosingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RefreshCashClosingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCashClosingUseCase
 import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.Job
@@ -59,6 +60,7 @@ sealed interface CashClosingEffect {
 
 class CashClosingViewModel(
     private val loadCashClosing: LoadCashClosingUseCase,
+    private val refreshCashClosing: RefreshCashClosingUseCase,
     private val saveCashClosing: SaveCashClosingUseCase,
     observeEmployees: ObserveEmployeeDirectoryUseCase,
 ) : ViewModel() {
@@ -78,7 +80,7 @@ class CashClosingViewModel(
                 .catch { emit(emptyList()) }
                 .collect { employees -> _state.update { it.copy(employeeNames = employees.associate { e -> e.id to e.fullName }) } }
         }
-        listeners.readAgainWhenShown { load() }
+        listeners.readAgainWhenShown { readWhatIsNew() }
         load()
     }
 
@@ -95,11 +97,20 @@ class CashClosingViewModel(
         }
     }
 
-    private fun load(afterLoading: suspend (CashClosingOverview) -> Unit = {}) {
+    private fun load() = read(reading = { loadCashClosing() })
+
+    // RNF-12 with the decision of 2026-12-24 (second PR): only the newest closing and the payments
+    // after the last one counted are read, not the latest closings and the whole draft again.
+    private fun readWhatIsNew(afterReading: suspend (CashClosingOverview) -> Unit = {}) {
+        val overview = _state.value.overview ?: return read(reading = { loadCashClosing() }, afterReading)
+        read(reading = { refreshCashClosing(overview) }, afterReading)
+    }
+
+    private fun read(reading: suspend () -> Result<CashClosingOverview>, afterReading: suspend (CashClosingOverview) -> Unit = {}) {
         loadJob?.cancel()
         _state.update { it.copy(isLoading = true, loadError = null) }
         loadJob = viewModelScope.launch {
-            val result = loadCashClosing()
+            val result = reading()
             _state.update {
                 it.copy(
                     isLoading = false,
@@ -107,7 +118,7 @@ class CashClosingViewModel(
                     loadError = result.exceptionOrNull()?.let { error -> error as? CashClosingError ?: CashClosingError.Unknown },
                 )
             }
-            result.getOrNull()?.let { overview -> afterLoading(overview) }
+            result.getOrNull()?.let { overview -> afterReading(overview) }
         }
     }
 
@@ -117,7 +128,7 @@ class CashClosingViewModel(
         val state = _state.value
         val number = state.overview?.draft?.number ?: return
         if (state.isSaving || state.isLoading) return
-        load { overview ->
+        readWhatIsNew { overview ->
             if (overview.draft.number == number) confirmIfValid()
             else _effects.send(CashClosingEffect.SaveFailed(CashClosingError.AlreadyClosed))
         }

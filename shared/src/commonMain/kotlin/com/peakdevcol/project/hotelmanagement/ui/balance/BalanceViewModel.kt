@@ -17,6 +17,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PendingCollection
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadBalanceUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveEmployeeDirectoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObservePendingCollectionUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RefreshBalanceUseCase
 import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -86,6 +87,7 @@ sealed interface BalanceEffect {
 
 class BalanceViewModel(
     private val loadBalance: LoadBalanceUseCase,
+    private val refreshBalance: RefreshBalanceUseCase,
     observePendingCollection: ObservePendingCollectionUseCase,
     observeEmployees: ObserveEmployeeDirectoryUseCase,
 ) : ViewModel() {
@@ -114,7 +116,7 @@ class BalanceViewModel(
                 .catch { }
                 .collect { pending -> _state.update { it.copy(pending = pending) } }
         }
-        listeners.readAgainWhenShown { load(_state.value.period) }
+        listeners.readAgainWhenShown(::readWhatIsNew)
         load(period = null)
     }
 
@@ -158,6 +160,22 @@ class BalanceViewModel(
                 }
                 else -> _state.update { it.copy(isLoading = false, loadError = error as? PaymentReadError ?: PaymentReadError.Unknown) }
             }
+        }
+    }
+
+    // RNF-12 with the decision of 2026-12-24 (second PR): coming back reads only the payments and
+    // closings saved since, not the whole period again.
+    private fun readWhatIsNew() {
+        val state = _state.value
+        val report = state.report ?: return load(state.period)
+        if (state.isLoading) return
+        loadJob?.cancel()
+        _state.update { it.copy(isLoading = true, loadError = null) }
+        loadJob = viewModelScope.launch {
+            refreshBalance(report).fold(
+                onSuccess = { updated -> _state.update { it.copy(isLoading = false, report = updated).keepingAvailableFilters().summarized() } },
+                onFailure = { error -> _state.update { it.copy(isLoading = false, loadError = error as? PaymentReadError ?: PaymentReadError.Unknown) } },
+            )
         }
     }
 

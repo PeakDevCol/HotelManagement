@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.CashClosingType
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentReadError
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadCashClosingUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RefreshCashClosingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveCashClosingUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCashClosingRepository
@@ -31,6 +32,29 @@ class CashClosingUseCasesTest {
 
     private fun loadCashClosing() = LoadCashClosingUseCase(closings, payments)
     private fun saveCashClosing() = SaveCashClosingUseCase(auth, users, closings)
+    private fun refreshCashClosing() = RefreshCashClosingUseCase(closings, payments, loadCashClosing())
+
+    @Test
+    fun refreshingTheNextClosingReadsOnlyThePaymentsAfterTheLastOneCounted() = runTest {
+        val overview = loadCashClosing()().getOrThrow()
+        payments.payments += payment("order_late", "2026-11-17T21:00:00Z")
+
+        val refreshed = refreshCashClosing()(overview).getOrThrow()
+
+        assertEquals(listOf("order_before", "order_after", "order_late"), refreshed.draft.payments.map { it.id })
+        assertEquals(Instant.parse("2026-11-17T20:00:00Z"), payments.readsAfter.last())
+    }
+
+    @Test
+    fun aClosingSavedElsewhereMeanwhileMakesTheNextOneReadWhole() = runTest {
+        val overview = loadCashClosing()().getOrThrow()
+        closings.closings = listOf(cashClosing(number = 1, to = "2026-11-17T20:00:00Z", createdAt = "2026-11-17T21:00:00Z"))
+
+        val refreshed = refreshCashClosing()(overview).getOrThrow()
+
+        assertEquals(2, refreshed.draft.number)
+        assertTrue(refreshed.draft.payments.isEmpty())
+    }
 
     @Test
     fun theFirstClosingCountsEveryPayment() = runTest {

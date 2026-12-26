@@ -1,5 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.domain.model.CleaningOutcome
+import com.peakdevcol.project.hotelmanagement.domain.model.EndedCleaning
 import com.peakdevcol.project.hotelmanagement.ui.reservations.LaterLoad
 import com.peakdevcol.project.hotelmanagement.domain.model.toEmployee
 import com.peakdevcol.project.hotelmanagement.ui.inventory.StockSheetKind
@@ -1403,7 +1405,10 @@ class ScreensLayoutTest {
         ),
         byType = CLEANING_REPORT_TYPES.map { CleaningTypeSummary(it, 9_999, 1_234, 1_234, 600) },
         pendingByDay = listOf(
-            PendingAtClose(CalendarDate(2026, 11, 20), listOf(PendingCleaning(9_999, TaskType.TOUCH_UP), PendingCleaning(null, TaskType.DEPARTURE)), isToday = true),
+            PendingAtClose(CalendarDate(2026, 11, 20), listOf(
+                PendingCleaning(9_999, TaskType.TOUCH_UP, EndedCleaning(CleaningOutcome.DO_NOT_DISTURB, CalendarDate(2026, 11, 30))),
+                PendingCleaning(null, TaskType.DEPARTURE, EndedCleaning(CleaningOutcome.DONE, CalendarDate(2026, 11, 30))),
+            ), isToday = true),
             PendingAtClose(CalendarDate(2026, 11, 19), List(1_234) { PendingCleaning(1_204, TaskType.STAYOVER) }, isToday = false),
             PendingAtClose(CalendarDate(2026, 11, 18), emptyList(), isToday = false),
         ),
