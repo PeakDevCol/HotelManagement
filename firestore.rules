@@ -1221,7 +1221,9 @@ service cloud.firestore {
 
       // RF-EST-07 with decisions 9A and 3A of the third PR of M12: the guest leaves. The stay ends
       // as it was or shortened to the day of leaving, never longer, with its tax in proportion;
-      // the balance is zero unless an administrator gives a reason; and the room is freed.
+      // the balance is zero unless an administrator gives a reason; and the room is freed. Once the
+      // expected day has passed it may end on any earlier day, the one the guest left on (decision
+      // of 2026-12-25); a later one is extended first, with isStayDatesChange.
       function isCheckOut() {
         let before = resource.data;
         let after = request.resource.data;
@@ -1238,7 +1240,8 @@ service cloud.firestore {
           && (after.checkOutDate == before.checkOutDate
             ? after.taxAmount == before.taxAmount
             : after.taxAmount == taxOfTotal(before, after.total)
-              && request.time < startOfDay(after.checkOutDate) + duration.value(2, 'd'))
+              && (request.time < startOfDay(after.checkOutDate) + duration.value(2, 'd')
+                || request.time >= startOfDay(before.checkOutDate) + duration.value(1, 'd')))
           && (after.paidAmount == after.total
             || (isAdmin() && event.get('reason', null) is string && event.reason.size() > 0))
           && isSignedWith('checked_out')
@@ -1251,6 +1254,8 @@ service cloud.firestore {
       // shortened at its own rate, with its tax like the check-out, and never below what was paid
       // (isValidReservation). The new check-out is not long gone: the app
       // asks for tomorrow at least, with the operational day. Its room follows in the same transaction.
+      // An extension may end on a day already gone: a stay whose expected day passed is extended up
+      // to the day the guest left, before its check-out (decision of 2026-12-25).
       function isStayDatesChange() {
         let before = resource.data;
         let after = request.resource.data;
@@ -1260,7 +1265,7 @@ service cloud.firestore {
           && after.diff(before).affectedKeys().hasOnly(['checkOutDate', 'nightlyRates', 'total', 'taxAmount', 'updatedBy', 'updatedAt', 'lastEventId'])
           && after.nightlyRates[0] == before.nightlyRates[0]
           && after.taxAmount == taxOfTotal(before, after.total)
-          && request.time < startOfDay(after.checkOutDate) + duration.value(1, 'd')
+          && (after.checkOutDate > before.checkOutDate || request.time < startOfDay(after.checkOutDate) + duration.value(1, 'd'))
           && isSignedWith('modified')
           && room.expectedCheckOutDate == after.checkOutDate;
       }

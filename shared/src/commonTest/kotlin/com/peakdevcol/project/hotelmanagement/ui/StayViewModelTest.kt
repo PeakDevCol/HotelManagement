@@ -87,7 +87,8 @@ class StayViewModelTest : MainDispatcherTest() {
         val payments = FakeStayPaymentRepository(reservations)
         val planner = StayPlanner(rooms, types, FakeTaxRepository(), reservations, settings, clock)
         val registerStayPayment = RegisterStayPaymentUseCase(preparer, payments, clock)
-        val checkOut = CheckOutUseCase(preparer, settings, checkOuts, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), clock)
+        val changeCheckOut = ChangeCheckOutUseCase(preparer, planner, settings, changes, clock)
+        val checkOut = CheckOutUseCase(preparer, settings, checkOuts, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), changeCheckOut, clock)
         return StayViewModel(
             reservationId = "pedro",
             chargeArrival = chargeArrival,
@@ -96,9 +97,9 @@ class StayViewModelTest : MainDispatcherTest() {
             registerStayPayment = registerStayPayment,
             registerRefund = RegisterRefundUseCase(preparer, payments, clock),
             checkOut = checkOut,
-            chargeAndCheckOut = ChargeAndCheckOutUseCase(settings, registerStayPayment, ChargeOrderUseCase(FakeAuthRepository(userId), orders), checkOut, clock),
+            chargeAndCheckOut = ChargeAndCheckOutUseCase(settings, registerStayPayment, ChargeOrderUseCase(FakeAuthRepository(userId), orders), checkOut, changeCheckOut, clock),
             findAvailableRooms = FindAvailableRoomsUseCase(FindFreeRoomsUseCase(rooms, types, FakeTaxRepository(), reservations, settings, clock)),
-            changeCheckOut = ChangeCheckOutUseCase(preparer, planner, settings, changes, clock),
+            changeCheckOut = changeCheckOut,
             changeRoom = ChangeRoomUseCase(preparer, rooms, types, planner, settings, changes, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), clock),
         ).also { it.state.shown() }
     }
@@ -256,6 +257,41 @@ class StayViewModelTest : MainDispatcherTest() {
         assertEquals(StayEffect.ChargedAndCheckedOut("Pedro Ruiz", 101, 114_000), viewModel.effects.first())
         assertEquals(listOf(OrderState.PAID, OrderState.PAID, OrderState.IN_PROGRESS), orders.openOrders.value.map { it.state })
         assertEquals(ReservationState.CHECKED_OUT, reservations.reservations.value.single().state)
+    }
+
+    @Test
+    fun aStayBeforeOrOnItsExpectedDayDoesNotAskTheDayTheGuestLeft() {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(StayIntent.StartCheckOut)
+
+        assertNull(viewModel.state.value.checkOutForm?.leftOn)
+        assertNull(viewModel.state.value.departureDays)
+    }
+
+    @Test
+    fun aStayWhoseExpectedDayPassedAsksTheDayTheGuestLeftAndChargesUpToIt() = runTest {
+        // Pedro was expected to leave yesterday, after two nights from Nov 19.
+        val late = pedro.copy(stay = pedro.stay.copy(checkIn = day("2026-11-19"), checkOut = day("2026-11-21")))
+        reservations.reservations.value = listOf(late)
+        reservations.nights.value = late.roomNights
+        val viewModel = viewModel()
+
+        viewModel.onIntent(StayIntent.StartCheckOut)
+        assertEquals(day("2026-11-22"), viewModel.state.value.checkOutForm?.leftOn)
+        assertEquals(300_000, viewModel.state.value.checkOutCharge)
+        viewModel.onIntent(StayIntent.DepartureNightsChange(1))
+        assertEquals(day("2026-11-20"), viewModel.state.value.checkOutForm?.leftOn)
+        assertEquals(100_000, viewModel.state.value.checkOutCharge)
+        viewModel.onIntent(StayIntent.DepartureNightsChange(9))
+        assertEquals(day("2026-11-22"), viewModel.state.value.checkOutForm?.leftOn, "never after today")
+        viewModel.onIntent(StayIntent.CheckOutMethodSelect(PaymentMethod.CASH))
+
+        viewModel.onIntent(StayIntent.ConfirmCheckOut)
+
+        assertEquals(StayEffect.ChargedAndCheckedOut("Pedro Ruiz", 101, 300_000), viewModel.effects.first())
+        val stored = reservations.reservations.value.single()
+        assertEquals(ReservationState.CHECKED_OUT to day("2026-11-22"), stored.state to stored.stay.checkOut)
     }
 
     @Test

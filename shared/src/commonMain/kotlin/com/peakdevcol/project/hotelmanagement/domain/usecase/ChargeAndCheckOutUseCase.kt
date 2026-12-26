@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.CheckOutBlocker
 import com.peakdevcol.project.hotelmanagement.domain.model.Order
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderActionError
@@ -7,6 +8,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
+import com.peakdevcol.project.hotelmanagement.domain.model.canLeaveOn
 import com.peakdevcol.project.hotelmanagement.domain.model.checkOutBlockerOf
 import com.peakdevcol.project.hotelmanagement.domain.model.departingOn
 import com.peakdevcol.project.hotelmanagement.domain.repository.SettingsRepository
@@ -27,25 +29,33 @@ class ChargeAndCheckOutUseCase(
     private val registerStayPayment: RegisterStayPaymentUseCase,
     private val chargeOrder: ChargeOrderUseCase,
     private val checkOut: CheckOutUseCase,
+    private val changeCheckOut: ChangeCheckOutUseCase,
     private val clock: Clock = Clock.System,
 ) {
-    /** [original] is the reservation as the employee saw it, and [orders] the ones of its room to charge with it. */
-    suspend operator fun invoke(original: Reservation, method: PaymentMethod, orders: List<Order> = emptyList()): Result<ChargedCheckOut> {
+    /**
+     * [original] is the reservation as the employee saw it, [orders] the ones of its room to charge
+     * with it, and [leftOn] the day the guest left, once the expected day has passed (decision of 2026-12-25).
+     */
+    suspend operator fun invoke(original: Reservation, method: PaymentMethod, orders: List<Order> = emptyList(), leftOn: CalendarDate? = null): Result<ChargedCheckOut> {
         if (original.state != ReservationState.CHECKED_IN) return Result.failure(ReservationError.Changed)
-        val departed = original.departingOn(settingsRepository.reservationToday(clock))
+        val today = settingsRepository.reservationToday(clock)
+        if (leftOn != null && !original.canLeaveOn(leftOn, today)) return Result.failure(ReservationError.InvalidDepartureDay)
+        // The nights after the expected day go in first, so the payment covers them.
+        val staying = changeCheckOut.extendUntil(original, leftOn).getOrElse { return Result.failure(it) }
+        val departed = staying.departingOn(today, leftOn)
         // A credit stops the check-out, so nothing is charged before it is refunded.
         (checkOutBlockerOf(departed) as? CheckOutBlocker.Credit)?.let { return Result.failure(ReservationError.CreditToRefund(it.amount)) }
         val balance = departed.balance
         if (balance <= 0 && orders.isEmpty()) return Result.failure(ReservationError.InvalidPaymentAmount)
 
         // The stay goes first: it checks who charges and that the reservation is still as they saw it.
-        val paid = if (balance > 0) registerStayPayment(original, balance, method).getOrElse { return Result.failure(it) } else original
+        val paid = if (balance > 0) registerStayPayment(staying, balance, method).getOrElse { return Result.failure(it) } else staying
         var charged = balance.coerceAtLeast(0)
         orders.forEach { order ->
             chargeOrder(order, method).onFailure { return Result.failure(it.toReservationError().afterCharging(charged)) }
             charged += order.totalAmount
         }
-        return checkOut(paid).fold(
+        return checkOut(paid, leftOn = leftOn).fold(
             onSuccess = { checkedOut -> Result.success(ChargedCheckOut(checkedOut, charged)) },
             onFailure = { error -> Result.failure(error.toReservationError().afterCharging(charged)) },
         )

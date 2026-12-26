@@ -28,7 +28,9 @@ import kotlin.time.Clock
  * RF-EST-05 with decision 3A of M11 and 2A of the fourth PR of M12: the guest stays more or fewer
  * nights. The new nights take the rate of the reservation and must be free in its room (RF-RES-03);
  * the new check-out is tomorrow at least, since leaving today is the check-out, and a stay is
- * never shortened below what was paid: an administrator refunds first (decision 10A).
+ * never shortened below what was paid: an administrator refunds first (decision 10A). A stay whose
+ * expected day has passed is extended up to a day already gone, the one the guest left on
+ * (decision of 2026-12-25).
  */
 class ChangeCheckOutUseCase(
     private val checkInPreparer: CheckInPreparer,
@@ -41,7 +43,9 @@ class ChangeCheckOutUseCase(
     suspend operator fun invoke(original: Reservation, checkOut: CalendarDate): Result<Reservation> {
         val user = checkInPreparer.receiver().getOrElse { return Result.failure(it) }
         if (original.state != ReservationState.CHECKED_IN) return Result.failure(ReservationError.Changed)
-        if (checkOut <= settingsRepository.reservationToday(clock)) return Result.failure(ReservationError.CheckOutNotAfterToday)
+        val today = settingsRepository.reservationToday(clock)
+        val extendsAPassedStay = original.stay.checkOut < today && checkOut > original.stay.checkOut
+        if (checkOut <= today && !extendsAPassedStay) return Result.failure(ReservationError.CheckOutNotAfterToday)
         if (checkOut.epochDay - original.stay.checkIn.epochDay > MAX_RESERVATION_NIGHTS) return Result.failure(ReservationError.TooManyNights)
         val updated = original.withCheckOut(checkOut)
         if (updated == original) return Result.success(original)
