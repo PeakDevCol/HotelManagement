@@ -19,8 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.peakdevcol.project.hotelmanagement.domain.model.CleanerSummary
+import com.peakdevcol.project.hotelmanagement.domain.model.CleaningOutcome
 import com.peakdevcol.project.hotelmanagement.domain.model.CleaningReport
 import com.peakdevcol.project.hotelmanagement.domain.model.CleaningTypeSummary
+import com.peakdevcol.project.hotelmanagement.domain.model.EndedCleaning
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingAtClose
 import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
 import com.peakdevcol.project.hotelmanagement.resources.Res
@@ -35,6 +37,10 @@ import com.peakdevcol.project.hotelmanagement.resources.cleaning_report_by_type_
 import com.peakdevcol.project.hotelmanagement.resources.cleaning_report_cancelled
 import com.peakdevcol.project.hotelmanagement.resources.cleaning_report_done
 import com.peakdevcol.project.hotelmanagement.resources.cleaning_report_done_title
+import com.peakdevcol.project.hotelmanagement.resources.cleaning_report_ended_cancelled
+import com.peakdevcol.project.hotelmanagement.resources.cleaning_report_ended_do_not_disturb
+import com.peakdevcol.project.hotelmanagement.resources.cleaning_report_ended_done
+import com.peakdevcol.project.hotelmanagement.resources.cleaning_report_ended_not_done
 import com.peakdevcol.project.hotelmanagement.resources.cleaning_report_measured
 import com.peakdevcol.project.hotelmanagement.resources.cleaning_report_most_pending
 import com.peakdevcol.project.hotelmanagement.resources.cleaning_report_not_done
@@ -225,12 +231,26 @@ fun PendingDayFields(pending: PendingAtClose) {
     Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
         if (pending.isToday) Caption(stringResource(Res.string.cleaning_report_pending_today))
         pending.cleanings.forEach { cleaning ->
-            ReportLine(
-                label = cleaning.roomNumber?.let { stringResource(Res.string.destination_room_number, it) } ?: stringResource(Res.string.report_room_unknown),
-                value = stringResource(cleaning.type.label()),
-            )
+            Column {
+                ReportLine(
+                    label = cleaning.roomNumber?.let { stringResource(Res.string.destination_room_number, it) } ?: stringResource(Res.string.report_room_unknown),
+                    value = stringResource(cleaning.type.label()),
+                )
+                cleaning.endedLater?.let { Caption(endedLabel(it)) }
+            }
         }
     }
+}
+
+@Composable
+private fun endedLabel(ended: EndedCleaning): String {
+    val label = when (ended.outcome) {
+        CleaningOutcome.DONE -> Res.string.cleaning_report_ended_done
+        CleaningOutcome.NOT_DONE -> Res.string.cleaning_report_ended_not_done
+        CleaningOutcome.DO_NOT_DISTURB -> Res.string.cleaning_report_ended_do_not_disturb
+        CleaningOutcome.CANCELLED -> Res.string.cleaning_report_ended_cancelled
+    }
+    return stringResource(label, formatWeekday(ended.on))
 }
 
 @Composable

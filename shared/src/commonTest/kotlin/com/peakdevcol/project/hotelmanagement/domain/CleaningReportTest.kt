@@ -1,7 +1,9 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
+import com.peakdevcol.project.hotelmanagement.domain.model.CleaningOutcome
 import com.peakdevcol.project.hotelmanagement.domain.model.CleaningReportData
+import com.peakdevcol.project.hotelmanagement.domain.model.EndedCleaning
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
 import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
 import com.peakdevcol.project.hotelmanagement.domain.model.PendingCleaning
@@ -92,11 +94,29 @@ class CleaningReportTest {
         assertTrue(report.pendingByDay.first().isToday)
         val thirdOfDecember = report.pendingByDay.first { it.day == CalendarDate(2026, 12, 3) }
         assertEquals(
-            listOf(PendingCleaning(305, TaskType.STAYOVER), PendingCleaning(305, TaskType.DEEP), PendingCleaning(401, TaskType.STAYOVER)),
+            listOf(
+                PendingCleaning(305, TaskType.STAYOVER, EndedCleaning(CleaningOutcome.NOT_DONE, CalendarDate(2026, 12, 4))),
+                PendingCleaning(305, TaskType.DEEP, EndedCleaning(CleaningOutcome.CANCELLED, CalendarDate(2026, 12, 4))),
+                PendingCleaning(401, TaskType.STAYOVER),
+            ),
             thirdOfDecember.cleanings,
         )
         // Today has not closed: it is left out of the average per day.
         assertEquals(2 to 3, report.averagePendingAtClose to report.mostPendingAtClose)
+    }
+
+    @Test
+    fun aClosedDayKeepsACleaningDoneTheNextMorningAndSaysWhenItWasDone() {
+        val stayover = cleaning("s1", TaskType.STAYOVER, createdAt = at("2026-12-04T12:00:00Z"))
+        val doneNextMorning = stayover.copy(state = TaskState.DONE, startedAt = at("2026-12-05T13:00:00Z"), finishedAt = at("2026-12-05T13:30:00Z"))
+
+        val days = report(listOf(doneNextMorning)).pendingByDay.associateBy { it.day }
+
+        assertEquals(0, days.getValue(CalendarDate(2026, 12, 5)).count)
+        assertEquals(
+            listOf(PendingCleaning(305, TaskType.STAYOVER, EndedCleaning(CleaningOutcome.DONE, CalendarDate(2026, 12, 5)))),
+            days.getValue(CalendarDate(2026, 12, 4)).cleanings,
+        )
     }
 
     @Test
