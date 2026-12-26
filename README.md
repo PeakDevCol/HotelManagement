@@ -71,3 +71,20 @@ Para un dispositivo físico, pon tu `TEAM_ID` en `iosApp/Configuration/Config.xc
 - `release/x.y.z`: sale de `develop` y se fusiona en `main` y `develop`, con el tag `vX.Y.Z`.
 - `hotfix/<nombre>`: sale de `main` y se fusiona en `main` y `develop`.
 - `task/<nombre>`: trabajo que no es código, como la documentación. Sale de `develop` y vuelve a `develop` mediante un Pull Request.
+
+### Nombres de ramas
+
+`tipo/modulo-cambio`: el tipo es uno de los de arriba, y después van el módulo y lo que cambia.
+
+- En inglés, en minúsculas y con guiones, de dos a cuatro palabras. Si el cambio es de toda la app, va solo lo que cambia.
+- Sin nombres generados, de personas ni fechas, y sin el ID del requisito: el ID va en los commits y en el PR.
+- Si un cambio sale en varios PR, termina en número: `feature/reservations-1`, `feature/reservations-2`.
+- Una subida de versión va en `task/version-x.y.z`.
+
+| Bien | Mal |
+|---|---|
+| `feature/home-pending-list` | `claude/dreamy-fermi-yqr7n2` |
+| `feature/reservations-day-panel` | `home` |
+| `task/version-0.9.11` | `feature/RF-EST-07` |
+
+El título del PR sigue la forma de los commits, en inglés y con el ID: `RF-EST-07: a late check-out asks which day the guest left`.

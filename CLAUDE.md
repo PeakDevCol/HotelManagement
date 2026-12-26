@@ -117,6 +117,8 @@ Una sesión en la nube parte de un clon limpio del repo: no tiene los archivos i
 ## Flujo de trabajo (Gitflow)
 - Ramas: `main`, `develop`, `feature/*`, `release/*`, `hotfix/*` y `task/*` para trabajo que no es código.
 - Un hito, una rama desde `develop`, con el nombre que da la sección 10 del PRD (por ejemplo, `feature/current-orders`).
+- Nombres de ramas: `tipo/modulo-cambio`, en inglés, en minúsculas y con guiones, de dos a cuatro palabras (`feature/home-pending-list`, `task/version-0.9.11`). Las reglas y los ejemplos están en el README, "Nombres de ramas".
+- Nunca subas una rama con un nombre generado, como `claude/dreamy-fermi-yqr7n2`. Si la sesión empezó en una, renómbrala antes del primer push: `git branch -m feature/<modulo-cambio>`. Si el entorno no deja subir otro nombre, avisa antes de subirla.
 - Antes de escribir código, propón un plan y espera la aprobación.
 - Al empezar un hito, resuelve primero sus validaciones (V1 a V9) y reporta el resultado.
 - Commits pequeños, en inglés, que citen el ID: `RF-CUR-04: close the bill of an order`.
