@@ -1,7 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.domain.model
 
 /**
- * RF-EST-07 with decision 9A of M12 and the one of 2026-12-26: the stay as it ends when the guest
+ * RF-EST-07 with decision 9A of M12 and the one of 2026-12-25: the stay as it ends when the guest
  * leaves on [today], or on [leftOn] when the check-out is registered after the expected day. Before
  * the expected day it is shortened, with one night at least, and its total and its tax follow; on
  * that day or later it stays as it is, since a later day is extended first.
@@ -13,7 +13,7 @@ fun Reservation.departingOn(today: CalendarDate, leftOn: CalendarDate? = null): 
 }
 
 /**
- * Decision of 2026-12-26: once the expected day has passed, the check-out asks which day the guest
+ * Decision of 2026-12-25: once the expected day has passed, the check-out asks which day the guest
  * left, from the morning after the first night to today. Null while the expected day has not passed.
  */
 fun Reservation.departureDaysOn(today: CalendarDate): ClosedRange<CalendarDate>? =

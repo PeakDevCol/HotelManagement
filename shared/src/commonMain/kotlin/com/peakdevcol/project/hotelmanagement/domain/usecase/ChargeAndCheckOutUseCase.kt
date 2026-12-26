@@ -34,7 +34,7 @@ class ChargeAndCheckOutUseCase(
 ) {
     /**
      * [original] is the reservation as the employee saw it, [orders] the ones of its room to charge
-     * with it, and [leftOn] the day the guest left, once the expected day has passed (decision of 2026-12-26).
+     * with it, and [leftOn] the day the guest left, once the expected day has passed (decision of 2026-12-25).
      */
     suspend operator fun invoke(original: Reservation, method: PaymentMethod, orders: List<Order> = emptyList(), leftOn: CalendarDate? = null): Result<ChargedCheckOut> {
         if (original.state != ReservationState.CHECKED_IN) return Result.failure(ReservationError.Changed)

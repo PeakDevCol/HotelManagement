@@ -30,7 +30,7 @@ import kotlin.time.Clock
  * the new check-out is tomorrow at least, since leaving today is the check-out, and a stay is
  * never shortened below what was paid: an administrator refunds first (decision 10A). A stay whose
  * expected day has passed is extended up to a day already gone, the one the guest left on
- * (decision of 2026-12-26).
+ * (decision of 2026-12-25).
  */
 class ChangeCheckOutUseCase(
     private val checkInPreparer: CheckInPreparer,

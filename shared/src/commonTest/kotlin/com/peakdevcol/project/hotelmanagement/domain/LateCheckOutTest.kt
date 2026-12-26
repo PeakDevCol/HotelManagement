@@ -40,7 +40,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** RF-EST-07 with the decision of 2026-12-26: a check-out registered after the expected day asks which day the guest left. */
+/** RF-EST-07 with the decision of 2026-12-25: a check-out registered after the expected day asks which day the guest left. */
 class LateCheckOutTest {
     // 10:00 a. m. of Nov 22 in Colombia.
     private val clock = clockAt("2026-11-22T15:00:00Z")

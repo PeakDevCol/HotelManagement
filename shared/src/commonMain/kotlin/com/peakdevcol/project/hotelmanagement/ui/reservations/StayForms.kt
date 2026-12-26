@@ -31,7 +31,7 @@ data class RefundForm(
  * RF-EST-07: the check-out being confirmed. With a balance, the method it is charged with (decisions
  * 1A and 3A of 2026-12-12); or, [withoutCharge], the reason of an administrator who lets the guest
  * leave owing (decision 6A). Every order to the room is charged with it, except [ordersApart]. Once
- * the expected day has passed, [leftOn] is the day the guest left (decision of 2026-12-26).
+ * the expected day has passed, [leftOn] is the day the guest left (decision of 2026-12-25).
  */
 data class CheckOutForm(
     val leftOn: CalendarDate? = null,

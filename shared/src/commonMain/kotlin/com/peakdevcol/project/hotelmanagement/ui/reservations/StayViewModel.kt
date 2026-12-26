@@ -62,7 +62,7 @@ data class StayState(
 
     /**
      * What the stay would be if the guest left now (decision 9A of M12), or on the day chosen once
-     * the expected one has passed (decision of 2026-12-26), and what would stop the check-out.
+     * the expected one has passed (decision of 2026-12-25), and what would stop the check-out.
      */
     val departure: Reservation? get() = checkOutForm?.leftOn?.let { reservation?.withCheckOut(it) } ?: view?.departure
     val blocker: CheckOutBlocker? get() = departure?.let(::checkOutBlockerOf)
@@ -71,7 +71,7 @@ data class StayState(
 
     private val today: CalendarDate? get() = view?.today
 
-    /** Decision of 2026-12-26: the days the guest may have left on, once the expected one has passed. */
+    /** Decision of 2026-12-25: the days the guest may have left on, once the expected one has passed. */
     val departureDays: ClosedRange<CalendarDate>? get() = today?.let { reservation?.departureDaysOn(it) }
 
     /** The nights up to today, the most a guest who stayed beyond the expected day can be charged. */

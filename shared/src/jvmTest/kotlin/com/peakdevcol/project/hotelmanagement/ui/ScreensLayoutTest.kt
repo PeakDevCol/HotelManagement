@@ -2345,7 +2345,7 @@ class ScreensLayoutTest {
         EditorFrame { CheckOutFields(state = StayState(isLoading = false, view = late, checkOutForm = CheckOutForm(method = PaymentMethod.TRANSFER), isSaving = true), onIntent = {}) }
     }
 
-    // Decision of 2026-12-26: once the expected day has passed, the check-out asks which day the guest left.
+    // Decision of 2026-12-25: once the expected day has passed, the check-out asks which day the guest left.
     @Test
     fun lateCheckOutStayedUntilTodayWithNightsTaken() = checkEveryFrame("check-out tardío, se quedó hasta hoy") {
         val late = longStayView.copy(today = CalendarDate(2027, 1, 30))

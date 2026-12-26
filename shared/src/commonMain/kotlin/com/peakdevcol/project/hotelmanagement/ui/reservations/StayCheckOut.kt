@@ -119,7 +119,7 @@ internal fun CheckOutFields(state: StayState, onIntent: (StayIntent) -> Unit) {
 }
 
 /**
- * Decision of 2026-12-26: the expected day has passed, so the check-out asks which day the guest
+ * Decision of 2026-12-25: the expected day has passed, so the check-out asks which day the guest
  * left. A later day charges the nights after the expected one; an earlier one, fewer.
  */
 @Composable

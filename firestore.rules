@@ -1223,7 +1223,7 @@ service cloud.firestore {
       // as it was or shortened to the day of leaving, never longer, with its tax in proportion;
       // the balance is zero unless an administrator gives a reason; and the room is freed. Once the
       // expected day has passed it may end on any earlier day, the one the guest left on (decision
-      // of 2026-12-26); a later one is extended first, with isStayDatesChange.
+      // of 2026-12-25); a later one is extended first, with isStayDatesChange.
       function isCheckOut() {
         let before = resource.data;
         let after = request.resource.data;
@@ -1255,7 +1255,7 @@ service cloud.firestore {
       // (isValidReservation). The new check-out is not long gone: the app
       // asks for tomorrow at least, with the operational day. Its room follows in the same transaction.
       // An extension may end on a day already gone: a stay whose expected day passed is extended up
-      // to the day the guest left, before its check-out (decision of 2026-12-26).
+      // to the day the guest left, before its check-out (decision of 2026-12-25).
       function isStayDatesChange() {
         let before = resource.data;
         let after = request.resource.data;

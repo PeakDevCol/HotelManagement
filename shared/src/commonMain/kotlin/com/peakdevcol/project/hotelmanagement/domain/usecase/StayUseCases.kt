@@ -102,7 +102,7 @@ class RegisterRefundUseCase(
 }
 
 /**
- * RF-EST-07 with decision 9A of M12 and the one of 2026-12-26: the guest leaves. Before the
+ * RF-EST-07 with decision 9A of M12 and the one of 2026-12-25: the guest leaves. Before the
  * expected day the stay is shortened to today and its nights released; a guest who paid more than
  * that must be refunded first (decision 10A). Once the expected day has passed, the stay ends on
  * the day the guest left: shortened if earlier, extended first if later. With something left to
@@ -153,7 +153,7 @@ class CheckOutUseCase(
 }
 
 /**
- * Decision of 2026-12-26: a guest who stayed beyond the expected day is charged up to the day they
+ * Decision of 2026-12-25: a guest who stayed beyond the expected day is charged up to the day they
  * left, so the stay is extended to it before anything is charged. The nights must still be free.
  */
 internal suspend fun ChangeCheckOutUseCase.extendUntil(original: Reservation, leftOn: CalendarDate?): Result<Reservation> =
