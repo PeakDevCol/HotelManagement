@@ -40,6 +40,11 @@ import com.peakdevcol.project.hotelmanagement.ui.home.HomeEffect
 import com.peakdevcol.project.hotelmanagement.ui.home.HomeIntent
 import com.peakdevcol.project.hotelmanagement.ui.home.HomeViewModel
 import com.peakdevcol.project.hotelmanagement.ui.home.MoneyLoad
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
+import com.peakdevcol.project.hotelmanagement.fakes.damageTask
+import com.peakdevcol.project.hotelmanagement.ui.home.PendingMatter
+import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -161,6 +166,62 @@ class HomeViewModelTest : MainDispatcherTest() {
         assertEquals(HomeEffect.OpenSection(AppSection.ROOMS), viewModel.effects.first())
     }
 
+    // ---- "Por atender"
+
+    private val urgent = damageTask("urgent", roomId = "r-101", priority = TaskPriority.URGENT)
+
+    @Test
+    fun withNothingWaitingThereIsNothingToAttend() {
+        assertEquals(emptyList(), viewModel().state.value.pendingMatters)
+    }
+
+    @Test
+    fun gathersWhatWaitsWithTheUrgentFirst() {
+        payments.payments += payment("p0", bogotaInstant("2026-12-09 07:00"))
+        products.products.value = products.products.value.map { it.copy(stockQuantity = 10) }
+        tasks.tasks.value = listOf(urgent)
+        val viewModel = viewModel()
+        viewModel.onIntent(HomeIntent.Shown)
+
+        val matters = viewModel.state.value.pendingMatters
+
+        assertEquals(101, assertIs<PendingMatter.UrgentTask>(matters.first()).listing.roomNumber)
+        assertEquals(listOf(PendingMatter.UnclosedCash(lastClosingAt = null), PendingMatter.LowStock(1)), matters.drop(1))
+    }
+
+    @Test
+    fun severalUrgentTasksAreOneMatterThatOpensOnlyThem() = runTest {
+        tasks.tasks.value = listOf(urgent, urgent.copy(id = "other"))
+        val viewModel = viewModel()
+        assertEquals(listOf<PendingMatter>(PendingMatter.UrgentTasks(2)), viewModel.state.value.pendingMatters)
+
+        viewModel.onIntent(HomeIntent.Attend(PendingMatter.UrgentTasks(2)))
+
+        assertEquals(HomeEffect.OpenTasks(TasksRequest.Urgent), viewModel.effects.first())
+    }
+
+    @Test
+    fun aFreeUrgentTaskIsAssignedAndOneWithSomeoneIsOpened() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(HomeIntent.Attend(PendingMatter.UrgentTask(TaskListing(urgent, 101, assignedToName = null))))
+        assertEquals(HomeEffect.OpenTasks(TasksRequest.Assign("urgent")), viewModel.effects.first())
+
+        viewModel.onIntent(HomeIntent.Attend(PendingMatter.UrgentTask(TaskListing(urgent.copy(assignedTo = "carlos"), 101, "Carlos Pérez"))))
+        assertEquals(HomeEffect.OpenTasks(TasksRequest.Detail("urgent")), viewModel.effects.first())
+    }
+
+    @Test
+    fun theUnclosedCashOpensTheClosingAndTheExitsTheirReview() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(HomeIntent.Attend(PendingMatter.UnclosedCash(lastClosingAt = null)))
+        assertEquals(HomeEffect.OpenCashClosing, viewModel.effects.first())
+
+        viewModel.onIntent(HomeIntent.Attend(PendingMatter.ForgottenExits(2)))
+        assertEquals(HomeEffect.OpenSection(AppSection.ATTENDANCE_REVIEW), viewModel.effects.first())
+    }
+
     // ---- RF-INV-10
 
     @Test
@@ -179,7 +240,7 @@ class HomeViewModelTest : MainDispatcherTest() {
     fun theWarningOpensTheInventoryFiltered() = runTest {
         val viewModel = viewModel()
 
-        viewModel.onIntent(HomeIntent.OpenLowStock)
+        viewModel.onIntent(HomeIntent.Attend(PendingMatter.LowStock(3)))
 
         assertEquals(HomeEffect.OpenLowStock, viewModel.effects.first())
     }

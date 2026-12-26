@@ -84,9 +84,11 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskChecklistItem
 import com.peakdevcol.project.hotelmanagement.domain.model.BlockDays
 import com.peakdevcol.project.hotelmanagement.domain.usecase.BeginCleaningUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckAllItemsUseCase
+import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksRequest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
@@ -162,6 +164,60 @@ class TasksViewModelTest : MainDispatcherTest() {
 
         assertEquals(listOf(TaskGroup.MINE, TaskGroup.UNASSIGNED), state.board.groups.map { it.first })
         assertTrue(state.canReport)
+    }
+
+    // ---- What another screen asks to open (RF-MAN-02 and RF-EMP-08)
+
+    private val urgent = damageTask("urgent", priority = TaskPriority.URGENT)
+
+    @Test
+    fun opensOnlyTheUrgentTasksUntilNoneIsLeft() {
+        tasks.tasks.value += urgent
+        val viewModel = viewModel("admin")
+
+        viewModel.onIntent(TasksIntent.Open(TasksRequest.Urgent))
+        assertEquals(listOf("urgent"), viewModel.state.value.groups.flatMap { it.second }.map { it.task.id })
+        assertTrue(viewModel.state.value.showsFilter)
+
+        tasks.tasks.value = tasks.tasks.value.map { if (it.id == "urgent") it.copy(state = TaskState.IN_PROGRESS, assignedTo = "carlos") else it }
+        assertFalse(viewModel.state.value.urgentOnly)
+        assertEquals(3, viewModel.state.value.groups.flatMap { it.second }.size)
+    }
+
+    @Test
+    fun choosingAKindLeavesTheUrgentFilter() {
+        tasks.tasks.value += urgent
+        val viewModel = viewModel("admin")
+        viewModel.onIntent(TasksIntent.Open(TasksRequest.Urgent))
+
+        viewModel.onIntent(TasksIntent.SelectKind(null))
+
+        assertFalse(viewModel.state.value.urgentOnly)
+        assertEquals(3, viewModel.state.value.groups.flatMap { it.second }.size)
+    }
+
+    @Test
+    fun opensTheDetailOrTheAssignmentOfATask() {
+        val viewModel = viewModel("admin")
+
+        viewModel.onIntent(TasksIntent.Open(TasksRequest.Detail("free")))
+        assertEquals("free", viewModel.state.value.openTaskId)
+
+        viewModel.onIntent(TasksIntent.Open(TasksRequest.Assign("free")))
+        assertNull(viewModel.state.value.openTaskId)
+        assertEquals("free", assertIs<TaskForm.Assign>(viewModel.state.value.form).taskId)
+    }
+
+    // The navigation keeps the view model, whose list may be from before the task was reported.
+    @Test
+    fun aTaskTheListDoesNotHaveYetOpensWhenItArrives() {
+        val viewModel = viewModel("admin")
+        viewModel.onIntent(TasksIntent.Open(TasksRequest.Detail("urgent")))
+        assertNull(viewModel.state.value.openTaskId)
+
+        tasks.tasks.value += urgent
+
+        assertEquals("urgent", viewModel.state.value.openTaskId)
     }
 
     @Test

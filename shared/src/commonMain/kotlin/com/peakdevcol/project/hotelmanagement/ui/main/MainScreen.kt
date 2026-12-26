@@ -20,7 +20,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,6 +95,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationStart
 import com.peakdevcol.project.hotelmanagement.ui.reservations.ReservationsScreen
 import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomTypesScreen
 import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomsScreen
+import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksRequest
 import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksScreen
 import com.peakdevcol.project.hotelmanagement.ui.schedules.SchedulesScreen
 import com.peakdevcol.project.hotelmanagement.ui.hotelzone.HotelZoneScreen
@@ -100,6 +103,8 @@ import com.peakdevcol.project.hotelmanagement.ui.settings.SettingsScreen
 import com.peakdevcol.project.hotelmanagement.ui.settings.ChecklistsScreen
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+
+private val SECTIONS_WITHOUT_URGENT_STRIP = setOf(AppSection.HOME, AppSection.TASKS)
 
 /** A destination of the bottom bar of the phone: a section, or "Más" with the rest. */
 private sealed interface BarItem {
@@ -176,14 +181,19 @@ private fun ScreensWithBottomBar(
     onIntent: (MainIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val urgentCount = state.taskAlerts.urgentNotStarted
-    // The list of tasks already shows them, so the notice stays out of it.
-    val showsUrgent = urgentCount > 0 && destination?.section() != AppSection.TASKS
+    // "Inicio" and the list of tasks already show them, so the strip stays out of both.
+    val showsUrgent = state.taskAlerts.urgentNotStarted > 0 && destination != null && destination.section() !in SECTIONS_WITHOUT_URGENT_STRIP
+    // The navigation keeps the tasks with their view model, so what to open there goes beside the route.
+    var tasksRequest by remember { mutableStateOf<TasksRequest?>(null) }
+    val openTasks: (TasksRequest) -> Unit = { request ->
+        tasksRequest = request
+        navController.openSection(TasksRoute, navigation)
+    }
     Column(modifier = modifier.fillMaxHeight()) {
         if (showsUrgent) {
-            UrgentTasksBanner(
-                count = urgentCount,
-                onOpen = { navController.openSection(TasksRoute, navigation) },
+            UrgentTasksStrip(
+                alerts = state.taskAlerts,
+                onOpen = openTasks,
                 modifier = Modifier.fillMaxWidth().background(MajesticTheme.colors.surface).windowInsetsPadding(WindowInsets.statusBars),
             )
         }
@@ -194,7 +204,16 @@ private fun ScreensWithBottomBar(
                 .consumeWindowInsets(WindowInsets.systemBars.only(if (showsBar) WindowInsetsSides.Bottom else WindowInsetsSides.Start))
                 .then(if (showsUrgent) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier),
         ) {
-            MainNavHost(navController = navController, navigation = navigation, phone = phone, state = state, onIntent = onIntent)
+            MainNavHost(
+                navController = navController,
+                navigation = navigation,
+                phone = phone,
+                state = state,
+                onIntent = onIntent,
+                tasksRequest = tasksRequest,
+                onOpenTasks = openTasks,
+                onTasksRequestTaken = { tasksRequest = null },
+            )
         }
         if (showsBar) {
             val selected = barItemOf(destination, navigation)
@@ -218,6 +237,9 @@ private fun MainNavHost(
     phone: Boolean,
     state: MainState,
     onIntent: (MainIntent) -> Unit,
+    tasksRequest: TasksRequest?,
+    onOpenTasks: (TasksRequest) -> Unit,
+    onTasksRequestTaken: () -> Unit,
 ) {
     val back: () -> Unit = { navController.popBackStack() }
     // On the phone, a section opened from "Más" also goes back to it with the arrow of its top bar,
@@ -227,6 +249,9 @@ private fun MainNavHost(
         composable<HomeRoute> {
             HomeScreen(
                 onOpenSection = { section -> navController.openSection(section.route(), navigation) },
+                onOpenTasks = onOpenTasks,
+                // Like a section: pushed over the start one, touching "Inicio" would restore the closing instead of leaving it.
+                onOpenCashClosing = { navController.openSection(CashClosingRoute, navigation, restoreState = false) },
                 onOpenLowStock = { navController.openSection(InventoryRoute(lowStockOnly = true), navigation, restoreState = false) },
                 onBack = backToMore(AppSection.HOME),
             )
@@ -283,7 +308,7 @@ private fun MainNavHost(
             }
         }
         composable<ChangeReservationRoute> { entry -> NewReservationScreen(onBack = back, reservationId = entry.toRoute<ChangeReservationRoute>().reservationId) }
-        composable<TasksRoute> { TasksScreen(onBack = backToMore(AppSection.TASKS)) }
+        composable<TasksRoute> { TasksScreen(onBack = backToMore(AppSection.TASKS), request = tasksRequest, onRequestTaken = onTasksRequestTaken) }
         composable<LostItemsRoute> { LostItemsScreen(onBack = backToMore(AppSection.LOST_ITEMS)) }
         composable<AttendanceRoute> { AttendanceScreen(onBack = backToMore(AppSection.ATTENDANCE)) }
         composable<SchedulesRoute> { SchedulesScreen(onBack = backToMore(AppSection.SCHEDULES)) }
@@ -362,7 +387,7 @@ private fun MainNavHost(
  * Opens a section the way tabs do: its screens are kept, and back from it goes to the start section.
  * Without [restoreState] it opens anew, so a route with arguments is not replaced by the saved one.
  */
-private fun NavHostController.openSection(route: Any, navigation: AppNavigation, restoreState: Boolean = true) {
+internal fun NavHostController.openSection(route: Any, navigation: AppNavigation, restoreState: Boolean = true) {
     navigate(route) {
         popUpTo(navigation.startSection.route()) { saveState = true }
         launchSingleTop = true
@@ -397,6 +422,7 @@ private fun barDestinations(navigation: AppNavigation, state: MainState): List<N
             icon = section.icon(),
             selectedIcon = section.selectedIcon(),
             badgeCount = state.badgeOf(section),
+            badgeUrgent = state.isBadgeUrgent(section),
         )
     } + NavigationDestination(
         key = BarItem.More,
@@ -419,6 +445,7 @@ private fun sideSections(navigation: AppNavigation, state: MainState): List<Navi
                     icon = section.icon(),
                     selectedIcon = section.selectedIcon(),
                     badgeCount = state.badgeOf(section),
+                    badgeUrgent = state.isBadgeUrgent(section),
                 )
             },
         )

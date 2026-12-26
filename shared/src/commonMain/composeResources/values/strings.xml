@@ -353,6 +353,20 @@
     <!-- RF-EMP-08: the panel of the administrators (decisions 1A to 4A of 2026-12-10). -->
     <string name="home_today">Hoy, %1$s</string>
     <string name="home_error_title">No se pudo cargar el panel</string>
+    <string name="home_pending">Por atender · %1$d</string>
+    <plurals name="home_pending_summary">
+        <item quantity="one">%1$d asunto por atender</item>
+        <item quantity="other">%1$d asuntos por atender</item>
+    </plurals>
+    <plurals name="home_urgent_tasks">
+        <item quantity="one">%1$d tarea urgente</item>
+        <item quantity="other">%1$d tareas urgentes</item>
+    </plurals>
+    <string name="home_urgent_tasks_detail">Sin iniciar</string>
+    <string name="home_urgent_tasks_action">Ver tareas</string>
+    <string name="home_urgent_task">Urgente · %1$s</string>
+    <string name="home_urgent_task_wide_title">%1$s · %2$s</string>
+    <string name="home_urgent_task_view">Ver</string>
     <string name="home_money">Dinero</string>
     <string name="home_collected_today">Cobrado hoy</string>
     <plurals name="home_collected_payments">
@@ -361,29 +375,34 @@
     </plurals>
     <string name="home_collected_loading">Leyendo…</string>
     <string name="home_collected_failed">No se pudo leer</string>
-    <plurals name="home_open_orders">
-        <item quantity="one">%1$s pedido abierto</item>
-        <item quantity="other">%1$s pedidos abiertos</item>
+    <plurals name="home_pending_collection">
+        <item quantity="one">Por cobrar ahora · %1$s pedido</item>
+        <item quantity="other">Por cobrar ahora · %1$s pedidos</item>
     </plurals>
     <string name="home_money_failed">No se pudo leer lo cobrado hoy. Revisa tu conexión.</string>
-    <string name="home_cash_all_closed">Sin pagos por cerrar</string>
-    <plurals name="home_unclosed_payments">
-        <item quantity="one">%1$s pago sin cerrar</item>
-        <item quantity="other">%1$s pagos sin cerrar</item>
-    </plurals>
     <string name="home_cash_overdue_title">Caja sin cerrar</string>
-    <string name="home_cash_overdue_message">Hay pagos de días anteriores que ningún cierre de caja ha contado.</string>
-    <string name="home_cash_overdue_since">Hay pagos de días anteriores sin cerrar. El último cierre fue el %1$s</string>
-    <string name="home_cash_overdue_action">Abrir la caja</string>
+    <string name="home_cash_overdue_since">Desde el %1$s</string>
+    <string name="home_cash_overdue_last_closing">Último cierre: %1$s</string>
+    <string name="home_cash_overdue_never_closed">Sin cierres todavía</string>
+    <string name="home_cash_overdue_action">Cerrar caja</string>
     <plurals name="home_forgotten_exits">
-        <item quantity="one">%1$d salida sin marcar espera tu revisión.</item>
-        <item quantity="other">%1$d salidas sin marcar esperan tu revisión.</item>
+        <item quantity="one">%1$d salida sin marcar</item>
+        <item quantity="other">%1$d salidas sin marcar</item>
     </plurals>
-    <string name="home_forgotten_action">Revisar</string>
+    <plurals name="home_forgotten_exits_detail">
+        <item quantity="one">Espera tu revisión</item>
+        <item quantity="other">Esperan tu revisión</item>
+    </plurals>
     <plurals name="home_low_stock">
         <item quantity="one">%1$s producto con stock bajo</item>
         <item quantity="other">%1$s productos con stock bajo</item>
     </plurals>
+    <plurals name="home_low_stock_short">
+        <item quantity="one">%1$s con stock bajo</item>
+        <item quantity="other">%1$s con stock bajo</item>
+    </plurals>
+    <string name="home_low_stock_detail">En su mínimo o por debajo</string>
+    <string name="home_forgotten_action">Revisar</string>
     <string name="home_low_stock_action">Ver productos</string>
     <string name="home_hotel_today">El hotel hoy</string>
     <plurals name="home_rooms_occupied">
@@ -391,20 +410,12 @@
         <item quantity="other">%1$d ocupadas</item>
     </plurals>
     <plurals name="home_rooms_available">
-        <item quantity="one">%1$d disponible</item>
-        <item quantity="other">%1$d disponibles</item>
+        <item quantity="one">%1$d libre</item>
+        <item quantity="other">%1$d libres</item>
     </plurals>
-    <plurals name="home_rooms_dirty">
-        <item quantity="one">%1$d por limpiar</item>
-        <item quantity="other">%1$d por limpiar</item>
-    </plurals>
-    <plurals name="home_rooms_cleaning">
-        <item quantity="one">%1$d en limpieza</item>
-        <item quantity="other">%1$d en limpieza</item>
-    </plurals>
-    <plurals name="home_rooms_maintenance">
-        <item quantity="one">%1$d en mantenimiento</item>
-        <item quantity="other">%1$d en mantenimiento</item>
+    <plurals name="home_rooms_needing_work">
+        <item quantity="one">%1$d por atender</item>
+        <item quantity="other">%1$d por atender</item>
     </plurals>
     <string name="home_no_rooms">Todavía no hay habitaciones activas</string>
     <string name="home_reservations_summary">%1$d por llegar · %2$d por salir</string>
@@ -1356,11 +1367,11 @@
     <string name="task_error_blank_provider">Escribe el nombre del proveedor</string>
     <string name="task_error_provider_phone">Escribe un teléfono de 7 a 15 dígitos</string>
     <string name="task_late">Atrasada</string>
-    <plurals name="tasks_urgent_banner">
-        <item quantity="one">%1$d tarea urgente sin iniciar</item>
-        <item quantity="other">%1$d tareas urgentes sin iniciar</item>
+    <string name="tasks_urgent_strip_one">Urgente · %1$s</string>
+    <plurals name="tasks_urgent_strip">
+        <item quantity="one">%1$d urgente sin iniciar</item>
+        <item quantity="other">%1$d urgentes sin iniciar</item>
     </plurals>
-    <string name="tasks_urgent_open">Ver</string>
     <string name="settings_maintenance_title">Tiempos de mantenimiento</string>
     <string name="settings_maintenance_hint">Cuánto tiene una tarea para empezar. Alta: el mismo día operativo. Baja: sin plazo. La que no empieza a tiempo se marca como atrasada.</string>
     <string name="settings_maintenance_urgent_hours">Urgente: horas</string>
@@ -1555,6 +1566,7 @@
     <string name="task_kind_maintenance">Mantenimiento</string>
     <string name="task_kind_cleaning">Limpieza</string>
     <string name="tasks_filter_all">Todas</string>
+    <string name="tasks_filter_urgent">Urgentes</string>
     <string name="task_not_done_dnd">No molestar</string>
     <string name="task_not_done_refused">El huésped no quiso servicio</string>
     <string name="task_not_done_guest_left">El huésped salió</string>

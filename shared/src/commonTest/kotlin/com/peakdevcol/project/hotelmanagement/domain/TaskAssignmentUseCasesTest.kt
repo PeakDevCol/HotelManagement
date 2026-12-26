@@ -6,6 +6,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPl
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
 import com.peakdevcol.project.hotelmanagement.domain.model.SettingsError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAlerts
+import com.peakdevcol.project.hotelmanagement.domain.model.UrgentTask
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAssignee
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEventType
@@ -167,7 +168,7 @@ class TaskAssignmentUseCasesTest {
             ObserveTaskBoardUseCase(FakeAuthRepository(userId = userId), users, users, FakeRoomRepository(room("r-305", 305)), tasks, settings, tasks, FakeReservationRepository()),
         ).invoke()
 
-        assertEquals(TaskAlerts(urgentNotStarted = 1, needingAttention = 2), alerts("carlos").first())
+        assertEquals(TaskAlerts(urgentNotStarted = 1, needingAttention = 2, onlyUrgent = UrgentTask("urgent-free", 305)), alerts("carlos").first())
         assertEquals(TaskAlerts(urgentNotStarted = 2, needingAttention = 1), alerts("rita").first())
         assertEquals(TaskAlerts(), alerts("ana").first())
     }
