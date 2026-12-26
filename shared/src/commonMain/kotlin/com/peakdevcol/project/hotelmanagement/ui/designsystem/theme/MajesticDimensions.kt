@@ -49,6 +49,9 @@ object MajesticSizes {
     val wideContent = 1120.dp
     val twoColumnsWidth = 760.dp
 
+    /** What is charged and its button, beside the detail of the account. */
+    val chargePanel = 340.dp
+
     /** From this width on, side navigation instead of the bottom bar. */
     val mediumWidth = 600.dp
 

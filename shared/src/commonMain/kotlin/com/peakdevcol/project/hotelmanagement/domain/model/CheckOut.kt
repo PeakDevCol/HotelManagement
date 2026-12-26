@@ -12,6 +12,14 @@ fun Reservation.departingOn(today: CalendarDate, leftOn: CalendarDate? = null): 
     return withCheckOut(maxOf(day, stay.checkIn.plusDays(1)))
 }
 
+/** The stay the guest pays when leaving: as [departingOn], and with the nights up to [leftOn] if they stayed longer. */
+fun Reservation.leavingOn(today: CalendarDate, leftOn: CalendarDate? = null): Reservation =
+    if (leftOn != null) withCheckOut(leftOn) else departingOn(today)
+
+/** RF-EST-07: what the guest pays to leave, the balance of the stay as it ends and [orders] to the room. */
+fun Reservation.amountToLeave(orders: List<Order>, today: CalendarDate, leftOn: CalendarDate? = null): Long =
+    leavingOn(today, leftOn).balance.coerceAtLeast(0) + orders.sumOf { it.totalAmount }
+
 /**
  * Decision of 2026-12-25: once the expected day has passed, the check-out asks which day the guest
  * left, from the morning after the first night to today. Null while the expected day has not passed.
@@ -59,6 +67,9 @@ data class StayView(
     val today: CalendarDate,
     val byAdministrator: Boolean,
 ) {
+    /** Redesign of 2026-12-26: the guest leaves today or should have left, so the stay shows ready to charge. */
+    val isLeaving: Boolean get() = today >= reservation.stay.checkOut
+
     /** What the stay would be if the guest left now (decision 9A). */
     val departure: Reservation get() = reservation.departingOn(today)
 }

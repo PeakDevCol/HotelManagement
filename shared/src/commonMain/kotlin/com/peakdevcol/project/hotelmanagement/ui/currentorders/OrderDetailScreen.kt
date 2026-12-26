@@ -60,6 +60,7 @@ import com.peakdevcol.project.hotelmanagement.resources.order_detail_title
 import com.peakdevcol.project.hotelmanagement.resources.order_error_invalid_tip
 import com.peakdevcol.project.hotelmanagement.resources.order_error_last_product
 import com.peakdevcol.project.hotelmanagement.resources.order_error_missing_reason
+import com.peakdevcol.project.hotelmanagement.resources.order_error_amount_changed
 import com.peakdevcol.project.hotelmanagement.resources.order_error_no_connection
 import com.peakdevcol.project.hotelmanagement.resources.order_error_no_session
 import com.peakdevcol.project.hotelmanagement.resources.order_error_not_allowed
@@ -484,6 +485,7 @@ private suspend fun OrderDetailEffect.message(): String = when (this) {
 
 suspend fun OrderActionError.message(): String = when (this) {
     is OrderActionError.StateChanged -> getString(Res.string.order_error_state_changed, getString(currentState.label()))
+    OrderActionError.AmountChanged -> getString(Res.string.order_error_amount_changed)
     OrderActionError.NoConnection -> getString(Res.string.order_error_no_connection)
     OrderActionError.NotAllowed -> getString(Res.string.order_error_not_allowed)
     OrderActionError.NotFound -> getString(Res.string.order_detail_not_found)

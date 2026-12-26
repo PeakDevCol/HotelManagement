@@ -82,7 +82,7 @@ class LateCheckOutTest {
 
     @Test
     fun aGuestWhoStayedUntilTodayPaysTheNightsAfterTheExpectedDay() = runTest {
-        val charged = chargeAndCheckOut(luis, PaymentMethod.CASH, leftOn = day("2026-11-22")).getOrThrow()
+        val charged = chargeAndCheckOut(luis, PaymentMethod.CASH, expected = 400_000, leftOn = day("2026-11-22")).getOrThrow()
 
         assertEquals(400_000, charged.amount)
         assertEquals(day("2026-11-22"), stored().stay.checkOut)
@@ -94,7 +94,7 @@ class LateCheckOutTest {
 
     @Test
     fun aGuestWhoLeftOnADayInBetweenPaysUpToIt() = runTest {
-        val charged = chargeAndCheckOut(luis, PaymentMethod.CASH, leftOn = day("2026-11-21")).getOrThrow()
+        val charged = chargeAndCheckOut(luis, PaymentMethod.CASH, expected = 300_000, leftOn = day("2026-11-21")).getOrThrow()
 
         assertEquals(300_000, charged.amount)
         assertEquals(day("2026-11-21"), stored().stay.checkOut)
@@ -103,7 +103,7 @@ class LateCheckOutTest {
 
     @Test
     fun aGuestWhoLeftOnTheExpectedDayPaysNoMoreNights() = runTest {
-        val charged = chargeAndCheckOut(luis, PaymentMethod.CASH, leftOn = day("2026-11-20")).getOrThrow()
+        val charged = chargeAndCheckOut(luis, PaymentMethod.CASH, expected = 200_000, leftOn = day("2026-11-20")).getOrThrow()
 
         assertEquals(200_000, charged.amount)
         assertEquals(day("2026-11-20"), stored().stay.checkOut)
@@ -111,7 +111,7 @@ class LateCheckOutTest {
 
     @Test
     fun aGuestWhoLeftBeforeTheExpectedDayIsChargedFewerNightsAndTheyAreReleased() = runTest {
-        val charged = chargeAndCheckOut(luis, PaymentMethod.CASH, leftOn = day("2026-11-19")).getOrThrow()
+        val charged = chargeAndCheckOut(luis, PaymentMethod.CASH, expected = 100_000, leftOn = day("2026-11-19")).getOrThrow()
 
         assertEquals(100_000, charged.amount)
         assertEquals(day("2026-11-19"), stored().stay.checkOut)
@@ -134,7 +134,7 @@ class LateCheckOutTest {
         reservations.reservations.value += marta
         reservations.nights.value += marta.roomNights
 
-        val result = chargeAndCheckOut(luis, PaymentMethod.CASH, leftOn = day("2026-11-22"))
+        val result = chargeAndCheckOut(luis, PaymentMethod.CASH, expected = 400_000, leftOn = day("2026-11-22"))
 
         assertEquals(ReservationError.NightsTaken(listOf(day("2026-11-21"))), result.exceptionOrNull())
         assertEquals(luis, stored())

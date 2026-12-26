@@ -191,6 +191,9 @@ sealed class ReservationError(message: String) : Exception(message) {
     /** RF-EST-07: an order to the room was charged, reopened or cancelled on another device before the check-out charged it. */
     data object OrdersChanged : ReservationError("The orders to the room changed in the meantime")
 
+    /** Redesign of 2026-12-26: what is owed is no longer what the button said, so nothing was charged. */
+    data object ChargeChanged : ReservationError("The amount to charge changed in the meantime")
+
     /** RF-EST-05: the new check-out is tomorrow at least; leaving today is the check-out. */
     data object CheckOutNotAfterToday : ReservationError("The new check-out must be tomorrow or later")
 

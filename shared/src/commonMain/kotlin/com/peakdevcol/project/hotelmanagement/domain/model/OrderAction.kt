@@ -56,11 +56,15 @@ sealed interface OrderStateChange {
         override val action = OrderAction.REOPEN
     }
 
-    /** P15: the tip is optional and is kept apart from the amount of the order. */
+    /**
+     * P15: the tip is optional and is kept apart from the amount of the order. With [expectedAmount],
+     * the order is only paid if it still costs what the employee saw.
+     */
     data class Pay(
         override val employeeId: String,
         val method: PaymentMethod,
         val tipAmount: Long,
+        val expectedAmount: Long? = null,
     ) : OrderStateChange {
         override val action = OrderAction.PAY
     }
@@ -84,6 +88,9 @@ sealed class OrderActionError(message: String) : Exception(message) {
 
     /** RF-CUR-08: another device changed the order first. */
     data class StateChanged(val currentState: OrderState) : OrderActionError("The order is now $currentState")
+
+    /** RF-EST-07: the order no longer costs what the employee saw when charging it. */
+    data object AmountChanged : OrderActionError("The amount of the order changed")
 
     /** RF-CUR-12: changes of state need the server. */
     data object NoConnection : OrderActionError("The server could not be reached")

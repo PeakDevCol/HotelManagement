@@ -14,23 +14,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
-import com.peakdevcol.project.hotelmanagement.domain.model.CheckOutBlocker
-import com.peakdevcol.project.hotelmanagement.domain.model.Order
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
-import com.peakdevcol.project.hotelmanagement.domain.model.formatBogotaDateTime
+import com.peakdevcol.project.hotelmanagement.domain.model.StayView
 import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
 import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
 import com.peakdevcol.project.hotelmanagement.resources.Res
 import com.peakdevcol.project.hotelmanagement.resources.check_out_balance_admin
 import com.peakdevcol.project.hotelmanagement.resources.check_out_credit
-import com.peakdevcol.project.hotelmanagement.resources.check_out_early
 import com.peakdevcol.project.hotelmanagement.resources.check_out_late_question
 import com.peakdevcol.project.hotelmanagement.resources.check_out_left_earlier
 import com.peakdevcol.project.hotelmanagement.resources.check_out_left_expected
 import com.peakdevcol.project.hotelmanagement.resources.check_out_left_later
 import com.peakdevcol.project.hotelmanagement.resources.check_out_nights_taken
+import com.peakdevcol.project.hotelmanagement.resources.check_out_orders_left
 import com.peakdevcol.project.hotelmanagement.resources.check_out_reason
 import com.peakdevcol.project.hotelmanagement.resources.check_out_reason_error
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_nights
@@ -41,81 +39,57 @@ import com.peakdevcol.project.hotelmanagement.resources.refund_amount_help
 import com.peakdevcol.project.hotelmanagement.resources.refund_reason
 import com.peakdevcol.project.hotelmanagement.resources.refund_reason_error
 import com.peakdevcol.project.hotelmanagement.resources.stay_check_out
-import com.peakdevcol.project.hotelmanagement.resources.stay_check_out_hint
+import com.peakdevcol.project.hotelmanagement.resources.stay_confirm_message
+import com.peakdevcol.project.hotelmanagement.resources.stay_confirm_orders_left
+import com.peakdevcol.project.hotelmanagement.resources.stay_confirm_title
+import com.peakdevcol.project.hotelmanagement.resources.stay_departure_day
+import com.peakdevcol.project.hotelmanagement.resources.stay_early_continue
+import com.peakdevcol.project.hotelmanagement.resources.stay_early_message
+import com.peakdevcol.project.hotelmanagement.resources.stay_early_same_total
+import com.peakdevcol.project.hotelmanagement.resources.stay_early_total
 import com.peakdevcol.project.hotelmanagement.resources.stay_refund
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.label
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerTone
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AmountRow
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonSize
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ConfirmDialog
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.CountStepper
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FieldLabel
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTextField
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MoneyField
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SectionCard
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
 import kotlin.math.abs
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import com.peakdevcol.project.hotelmanagement.resources.check_out_charge_and_leave
-import com.peakdevcol.project.hotelmanagement.resources.check_out_charge_label
-import com.peakdevcol.project.hotelmanagement.resources.check_out_orders_label
-import com.peakdevcol.project.hotelmanagement.resources.check_out_stay_label
-import com.peakdevcol.project.hotelmanagement.resources.check_out_total_label
-import com.peakdevcol.project.hotelmanagement.resources.check_out_without_charge
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticCheckRow
 
 /**
- * RF-EST-07 with decisions 9A and 10A of M12 and 3A of its third PR: what leaving now means, what
- * stops it and, for an administrator with something left to pay, the reason.
+ * Over the account, what decides it: the day the guest left when the expected one has passed, and
+ * what is to be refunded when they paid more than the stay costs (decision 10A of M12).
  */
 @Composable
-internal fun CheckOutFields(state: StayState, onIntent: (StayIntent) -> Unit) {
+internal fun DepartureCard(state: StayState, onIntent: (StayIntent) -> Unit) {
     val reservation = state.reservation ?: return
     val departure = state.departure ?: return
-    val form = state.checkOutForm ?: return
-    val leftOn = form.leftOn
-    when {
-        leftOn != null -> DepartureDayFields(state = state, reservation = reservation, departure = departure, leftOn = leftOn, onIntent = onIntent)
-        departure.stay != reservation.stay -> StayNote(stringResource(Res.string.check_out_early, nightsLabel(departure.stay.nightCount), formatPesos(departure.total)))
-        else -> StayNote(stringResource(Res.string.stay_check_out_hint))
-    }
-    if (state.offersCheckOutCharge) {
-        CheckOutChargeFields(state = state, form = form, onIntent = onIntent)
-        return
-    }
-    when (val blocker = state.blocker) {
-        is CheckOutBlocker.Credit -> {
-            Banner(tone = BannerTone.Warning, message = stringResource(Res.string.check_out_credit, formatPesos(blocker.amount)))
-            if (state.canRefund) {
-                MajesticButton(text = stringResource(Res.string.stay_refund), onClick = { onIntent(StayIntent.StartRefund) }, style = ButtonStyle.Outline)
-            }
+    val leftOn = state.checkOutForm?.leftOn
+    if (leftOn != null) {
+        SectionCard(title = stringResource(Res.string.stay_departure_day)) {
+            DepartureDayFields(state = state, reservation = reservation, departure = departure, leftOn = leftOn, onIntent = onIntent)
         }
-        is CheckOutBlocker.Balance -> {
-            Banner(tone = BannerTone.Warning, message = stringResource(Res.string.check_out_balance_admin, formatPesos(blocker.amount)))
-            MajesticTextField(
-                value = form.reason,
-                onValueChange = { onIntent(StayIntent.CheckOutReasonChange(it)) },
-                label = stringResource(Res.string.check_out_reason),
-                error = if (form.error == ReservationError.BlankReason) stringResource(Res.string.check_out_reason_error) else null,
-                singleLine = false,
-                minLines = 2,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        null -> Unit
     }
-    form.error?.takeUnless { it == ReservationError.BlankReason }?.let { error -> Banner(tone = BannerTone.Danger, message = error.checkOutText()) }
-    StayFormButtons(
-        confirm = stringResource(Res.string.stay_check_out),
-        canConfirm = state.canConfirmCheckOut,
-        isSaving = state.isSaving,
-        onConfirm = { onIntent(StayIntent.ConfirmCheckOut) },
-        onIntent = onIntent,
-    )
+    val credit = state.creditToRefund
+    if (credit > 0) {
+        Banner(
+            tone = BannerTone.Warning,
+            message = stringResource(Res.string.check_out_credit, formatPesos(credit)),
+        )
+        if (state.canRefund) {
+            MajesticButton(text = stringResource(Res.string.stay_refund), onClick = { onIntent(StayIntent.StartRefund) }, style = ButtonStyle.Outline, modifier = Modifier.fillMaxWidth())
+        }
+    }
 }
 
 /**
@@ -149,84 +123,80 @@ private fun departureDayLabel(reservation: Reservation, departure: Reservation, 
 
 /** A night taken by another reservation stops the late check-out at that day, not the room. */
 @Composable
-private fun ReservationError.checkOutText(): String =
+internal fun ReservationError.checkOutText(): String =
     if (this is ReservationError.NightsTaken) stringResource(Res.string.check_out_nights_taken, nights.joinToString(", ") { formatWeekday(it) }) else text()
 
-/** The check-out has something to charge, or orders to the room that were left apart and can be charged again. */
-private val StayState.offersCheckOutCharge: Boolean
-    get() = checkOutForm?.withoutCharge == false && blocker !is CheckOutBlocker.Credit && (checkOutBalance > 0 || view?.unpaidOrders.orEmpty().isNotEmpty())
 
-/**
- * Decisions 1A, 3A and 6A of 2026-12-12 and the one of 2026-12-23: the check-out charges first the
- * balance and the orders to the room, with the method chosen each time. An administrator may still
- * let the guest leave owing the stay, with a reason.
- */
-@OptIn(ExperimentalLayoutApi::class)
+/** Decision 9A of M12: what changes when a guest who was expected to stay leaves today, before showing the charge. */
 @Composable
-private fun CheckOutChargeFields(state: StayState, form: CheckOutForm, onIntent: (StayIntent) -> Unit) {
-    val orders = state.view?.unpaidOrders.orEmpty()
-    val charge = state.checkOutCharge
+internal fun EarlyCheckOutFields(view: StayView, onIntent: (StayIntent) -> Unit) {
+    val reservation = view.reservation
+    val departure = view.departure
+    StayNote(stringResource(Res.string.stay_early_message, formatWeekday(reservation.stay.checkOut), nightsLabel(departure.stay.nightCount)))
+    StayNote(
+        if (departure.total == reservation.total) {
+            stringResource(Res.string.stay_early_same_total)
+        } else {
+            stringResource(Res.string.stay_early_total, formatPesos(reservation.total), formatPesos(departure.total))
+        },
+    )
+    StayFormButtons(
+        confirm = stringResource(Res.string.stay_early_continue),
+        canConfirm = true,
+        isSaving = false,
+        onConfirm = { onIntent(StayIntent.ConfirmEarlyCheckOut) },
+        onIntent = onIntent,
+    )
+}
+
+/** Decision 6A of 2026-12-12: an administrator lets the guest leave owing the stay, with a reason. The orders are not charged either. */
+@Composable
+internal fun WithoutChargeFields(state: StayState, onIntent: (StayIntent) -> Unit) {
+    val form = state.checkOutForm ?: return
+    val view = state.view ?: return
+    val orders = view.unpaidOrders
+    Banner(tone = BannerTone.Warning, message = stringResource(Res.string.check_out_balance_admin, formatPesos(state.checkOutBalance)))
     if (orders.isNotEmpty()) {
-        CheckOutOrders(orders = orders, form = form, enabled = !state.isSaving, onIntent = onIntent)
-        if (state.checkOutBalance > 0) AmountRow(label = stringResource(Res.string.check_out_stay_label), amount = state.checkOutBalance)
+        Banner(
+            tone = BannerTone.Warning,
+            message = pluralStringResource(Res.plurals.check_out_orders_left, orders.size, orders.size, view.reservation.roomNumber, formatPesos(orders.sumOf { it.totalAmount })),
+        )
     }
-    if (charge != null) {
-        AmountRow(label = stringResource(if (orders.isEmpty()) Res.string.check_out_charge_label else Res.string.check_out_total_label), amount = charge, emphasized = true)
-        CheckOutMethod(form = form, onIntent = onIntent)
-    }
-    form.error?.let { error -> Banner(tone = BannerTone.Danger, message = error.checkOutText()) }
-    MajesticButton(
-        text = if (charge != null) stringResource(Res.string.check_out_charge_and_leave, formatPesos(charge)) else stringResource(Res.string.stay_check_out),
-        onClick = { onIntent(StayIntent.ConfirmCheckOut) },
-        size = ButtonSize.Large,
-        enabled = state.canConfirmCheckOut,
-        loading = state.isSaving,
-        maxLines = 2,
+    MajesticTextField(
+        value = form.reason,
+        onValueChange = { onIntent(StayIntent.CheckOutReasonChange(it)) },
+        label = stringResource(Res.string.check_out_reason),
+        error = if (form.error == ReservationError.BlankReason) stringResource(Res.string.check_out_reason_error) else null,
+        singleLine = false,
+        minLines = 2,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         modifier = Modifier.fillMaxWidth(),
     )
-    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2, Alignment.End)) {
-        if (state.byAdministrator && state.checkOutBalance > 0) {
-            MajesticButton(
-                text = stringResource(Res.string.check_out_without_charge),
-                onClick = { onIntent(StayIntent.CheckOutWithoutChargeChange(true)) },
-                style = ButtonStyle.Text,
-            )
-        }
-        MajesticButton(text = stringResource(Res.string.payment_form_back), onClick = { onIntent(StayIntent.DismissForm) }, style = ButtonStyle.Text)
-    }
+    form.error?.takeUnless { it == ReservationError.BlankReason }?.let { error -> Banner(tone = BannerTone.Danger, message = error.checkOutText()) }
+    StayFormButtons(
+        confirm = stringResource(Res.string.stay_check_out),
+        canConfirm = state.canConfirmCheckOut,
+        isSaving = state.isSaving,
+        onConfirm = { onIntent(StayIntent.ConfirmCheckOut) },
+        onIntent = onIntent,
+    )
 }
 
-/**
- * The orders to the room still to be paid, all charged unless one is unchecked: one of an earlier
- * guest, or one the guest pays apart, stays in the current orders as before.
- */
+/** Without a method to choose, one touch would end the stay, so it is asked first. */
 @Composable
-private fun CheckOutOrders(orders: List<Order>, form: CheckOutForm, enabled: Boolean, onIntent: (StayIntent) -> Unit) {
-    Column {
-        FieldLabel(text = stringResource(Res.string.check_out_orders_label))
-        orders.forEach { order ->
-            MajesticCheckRow(
-                title = listOfNotNull(formatPesos(order.totalAmount), order.createdAt?.let(::formatBogotaDateTime)).joinToString(" · "),
-                help = order.products.joinToString { "${it.quantity} ${it.name}" },
-                checked = order.id !in form.ordersApart,
-                onCheckedChange = { onIntent(StayIntent.CheckOutOrderToggle(order.id)) },
-                enabled = enabled,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CheckOutMethod(form: CheckOutForm, onIntent: (StayIntent) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
-        FieldLabel(text = stringResource(Res.string.payment_form_method))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
-            PaymentMethod.entries.forEach { method ->
-                MajesticChip(text = stringResource(method.label()), selected = form.method == method, onClick = { onIntent(StayIntent.CheckOutMethodSelect(method)) })
-            }
-        }
-    }
+internal fun ConfirmCheckOutDialog(state: StayState, onIntent: (StayIntent) -> Unit) {
+    val view = state.view ?: return
+    val orders = view.unpaidOrders
+    val message = stringResource(Res.string.stay_confirm_message, view.reservation.roomNumber)
+    val ordersLeft = if (orders.isEmpty()) null else pluralStringResource(Res.plurals.stay_confirm_orders_left, orders.size, orders.size, formatPesos(orders.sumOf { it.totalAmount }))
+    ConfirmDialog(
+        title = stringResource(Res.string.stay_confirm_title, view.reservation.guestName),
+        message = listOfNotNull(message, ordersLeft).joinToString(" "),
+        confirmText = stringResource(Res.string.stay_check_out),
+        dismissText = stringResource(Res.string.payment_form_back),
+        onConfirm = { onIntent(StayIntent.ConfirmCheckOut) },
+        onDismiss = { onIntent(StayIntent.DismissForm) },
+    )
 }
 
 /** Decision 10A of M12 with 4A of its third PR: an administrator gives back from $1 up to what was paid, with a reason. */

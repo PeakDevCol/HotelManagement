@@ -32,9 +32,13 @@ data class RefundForm(
  * 1A and 3A of 2026-12-12); or, [withoutCharge], the reason of an administrator who lets the guest
  * leave owing (decision 6A). Every order to the room is charged with it, except [ordersApart]. Once
  * the expected day has passed, [leftOn] is the day the guest left (decision of 2026-12-25).
+ *
+ * Since the redesign of 2026-12-26 it is part of the screen of a guest who leaves today or should
+ * have left; with [early], of one who was expected to stay and leaves today.
  */
 data class CheckOutForm(
     val leftOn: CalendarDate? = null,
+    val early: Boolean = false,
     val method: PaymentMethod? = null,
     val withoutCharge: Boolean = false,
     val ordersApart: Set<String> = emptySet(),
