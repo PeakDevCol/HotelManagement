@@ -15,6 +15,8 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskHistory
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssigneeOption
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RankedAssignee
+import com.peakdevcol.project.hotelmanagement.domain.usecase.rankedBy
 import kotlin.time.Instant
 
 /** A change of a task that asks for something before it is made. [error] is what the last attempt found wrong. */
@@ -71,12 +73,16 @@ sealed interface TaskForm {
     /** RF-LIM-05: "no molestar" or the guest refused the service. */
     data class NotDone(override val taskId: String, val reason: NotDoneReason? = null, override val error: TaskError? = null) : TaskForm
 
-    /** RF-TAR-02 and RF-MAN-04: it starts on who has the task now. */
-    data class Assign(
+    /** RF-TAR-02: who the task can go to. One touch on someone gives it to them, with nothing to confirm. */
+    data class Assign(override val taskId: String) : TaskForm {
+        override val error: TaskError? get() = null
+    }
+
+    /** RF-MAN-04: the data of the provider the task goes to, starting with the one it has. */
+    data class Provider(
         override val taskId: String,
-        val target: AssignTarget,
-        val providerName: String = "",
-        val providerPhone: String = "",
+        val name: String = "",
+        val phone: String = "",
         override val error: TaskError? = null,
     ) : TaskForm
 }
@@ -98,13 +104,6 @@ sealed interface FreeDaysLoad {
     data class Loading(override val taskId: String) : FreeDaysLoad
     data class Loaded(override val taskId: String, val days: List<CalendarDate>) : FreeDaysLoad
     data class Failed(override val taskId: String) : FreeDaysLoad
-}
-
-/** Who the assignment form gives the task to. */
-sealed interface AssignTarget {
-    data class Employee(val employeeId: String) : AssignTarget
-    data object Provider : AssignTarget
-    data object Nobody : AssignTarget
 }
 
 /** What another screen asks "Tareas" to open (RF-MAN-02 and RF-EMP-08). */
@@ -135,7 +134,7 @@ data class TasksState(
     val kindFilter: TaskKind? = null,
     /** RF-MAN-02: the list shows only the urgent tasks nobody has started. It goes away with the last one. */
     val urgentOnly: Boolean = false,
-    /** RF-TAR-02: who the open assignment form offers, the ones on shift first. Null while it is read. */
+    /** RF-TAR-02: who the task can be given to. Null while it is read, and when nothing offers them. */
     val assignees: List<AssigneeOption>? = null,
     /** RF-MAN-03: the operational day when the block form opened, the first night it can block. */
     val today: CalendarDate? = null,
@@ -144,6 +143,8 @@ data class TasksState(
     val isPreparingPhoto: Boolean = false,
     val isViewingPhoto: Boolean = false,
     val freeDays: FreeDaysLoad? = null,
+    /** The window has room for the detail beside the list, instead of over it. */
+    val detailBeside: Boolean = false,
 ) {
     val loadedPhoto: ByteArray? get() = (photo as? PhotoLoad.Loaded)?.jpeg
 
@@ -153,8 +154,8 @@ data class TasksState(
     val operationalToday: CalendarDate?
         get() = now.takeIf { it != Instant.DISTANT_PAST }?.let { operationalDateOf(it, board.settings.operationalDayStartMinutes) }
 
-    /** The kinds of the tasks in the list, to offer the filter only when there is more than one. */
-    val kinds: List<TaskKind> get() = (board.tasks + board.waiting).map { it.task.kind }.distinct().sorted()
+    /** The kinds of the tasks in the list, cleaning first, to offer the filter only when there is more than one. */
+    val kinds: List<TaskKind> get() = ((board.tasks + board.waiting).map { it.task.kind } + listOfNotNull(kindFilter)).distinct().sortedBy { it != TaskKind.CLEANING }
 
     /**
      * The groups of the list with the filter applied, and at the end the cleanings left for "no
@@ -169,9 +170,26 @@ data class TasksState(
             return if (retry.isEmpty()) open else open + (TaskGroup.RETRY to retry)
         }
 
+    /** How many tasks the list has of [kind], or of all of them with null, whatever the filter is. */
+    fun countOf(kind: TaskKind?): Int = (board.tasks + board.retryAt(now)).count { kind == null || it.task.kind == kind }
+
     val showsFilter: Boolean get() = urgentOnly || kinds.size > 1
 
     val openTask: TaskListing? get() = openTaskId?.let(board::listingOf)
+
+    /** RF-TAR-02: who the task can go to, the best one first. */
+    val rankedAssignees: List<RankedAssignee>? get() = assignees?.rankedBy(board)
+
+    /** The detail beside the list has room to assign a free task right there. */
+    fun assignsBeside(listing: TaskListing): Boolean =
+        detailBeside && listing.task.isFree && TaskAction.ASSIGN in actionsOf(listing)
+
+    /** The kind of the task that can be assigned now, in its form or beside the list; null when there is none. */
+    val assigningKind: TaskKind?
+        get() {
+            val listing = (form as? TaskForm.Assign)?.let { board.listingOf(it.taskId) } ?: openTask?.takeIf(::assignsBeside)
+            return listing?.task?.kind
+        }
 
     val canReport: Boolean get() = board.user != null
 
@@ -181,6 +199,7 @@ data class TasksState(
 }
 
 sealed interface TasksIntent {
+    data class PlaceDetail(val beside: Boolean) : TasksIntent
     data class Open(val request: TasksRequest) : TasksIntent
     data class OpenTask(val taskId: String) : TasksIntent
     data object CloseTask : TasksIntent
@@ -199,7 +218,9 @@ sealed interface TasksIntent {
     data class MinutesChange(val text: String) : TasksIntent
     data class ReasonChange(val text: String) : TasksIntent
     data class OpenAssign(val taskId: String) : TasksIntent
-    data class SelectAssignTarget(val target: AssignTarget) : TasksIntent
+    data class AssignTo(val taskId: String, val employeeId: String) : TasksIntent
+    data class LeaveUnassigned(val taskId: String) : TasksIntent
+    data class OpenProvider(val taskId: String) : TasksIntent
     data class ProviderNameChange(val text: String) : TasksIntent
     data class ProviderPhoneChange(val text: String) : TasksIntent
     data class OpenBlock(val taskId: String) : TasksIntent

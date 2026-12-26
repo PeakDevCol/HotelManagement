@@ -182,6 +182,11 @@ data class TaskAlerts(
 /** The task the urgent strip names. [roomNumber] is null when its room is unknown. */
 data class UrgentTask(val id: String, val roomNumber: Int?)
 
+/** The open tasks someone already has, to give the next one to who is free (RF-TAR-02). */
+data class TaskLoad(val inProgress: Int = 0, val pending: Int = 0) {
+    val total: Int get() = inProgress + pending
+}
+
 /**
  * RF-TAR-01: the open tasks [user] sees, live, with the [settings] that say when each one is late.
  * [waiting] are the cleanings left today for "no molestar" (decision 8A of M15), and
@@ -230,6 +235,12 @@ data class TaskBoard(
     fun arrivesToday(task: RoomTask): Boolean = task.kind == TaskKind.CLEANING && task.roomId in arrivalsToday
 
     fun listingOf(taskId: String): TaskListing? = tasks.firstOrNull { it.task.id == taskId } ?: waiting.firstOrNull { it.task.id == taskId }
+
+    /** Complete only for reception and the administrators, who see the tasks of everyone. */
+    fun loadOf(employeeId: String): TaskLoad {
+        val theirs = tasks.map { it.task }.filter { it.assignedTo == employeeId }
+        return TaskLoad(inProgress = theirs.count { it.state == TaskState.IN_PROGRESS }, pending = theirs.count { it.state == TaskState.PENDING })
+    }
 
     fun actionsOf(task: RoomTask): List<TaskAction> = user?.let(task::actionsFor).orEmpty()
 

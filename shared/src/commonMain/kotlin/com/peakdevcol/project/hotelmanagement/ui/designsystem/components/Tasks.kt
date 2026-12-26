@@ -1,30 +1,29 @@
 package com.peakdevcol.project.hotelmanagement.ui.designsystem.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.resources.Res
 import com.peakdevcol.project.hotelmanagement.resources.task_state_not_done
 import com.peakdevcol.project.hotelmanagement.resources.task_arrival_today
-import com.peakdevcol.project.hotelmanagement.resources.task_block_pending
-import com.peakdevcol.project.hotelmanagement.resources.task_blocked
 import com.peakdevcol.project.hotelmanagement.resources.task_late
 import com.peakdevcol.project.hotelmanagement.resources.task_priority_high
 import com.peakdevcol.project.hotelmanagement.resources.task_priority_low
@@ -35,15 +34,11 @@ import com.peakdevcol.project.hotelmanagement.resources.task_state_done
 import com.peakdevcol.project.hotelmanagement.resources.task_state_in_progress
 import com.peakdevcol.project.hotelmanagement.resources.task_state_pending
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticRadius
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-
-/** The narrowest a [TaskCard] gets: lists of tasks are built with columns of at least this width. */
-val TaskCardMinWidth: Dp = 300.dp
 
 /** The priority of a task (section 6.13) with a word, an icon and a color, never with color alone. */
 @Composable
@@ -73,96 +68,97 @@ fun TaskArrivalBadge(modifier: Modifier = Modifier) {
     Badge(stringResource(Res.string.task_arrival_today), MajesticIcons.logIn, colors.warningSoft, colors.warning, modifier)
 }
 
-/** RF-MAN-03: the room of the task is blocked, so nobody reserves it. */
-@Composable
-fun TaskBlockedBadge(modifier: Modifier = Modifier) {
-    val colors = MajesticTheme.colors
-    Badge(stringResource(Res.string.task_blocked), MajesticIcons.block, colors.surfaceSunken, colors.inkMuted, modifier)
+/** How much a task of the list stands out. */
+enum class TaskRowTone {
+    /** RF-MAN-02: an urgent one nobody has started. */
+    Urgent,
+
+    /** It should go before the others: a guest arrives today, or it did not start in time. */
+    Warning,
+    Quiet,
 }
 
-/** Decision 3A of the third PR of M14: the block waits for reception to move the guests. */
-@Composable
-fun TaskBlockPendingBadge(modifier: Modifier = Modifier) {
-    val colors = MajesticTheme.colors
-    Badge(stringResource(Res.string.task_block_pending), MajesticIcons.block, Color.Transparent, colors.warning, modifier, outlined = true)
-}
+/** The button of a [TaskRow], with what comes next for a task nobody has. */
+data class TaskRowAction(val text: String, val onClick: () -> Unit, val enabled: Boolean = true)
+
+/** Narrower than this with normal text, the end of a [TaskRow] goes below its texts. */
+private val TASK_ROW_ONE_LINE_WIDTH = 280.dp
 
 /**
- * A task of the list (RF-TAR-01), to find it and open it with one touch: the room first, with the
- * priority beside it; then what it is about, its description in up to two lines, who has it and
- * how long ago it was reported, and its state. [highlighted] marks an urgent one with the color of
- * danger (RF-MAN-02), [late] one that did not start in time, and [selected] the one open beside the list.
+ * RF-TAR-01: a task of the list, inside a [ListGroup]: its room and what it is, and below, what
+ * makes it stand out, who has it and for how long. At the end goes its [action] or, without one, its
+ * [state]; [selected] marks the one open beside the list, whose detail already has the action. The
+ * tone never goes alone: [supporting] says it with words.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TaskCard(
-    room: String,
+fun TaskRow(
     title: String,
-    description: String,
-    priority: TaskPriority,
+    supporting: String,
+    icon: DrawableResource,
     state: TaskState,
-    meta: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isPendingToSend: Boolean = false,
-    late: Boolean = false,
-    highlighted: Boolean = false,
-    blocked: Boolean = false,
-    blockPending: Boolean = false,
-    arrivingToday: Boolean = false,
+    tone: TaskRowTone = TaskRowTone.Quiet,
+    action: TaskRowAction? = null,
     selected: Boolean = false,
 ) {
     val colors = MajesticTheme.colors
-    val typography = MajesticTheme.typography
-    val border = when {
-        selected -> BorderStroke(2.dp, colors.primary)
-        highlighted -> BorderStroke(2.dp, colors.danger)
-        else -> BorderStroke(1.dp, colors.line)
-    }
-    Surface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(MajesticRadius.large),
-        color = colors.surfaceRaised,
-        contentColor = colors.ink,
-        border = border,
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(if (selected) colors.primarySoft else Color.Transparent)
+            .semantics { this.selected = selected }
+            .clickable(onClick = onClick),
     ) {
-        Column(modifier = Modifier.padding(MajesticSpacing.space4), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3)) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2),
-                ) {
-                    MajesticIcon(icon = MajesticIcons.room, contentDescription = null, tint = colors.inkMuted, size = 22.dp)
-                    Text(text = room, style = typography.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                TaskPriorityBadge(priority)
+        val oneLine = maxWidth >= TASK_ROW_ONE_LINE_WIDTH * LocalDensity.current.fontScale
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .padding(start = MajesticSpacing.space4, top = MajesticSpacing.space2, end = MajesticSpacing.space3, bottom = MajesticSpacing.space2),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
+        ) {
+            MajesticIcon(icon = if (tone == TaskRowTone.Urgent) MajesticIcons.error else icon, contentDescription = null, tint = tone.color())
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
+                TaskRowTexts(title = title, supporting = supporting, tone = tone, selected = selected)
+                if (!oneLine) TaskRowEnd(state = state, action = action, selected = selected)
             }
-            Text(text = title, style = typography.label, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (description.isNotBlank()) {
-                Text(text = description, style = typography.body, color = colors.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            // On their own line, so on a narrow phone with large text they never squeeze the room.
-            if (isPendingToSend || late || blocked || blockPending || arrivingToday) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1)) {
-                    if (arrivingToday) TaskArrivalBadge()
-                    if (late) TaskLateBadge()
-                    if (blocked) TaskBlockedBadge()
-                    if (blockPending) TaskBlockPendingBadge()
-                    if (isPendingToSend) PendingToSendBadge()
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = MajesticSpacing.space2),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
-            ) {
-                Text(text = meta, style = typography.caption, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                TaskStateBadge(state)
-            }
+            if (oneLine) TaskRowEnd(state = state, action = action, selected = selected)
         }
     }
+}
+
+@Composable
+private fun TaskRowTexts(title: String, supporting: String, tone: TaskRowTone, selected: Boolean) {
+    val colors = MajesticTheme.colors
+    val typography = MajesticTheme.typography
+    Column {
+        Text(
+            text = title,
+            style = typography.bodyLarge.copy(fontWeight = typography.caption.fontWeight),
+            color = if (selected) colors.onPrimarySoft else colors.ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(text = supporting, style = typography.body, color = tone.color(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun TaskRowEnd(state: TaskState, action: TaskRowAction?, selected: Boolean) {
+    when {
+        action == null -> TaskStateBadge(state)
+        selected -> MajesticIcon(icon = MajesticIcons.chevronRight, contentDescription = null, tint = MajesticTheme.colors.onPrimarySoft)
+        else -> MajesticButton(text = action.text, onClick = action.onClick, style = ButtonStyle.Tonal, enabled = action.enabled)
+    }
+}
+
+@Composable
+private fun TaskRowTone.color(): Color = when (this) {
+    TaskRowTone.Urgent -> MajesticTheme.colors.danger
+    TaskRowTone.Warning -> MajesticTheme.colors.warning
+    TaskRowTone.Quiet -> MajesticTheme.colors.inkMuted
 }
 
 private data class TaskLook(val label: StringResource, val icon: DrawableResource, val container: Color, val content: Color)

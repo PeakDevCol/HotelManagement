@@ -1,5 +1,10 @@
 package com.peakdevcol.project.hotelmanagement.ui.designsystem
 
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FilterSegments
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskArrivalBadge
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskRowTone
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskRowAction
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.GridAction
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ActionGrid
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AmountDueRow
@@ -97,8 +102,6 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StatTil
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StatusBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StockBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.StockLevel
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskCard
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskCardMinWidth
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskLateBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskPriorityBadge
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskStateBadge
@@ -185,6 +188,8 @@ class DesignSystemLayoutTest {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             SegmentedControl(options = PaymentMethod.entries, selected = PaymentMethod.CASH, onSelect = {}, label = { if (it == PaymentMethod.CASH) "Efectivo" else "Transferencia" }, modifier = Modifier.fillMaxWidth())
             SegmentedControl(options = listOf("Cierre del día", "Cierre de turno"), selected = null, onSelect = {}, label = { it }, modifier = Modifier.fillMaxWidth())
+            FilterSegments(options = listOf("Todas", "Limpieza", "Mantenimiento"), selected = "Todas", onSelect = {}, label = { it })
+            FilterSegments(options = listOf("Todas 126", "Urgentes 12", "Limpieza 84", "Mantenimiento 42"), selected = "Urgentes 12", onSelect = {}, label = { it })
             ScrollingChipRow {
                 MajesticChip(text = "Todos", selected = true, onClick = {}, count = 7)
                 MajesticChip(text = "Míos", selected = false, onClick = {}, count = 3)
@@ -465,67 +470,52 @@ class DesignSystemLayoutTest {
     }
 
     @Test
-    fun tasks() = checkEveryFrame("tarjetas de tarea") {
+    fun tasks() = checkEveryFrame("filas de tarea") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TaskPriority.entries.forEach { TaskPriorityBadge(it) }
                 TaskState.entries.forEach { TaskStateBadge(it) }
                 TaskLateBadge()
+                TaskArrivalBadge()
             }
-            LazyVerticalGrid(columns = GridCells.Adaptive(TaskCardMinWidth), modifier = Modifier.height(640.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item {
-                    TaskCard(
-                        room = "Habitación 9999",
-                        title = "Aire acondicionado",
-                        description = "El aire acondicionado gotea sobre la cama y hace un ruido muy fuerte cuando se enciende de noche",
-                        priority = TaskPriority.URGENT,
-                        state = TaskState.IN_PROGRESS,
-                        meta = "Ana María Rojas Restrepo de la Cruz · Hace 2 h 45 min",
-                        isPendingToSend = true,
-                        selected = true,
-                        onClick = {},
-                    )
-                }
-                item {
-                    TaskCard(
-                        room = "Habitación 204",
-                        title = "Mobiliario",
-                        description = "Silla rota",
-                        priority = TaskPriority.LOW,
-                        state = TaskState.PENDING,
-                        meta = "Sin asignar · Hace un momento",
-                        onClick = {},
-                    )
-                }
-                item {
-                    TaskCard(
-                        room = "Habitación 1204",
-                        title = "Plomería",
-                        description = "La ducha no tiene agua caliente y gotea toda la noche",
-                        priority = TaskPriority.URGENT,
-                        state = TaskState.PENDING,
-                        meta = "Proveedor: Refrigeración y Plomería Andina de Colombia · Hace 3 h",
-                        isPendingToSend = true,
-                        late = true,
-                        highlighted = true,
-                        blocked = true,
-                        blockPending = true,
-                        arrivingToday = true,
-                        onClick = {},
-                    )
-                }
-                item {
-                    TaskCard(
-                        room = "Habitación 1204",
-                        title = "Limpieza profunda",
-                        description = "",
-                        priority = TaskPriority.NORMAL,
-                        state = TaskState.NOT_DONE,
-                        meta = "Hace 3 h",
-                        arrivingToday = true,
-                        onClick = {},
-                    )
-                }
+            ListGroup {
+                TaskRow(
+                    title = "9999 · Aire acondicionado",
+                    supporting = "Urgente · Atrasada · Bloqueo pendiente · Pendiente de enviar · Hace 2 h 45 min",
+                    icon = MajesticIcons.maintenance,
+                    state = TaskState.PENDING,
+                    tone = TaskRowTone.Urgent,
+                    action = TaskRowAction(text = "Tomar tarea", onClick = {}),
+                    onClick = {},
+                )
+                ListDivider()
+                TaskRow(
+                    title = "1204 · Limpieza de salida",
+                    supporting = "Llega hoy · Hace 1 h",
+                    icon = MajesticIcons.cleaning,
+                    state = TaskState.PENDING,
+                    tone = TaskRowTone.Warning,
+                    action = TaskRowAction(text = "Asignar", onClick = {}, enabled = false),
+                    onClick = {},
+                )
+                ListDivider()
+                TaskRow(
+                    title = "204 · Mobiliario",
+                    supporting = "Hace un momento",
+                    icon = MajesticIcons.maintenance,
+                    state = TaskState.PENDING,
+                    action = TaskRowAction(text = "Asignar", onClick = {}),
+                    selected = true,
+                    onClick = {},
+                )
+                ListDivider()
+                TaskRow(
+                    title = "Habitación desconocida · Limpieza profunda",
+                    supporting = "Proveedor: Refrigeración y Plomería Andina de Colombia · Hace 3 h",
+                    icon = MajesticIcons.cleaning,
+                    state = TaskState.IN_PROGRESS,
+                    onClick = {},
+                )
             }
         }
     }

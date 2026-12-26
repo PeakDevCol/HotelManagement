@@ -34,7 +34,6 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveAssigneesUse
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAttendanceRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeTeamAttendanceRepository
 import com.peakdevcol.project.hotelmanagement.fakes.entry
-import com.peakdevcol.project.hotelmanagement.ui.tasks.AssignTarget
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -77,6 +76,7 @@ import com.peakdevcol.project.hotelmanagement.fakes.cleaning
 import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
 import com.peakdevcol.project.hotelmanagement.domain.model.NotDoneReason
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskLoad
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
@@ -386,14 +386,13 @@ class TasksViewModelTest : MainDispatcherTest() {
     }
 
     @Test
-    fun receptionAssignsATaskToMaintenanceWithWhoIsOnShiftFirst() = runTest {
+    fun receptionAssignsATaskWithOneTouch() = runTest {
         val viewModel = viewModel(userId = "rita")
         viewModel.onIntent(TasksIntent.OpenAssign("free"))
 
-        assertEquals(listOf("mario", "carlos"), viewModel.state.value.assignees?.map { it.employee.id })
-        assertEquals(listOf(true, false), viewModel.state.value.assignees?.map { it.onShift })
-        viewModel.onIntent(TasksIntent.SelectAssignTarget(AssignTarget.Employee("mario")))
-        viewModel.onIntent(TasksIntent.SubmitForm)
+        assertEquals(listOf("mario", "carlos"), viewModel.state.value.rankedAssignees?.map { it.option.employee.id })
+        assertEquals(listOf(TaskLoad(), TaskLoad(inProgress = 1)), viewModel.state.value.rankedAssignees?.map { it.load })
+        viewModel.onIntent(TasksIntent.AssignTo("free", "mario"))
 
         assertEquals(TasksEffect.Done(TaskAction.ASSIGN, 204), viewModel.effects.first())
         assertEquals("mario", tasks.tasks.value.first { it.id == "free" }.assignedTo)
@@ -402,12 +401,126 @@ class TasksViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun anAssignmentThatFailsIsToldAndClosesTheList() = runTest {
+        val viewModel = viewModel(userId = "rita")
+        viewModel.onIntent(TasksIntent.OpenAssign("free"))
+        tasks.stepFailure = TaskError.NoConnection
+
+        viewModel.onIntent(TasksIntent.AssignTo("free", "mario"))
+
+        assertEquals(TasksEffect.Failed(TaskError.NoConnection), viewModel.effects.first())
+        assertNull(viewModel.state.value.form)
+        assertTrue(viewModel.state.value.board.listingOf("free")!!.task.isFree)
+    }
+
+    @Test
+    fun anAdministratorTakesAFreeTaskFromTheListOfPeople() = runTest {
+        val viewModel = viewModel(userId = "admin")
+        viewModel.onIntent(TasksIntent.OpenAssign("free"))
+
+        viewModel.onIntent(TasksIntent.Take("free"))
+
+        assertEquals(TasksEffect.Done(TaskAction.TAKE, 204), viewModel.effects.first())
+        assertEquals("admin", tasks.tasks.value.first { it.id == "free" }.assignedTo)
+        assertNull(viewModel.state.value.form)
+    }
+
+    // ---- The detail beside the list (redesign of 2026-12-26)
+
+    @Test
+    fun besideTheListAFreeTaskIsAssignedFromItsDetail() {
+        val viewModel = viewModel(userId = "rita")
+        viewModel.onIntent(TasksIntent.PlaceDetail(beside = true))
+        assertNull(viewModel.state.value.assignees)
+
+        viewModel.onIntent(TasksIntent.Open(TasksRequest.Assign("free")))
+        assertEquals("free", viewModel.state.value.openTaskId)
+        assertNull(viewModel.state.value.form)
+        assertEquals(2, viewModel.state.value.assignees?.size)
+
+        viewModel.onIntent(TasksIntent.OpenTask("doing"))
+        assertNull(viewModel.state.value.assignees)
+    }
+
+    @Test
+    fun aTaskThatStopsBeingFreeStopsReadingWhoCanTakeIt() {
+        val viewModel = viewModel(userId = "rita")
+        viewModel.onIntent(TasksIntent.PlaceDetail(beside = true))
+        viewModel.onIntent(TasksIntent.OpenTask("free"))
+
+        viewModel.onIntent(TasksIntent.AssignTo("free", "mario"))
+
+        assertEquals("free", viewModel.state.value.openTaskId)
+        assertNull(viewModel.state.value.assignees)
+    }
+
+    @Test
+    fun aTaskSomeoneHasIsReassignedInItsOwnWindow() {
+        val viewModel = viewModel(userId = "rita")
+        viewModel.onIntent(TasksIntent.PlaceDetail(beside = true))
+
+        viewModel.onIntent(TasksIntent.Open(TasksRequest.Assign("doing")))
+
+        assertIs<TaskForm.Assign>(viewModel.state.value.form)
+        assertEquals(2, viewModel.state.value.assignees?.size)
+    }
+
+    // The window is measured after "Inicio" asks for the assignment.
+    @Test
+    fun theAssignmentAskedBeforeMeasuringTheWindowMovesBesideTheList() {
+        val viewModel = viewModel(userId = "rita")
+        viewModel.onIntent(TasksIntent.Open(TasksRequest.Assign("free")))
+
+        viewModel.onIntent(TasksIntent.PlaceDetail(beside = true))
+
+        assertNull(viewModel.state.value.form)
+        assertEquals("free", viewModel.state.value.openTaskId)
+        assertEquals(2, viewModel.state.value.assignees?.size)
+    }
+
+    @Test
+    fun measuringTheWindowKeepsWhatAnotherScreenAskedFor() {
+        val viewModel = viewModel("admin")
+        viewModel.onIntent(TasksIntent.Open(TasksRequest.Detail("urgent")))
+        viewModel.onIntent(TasksIntent.PlaceDetail(beside = true))
+
+        tasks.tasks.value += urgent
+
+        assertEquals("urgent", viewModel.state.value.openTaskId)
+    }
+
+    @Test
+    fun reportingADamageKeepsTheDetailBesideTheList() {
+        val viewModel = viewModel()
+        viewModel.onIntent(TasksIntent.PlaceDetail(beside = true))
+        viewModel.onIntent(TasksIntent.OpenTask("free"))
+
+        viewModel.onIntent(TasksIntent.ReportDamage())
+
+        assertTrue(viewModel.state.value.isReporting)
+        assertEquals("free", viewModel.state.value.openTaskId)
+    }
+
+    @Test
+    fun theFilterStaysWhenItsLastTaskLeaves() {
+        tasks.tasks.value += cleaning("c1")
+        val viewModel = viewModel("admin")
+        viewModel.onIntent(TasksIntent.SelectKind(TaskKind.CLEANING))
+        assertEquals(1, viewModel.state.value.countOf(TaskKind.CLEANING))
+        assertEquals(3, viewModel.state.value.countOf(null))
+
+        tasks.tasks.value = tasks.tasks.value.filterNot { it.id == "c1" }
+
+        assertTrue(viewModel.state.value.groups.isEmpty())
+        assertTrue(viewModel.state.value.showsFilter)
+    }
+
+    @Test
     fun aTaskInProgressGivenToSomeoneElseGoesBackToPending() = runTest {
         val viewModel = viewModel(userId = "rita")
         viewModel.onIntent(TasksIntent.OpenAssign("doing"))
-        viewModel.onIntent(TasksIntent.SelectAssignTarget(AssignTarget.Employee("mario")))
 
-        viewModel.onIntent(TasksIntent.SubmitForm)
+        viewModel.onIntent(TasksIntent.AssignTo("doing", "mario"))
 
         assertEquals(TasksEffect.Done(TaskAction.ASSIGN, 305), viewModel.effects.first())
         val task = tasks.tasks.value.first { it.id == "doing" }
@@ -420,7 +533,7 @@ class TasksViewModelTest : MainDispatcherTest() {
     fun aProviderNeedsANameAndAPhone() {
         val viewModel = viewModel(userId = "rita")
         viewModel.onIntent(TasksIntent.OpenAssign("free"))
-        viewModel.onIntent(TasksIntent.SelectAssignTarget(AssignTarget.Provider))
+        viewModel.onIntent(TasksIntent.OpenProvider("free"))
 
         viewModel.onIntent(TasksIntent.SubmitForm)
         assertEquals(TaskError.BlankProviderName, viewModel.state.value.form?.error)
@@ -438,15 +551,15 @@ class TasksViewModelTest : MainDispatcherTest() {
     }
 
     @Test
-    fun givingAPendingTaskToWhoAlreadyHasItJustClosesTheForm() {
-        tasks.tasks.value = tasks.tasks.value.map { if (it.id == "free") it.copy(assignedTo = "carlos") else it }
+    fun aTaskIsLeftUnassignedWithOneTouch() = runTest {
         val viewModel = viewModel(userId = "rita")
-        viewModel.onIntent(TasksIntent.OpenAssign("free"))
+        viewModel.onIntent(TasksIntent.OpenAssign("doing"))
 
-        viewModel.onIntent(TasksIntent.SubmitForm)
+        viewModel.onIntent(TasksIntent.LeaveUnassigned("doing"))
 
+        assertEquals(TasksEffect.Done(TaskAction.ASSIGN, 305), viewModel.effects.first())
+        assertTrue(tasks.tasks.value.first { it.id == "doing" }.isFree)
         assertNull(viewModel.state.value.form)
-        assertTrue(tasks.steps.isEmpty())
     }
 
     @Test
@@ -721,7 +834,7 @@ class TasksViewModelTest : MainDispatcherTest() {
     fun receptionPutsACleaningFirstAndFiltersByKind() = runTest {
         tasks.tasks.value += cleaning("c1")
         val viewModel = viewModel("rita")
-        assertEquals(listOf(TaskKind.MAINTENANCE, TaskKind.CLEANING), viewModel.state.value.kinds)
+        assertEquals(listOf(TaskKind.CLEANING, TaskKind.MAINTENANCE), viewModel.state.value.kinds)
 
         viewModel.onIntent(TasksIntent.SelectKind(TaskKind.CLEANING))
         assertEquals(listOf("c1"), viewModel.state.value.groups.flatMap { it.second }.map { it.task.id })

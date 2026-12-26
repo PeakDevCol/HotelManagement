@@ -1343,7 +1343,9 @@
     <string name="task_group_mine">Mis tareas</string>
     <string name="task_group_unassigned">Sin asignar</string>
     <string name="task_group_others">Asignadas a otros</string>
-    <string name="task_unassigned">Sin asignar</string>
+    <string name="task_row_departure">Limpieza de salida</string>
+    <string name="task_detail">Detalle</string>
+    <string name="task_detail_empty">Toca una tarea para ver qué pasa y quién la tiene.</string>
     <string name="task_room_unknown">Habitación desconocida</string>
     <string name="tasks_report">Reportar daño</string>
     <string name="tasks_error">No se pudieron cargar las tareas</string>
@@ -1413,11 +1415,22 @@
     <string name="task_assign">Asignar</string>
     <string name="task_reassign">Reasignar</string>
     <string name="task_assign_title">Asignar la tarea</string>
-    <string name="task_assign_employees">Mantenimiento</string>
+    <string name="task_assign_room_title">Asignar la %1$d</string>
+    <string name="task_reassign_room_title">Reasignar la %1$d</string>
+    <string name="task_assign_to">Asignar a</string>
+    <string name="task_assign_you">Tú</string>
+    <string name="task_assign_has_it">La tiene ahora</string>
+    <string name="task_assign_provider_help">Con nombre y teléfono</string>
+    <string name="task_load_none">Sin tareas</string>
+    <string name="task_load_in_progress">%1$d en curso</string>
+    <plurals name="task_load_pending">
+        <item quantity="one">%1$d pendiente</item>
+        <item quantity="other">%1$d pendientes</item>
+    </plurals>
     <string name="task_assign_on_shift">En turno</string>
-    <string name="task_assign_no_employees">No hay empleados activos de mantenimiento.</string>
+    <string name="task_assign_no_employees">No hay empleados activos en esta área.</string>
     <string name="task_assign_provider">Proveedor externo</string>
-    <string name="task_assign_nobody">Dejarla sin asignar</string>
+    <string name="task_assign_nobody">Dejar sin asignar</string>
     <string name="task_assign_in_progress_hint">Está en curso: vuelve a pendiente en las manos nuevas.</string>
     <string name="task_assign_loading">Buscando quién está en turno…</string>
     <string name="task_provider_name">Nombre del proveedor</string>
@@ -1429,7 +1442,7 @@
     <string name="task_event_assigned_provider">Pasada al proveedor %2$s por %1$s</string>
     <string name="task_event_unassigned">Dejada sin asignar por %1$s</string>
     <string name="task_done_assign">Asignaste la tarea de la habitación %1$d</string>
-    <string name="task_error_invalid_assignee">Elige un empleado activo de mantenimiento</string>
+    <string name="task_error_invalid_assignee">Esa persona ya no puede recibir esta tarea. Elige otra.</string>
     <string name="task_error_blank_provider">Escribe el nombre del proveedor</string>
     <string name="task_error_provider_phone">Escribe un teléfono de 7 a 15 dígitos</string>
     <string name="task_late">Atrasada</string>
@@ -1459,7 +1472,6 @@
     <string name="task_block_info_open">Fuera de servicio desde el %1$s, sin fecha de fin. Nadie puede reservarla hasta que se levante el bloqueo.</string>
     <string name="task_block_days_open">desde el %1$s, sin fecha de fin</string>
     <string name="task_block_pending">Bloqueo pendiente</string>
-    <string name="task_blocked">Habitación bloqueada</string>
     <string name="task_block_request">Bloqueo pendiente desde el %1$s hasta el %2$s: hay noches ocupadas. Recepción mueve a los huéspedes y bloquea.</string>
     <string name="task_block_title">Bloquear la habitación</string>
     <string name="task_block_days">Desde el %1$s. Libre otra vez el %2$s.</string>

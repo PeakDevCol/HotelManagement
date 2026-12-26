@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.ui.designsystem.components
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
@@ -300,6 +303,62 @@ fun <T> SegmentedControl(
         }
     }
 }
+
+/**
+ * One filter of a list among a few kinds, across the whole width. The segments share it evenly
+ * when there is room for that; on a phone each takes what its label needs, and with large text the
+ * row scrolls instead of cutting them. The chosen one is raised, not only colored.
+ */
+@Composable
+fun <T> FilterSegments(
+    options: List<T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    label: @Composable (T) -> String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MajesticTheme.colors
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MajesticRadius.medium))
+            .background(colors.surfaceSunken),
+    ) {
+        val even = maxWidth >= FILTER_SEGMENT_EVEN_WIDTH * options.size * LocalDensity.current.fontScale
+        Row(
+            modifier = Modifier
+                .then(if (even) Modifier.fillMaxWidth() else Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth))
+                .padding(4.dp)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            options.forEach { option ->
+                val isSelected = option == selected
+                Box(
+                    modifier = Modifier
+                        .then(if (even) Modifier.weight(1f) else Modifier.widthIn(min = 72.dp))
+                        .heightIn(min = MajesticSizes.control)
+                        .then(if (isSelected) Modifier.shadow(1.dp, RoundedCornerShape(MajesticRadius.small)) else Modifier)
+                        .background(if (isSelected) colors.surfaceRaised else Color.Transparent, RoundedCornerShape(MajesticRadius.small))
+                        .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(option) })
+                        .padding(horizontal = MajesticSpacing.space3),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label(option),
+                        style = MajesticTheme.typography.label,
+                        color = if (isSelected) colors.ink else colors.inkMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** What a label as long as "Mantenimiento 12" needs, so the [FilterSegments] can be even. */
+private val FILTER_SEGMENT_EVEN_WIDTH = 152.dp
 
 /**
  * Filters a list or picks a quick value, like a destination or a suggested tip. The chosen chip

@@ -1,5 +1,11 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.domain.model.toEmployee
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskLoad
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskBoard
+import com.peakdevcol.project.hotelmanagement.domain.usecase.rankedBy
+import com.peakdevcol.project.hotelmanagement.domain.usecase.AssigneeOption
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
@@ -137,6 +143,23 @@ class TaskAssignmentUseCasesTest {
     @Test
     fun maintenanceDoesNotAssign() = runTest {
         assertEquals(TaskError.Changed, assign(userId = "carlos").invoke(damageTask("free"), AssignChoice.Employee("mario")).exceptionOrNull())
+    }
+
+    @Test
+    fun whoIsOnShiftAndFreeGoesFirstAndWhoIsNotOnShiftLast() {
+        val options = listOf("away", "busy", "waiting", "free").map { id -> AssigneeOption(technician(id, id).toEmployee(), onShift = id != "away") }
+        val board = TaskBoard(
+            tasks = listOf(
+                damageTask("t1", state = TaskState.IN_PROGRESS, assignedTo = "busy"),
+                damageTask("t2", assignedTo = "waiting"),
+                damageTask("t3"),
+            ).map { TaskListing(it, roomNumber = 305, assignedToName = null) },
+        )
+
+        val ranked = options.rankedBy(board)
+
+        assertEquals(listOf("free", "waiting", "busy", "away"), ranked.map { it.option.employee.id })
+        assertEquals(listOf(TaskLoad(), TaskLoad(pending = 1), TaskLoad(inProgress = 1), TaskLoad()), ranked.map { it.load })
     }
 
     @Test

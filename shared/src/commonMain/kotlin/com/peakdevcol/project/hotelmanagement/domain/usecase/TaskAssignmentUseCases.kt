@@ -10,7 +10,9 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskAction
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAlerts
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAssignee
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskBoard
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskLoad
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskProvider
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskStep
@@ -35,6 +37,18 @@ import kotlin.time.Instant
 
 /** Who a task can go to, with whether they have an entry marked now (RF-ASI-09). */
 data class AssigneeOption(val employee: Employee, val onShift: Boolean)
+
+/** An [option] with the tasks they already have. */
+data class RankedAssignee(val option: AssigneeOption, val load: TaskLoad)
+
+/**
+ * RF-TAR-02 with the redesign of 2026-12-26: first who is on shift and free, then who is on shift
+ * with fewer tasks, and at the end who is not on shift. It counts on the tasks of [board], so it
+ * reads nothing else (RNF-12).
+ */
+fun List<AssigneeOption>.rankedBy(board: TaskBoard): List<RankedAssignee> =
+    map { RankedAssignee(it, board.loadOf(it.employee.id)) }
+        .sortedWith(compareBy({ !it.option.onShift }, { it.load.total }, { it.load.inProgress }, { it.option.employee.fullName.lowercase() }))
 
 /**
  * RF-TAR-02 with decision 1A of the second PR of M14: the active basic employees of the area of the

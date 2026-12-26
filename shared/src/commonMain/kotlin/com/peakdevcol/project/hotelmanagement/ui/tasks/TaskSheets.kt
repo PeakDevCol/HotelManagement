@@ -1,5 +1,19 @@
 package com.peakdevcol.project.hotelmanagement.ui.tasks
 
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.initialsOf
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Avatar
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SectionCard
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SheetHeaderExtras
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SheetHeader
+import com.peakdevcol.project.hotelmanagement.domain.usecase.RankedAssignee
+import com.peakdevcol.project.hotelmanagement.resources.task_assign_provider_help
+import com.peakdevcol.project.hotelmanagement.resources.task_assign_has_it
+import com.peakdevcol.project.hotelmanagement.resources.task_assign_you
+import com.peakdevcol.project.hotelmanagement.resources.task_reassign_room_title
+import com.peakdevcol.project.hotelmanagement.resources.task_assign_room_title
+import com.peakdevcol.project.hotelmanagement.resources.task_assign_to
+import com.peakdevcol.project.hotelmanagement.resources.task_detail_empty
+import com.peakdevcol.project.hotelmanagement.resources.task_detail
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -87,8 +101,6 @@ import com.peakdevcol.project.hotelmanagement.resources.task_assign_in_progress_
 import com.peakdevcol.project.hotelmanagement.resources.task_assign_nobody
 import com.peakdevcol.project.hotelmanagement.resources.task_assign_provider
 import com.peakdevcol.project.hotelmanagement.resources.task_assign_no_employees
-import com.peakdevcol.project.hotelmanagement.resources.task_assign_on_shift
-import com.peakdevcol.project.hotelmanagement.resources.task_assign_employees
 import com.peakdevcol.project.hotelmanagement.resources.task_assign_title
 import com.peakdevcol.project.hotelmanagement.resources.task_reassign
 import com.peakdevcol.project.hotelmanagement.resources.task_assign
@@ -159,10 +171,32 @@ internal fun TaskDetailSheet(listing: TaskListing, state: TasksState, onIntent: 
     TaskSheet(
         title = listing.roomLabel(),
         subtitle = listing.title(),
+        header = listing.headerExtras(),
         onDismiss = { onIntent(TasksIntent.CloseTask) },
         asDialog = LocalWideWindow.current,
     ) {
         TaskDetailFields(listing = listing, state = state, onIntent = onIntent)
+    }
+}
+
+private fun TaskListing.headerExtras() = SheetHeaderExtras(badge = { TaskPriorityBadge(task.priority) })
+
+/** The detail beside the list, or what to do to see one. A free task is assigned right below it (RF-TAR-02). */
+@Composable
+internal fun TaskDetailPane(state: TasksState, onIntent: (TasksIntent) -> Unit) {
+    val listing = state.openTask
+    SectionLabel(text = stringResource(Res.string.task_detail), modifier = Modifier.padding(top = MajesticSpacing.space2))
+    SectionCard {
+        if (listing == null) {
+            Text(text = stringResource(Res.string.task_detail_empty), style = MajesticTheme.typography.body, color = MajesticTheme.colors.inkMuted)
+        } else {
+            SheetHeader(title = listing.roomLabel(), subtitle = listing.title(), extras = listing.headerExtras())
+            TaskDetailFields(listing = listing, state = state, onIntent = onIntent)
+        }
+    }
+    if (listing != null && state.assignsBeside(listing)) {
+        SectionLabel(text = stringResource(Res.string.task_assign_to), modifier = Modifier.padding(top = MajesticSpacing.space2))
+        AssigneeList(listing = listing, state = state, onIntent = onIntent)
     }
 }
 
@@ -174,7 +208,6 @@ fun TaskDetailFields(listing: TaskListing, state: TasksState, onIntent: (TasksIn
     val typography = MajesticTheme.typography
     val task = listing.task
     FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
-        TaskPriorityBadge(task.priority)
         TaskStateBadge(task.state)
         if (state.board.arrivesToday(task)) TaskArrivalBadge()
         if (state.isLate(listing)) TaskLateBadge()
@@ -294,6 +327,7 @@ private fun TaskListing.origin(today: CalendarDate?): String {
 /** The changes [TaskAction] allows now, the main one first and largest. */
 @Composable
 private fun TaskActions(listing: TaskListing, state: TasksState, onIntent: (TasksIntent) -> Unit) {
+    val assignsBeside = state.assignsBeside(listing)
     val actions = state.actionsOf(listing)
     val taskId = listing.task.id
     val working = state.workingTaskId == taskId
@@ -305,18 +339,23 @@ private fun TaskActions(listing: TaskListing, state: TasksState, onIntent: (Task
     }
     actions.forEach { action ->
         when (action) {
+            // The list below the detail already takes it or assigns it.
+            TaskAction.ASSIGN if assignsBeside -> Unit
+            TaskAction.TAKE if assignsBeside && !isCleaning -> Unit
             // RF-LIM-03: a cleaning starts in one touch; it can still be taken to be started later.
             TaskAction.TAKE -> Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
                 if (isCleaning) {
                     MainActionButton(stringResource(Res.string.task_begin), MajesticIcons.timelapse, working) { onIntent(TasksIntent.Begin(taskId)) }
                     Text(text = stringResource(Res.string.task_begin_hint), style = typography.caption, color = colors.inkMuted)
-                    MajesticButton(
-                        text = stringResource(Res.string.task_take_for_later),
-                        onClick = { onIntent(TasksIntent.Take(taskId)) },
-                        style = ButtonStyle.Text,
-                        icon = MajesticIcons.person,
-                        enabled = !working,
-                    )
+                    if (!assignsBeside) {
+                        MajesticButton(
+                            text = stringResource(Res.string.task_take_for_later),
+                            onClick = { onIntent(TasksIntent.Take(taskId)) },
+                            style = ButtonStyle.Text,
+                            icon = MajesticIcons.person,
+                            enabled = !working,
+                        )
+                    }
                 } else {
                     MainActionButton(stringResource(Res.string.task_take), MajesticIcons.person, working) { onIntent(TasksIntent.Take(taskId)) }
                     Text(text = stringResource(Res.string.task_take_hint), style = typography.caption, color = colors.inkMuted)
@@ -468,24 +507,31 @@ private fun TaskHistoryList(state: TasksState) {
 
 @Composable
 internal fun TaskFormSheet(form: TaskForm, state: TasksState, onIntent: (TasksIntent) -> Unit) {
-    val title = when (form) {
-        is TaskForm.Return -> Res.string.task_return_title
-        is TaskForm.Finish -> Res.string.task_finish_title
-        is TaskForm.Cancel -> Res.string.task_cancel_title
-        is TaskForm.Assign -> Res.string.task_assign_title
-        is TaskForm.Block -> Res.string.task_block_title
-        is TaskForm.ExtendBlock -> Res.string.task_extend_title
-        is TaskForm.Unblock -> Res.string.task_unblock_title
-        is TaskForm.NotDone -> Res.string.task_not_done_title
-    }
+    val listing = state.board.listingOf(form.taskId)
     TaskSheet(
-        title = stringResource(title),
-        subtitle = state.board.listingOf(form.taskId)?.roomLabel(),
+        title = form.title(listing),
+        subtitle = if (form is TaskForm.Assign) listing?.let { listOf(it.title(), it.task.description).filter(String::isNotBlank).distinct().joinToString(" · ") } else listing?.roomLabel(),
         onDismiss = { onIntent(TasksIntent.DismissForm) },
         asDialog = LocalWideWindow.current,
     ) {
         TaskFormFields(form = form, state = state, onIntent = onIntent)
     }
+}
+
+@Composable
+private fun TaskForm.title(listing: TaskListing?): String = when (this) {
+    is TaskForm.Return -> stringResource(Res.string.task_return_title)
+    is TaskForm.Finish -> stringResource(Res.string.task_finish_title)
+    is TaskForm.Cancel -> stringResource(Res.string.task_cancel_title)
+    is TaskForm.Assign -> when (val number = listing?.roomNumber) {
+        null -> stringResource(Res.string.task_assign_title)
+        else -> stringResource(if (listing.task.isFree) Res.string.task_assign_room_title else Res.string.task_reassign_room_title, number)
+    }
+    is TaskForm.Provider -> stringResource(Res.string.task_assign_provider)
+    is TaskForm.Block -> stringResource(Res.string.task_block_title)
+    is TaskForm.ExtendBlock -> stringResource(Res.string.task_extend_title)
+    is TaskForm.Unblock -> stringResource(Res.string.task_unblock_title)
+    is TaskForm.NotDone -> stringResource(Res.string.task_not_done_title)
 }
 
 /** Decision 5A, RF-MAN-05 and RF-TAR-06: what each change asks for before it is made. */
@@ -503,7 +549,8 @@ fun TaskFormFields(form: TaskForm, state: TasksState, onIntent: (TasksIntent) ->
             modifier = Modifier.fillMaxWidth(),
         )
         is TaskForm.Finish -> FinishFields(form, state.board.listingOf(form.taskId)?.room, onIntent)
-        is TaskForm.Assign -> AssignFields(form, state, onIntent)
+        is TaskForm.Assign -> state.board.listingOf(form.taskId)?.let { AssignFields(it, state, onIntent) }
+        is TaskForm.Provider -> ProviderFields(form, onIntent)
         is TaskForm.Block -> BlockFields(form, onIntent)
         is TaskForm.ExtendBlock -> ExtendBlockFields(form, state, onIntent)
         is TaskForm.Unblock -> Text(text = stringResource(Res.string.task_unblock_message), style = MajesticTheme.typography.body, color = MajesticTheme.colors.ink)
@@ -519,11 +566,13 @@ fun TaskFormFields(form: TaskForm, state: TasksState, onIntent: (TasksIntent) ->
             modifier = Modifier.fillMaxWidth(),
         )
     }
+    // RF-TAR-02: one touch on someone assigns, so there is nothing to confirm.
+    if (form is TaskForm.Assign) return
     val confirm = when (form) {
         is TaskForm.Return -> Res.string.task_return
         is TaskForm.Finish -> Res.string.task_finish
         is TaskForm.Cancel -> Res.string.task_cancel
-        is TaskForm.Assign -> Res.string.task_assign
+        is TaskForm.Assign, is TaskForm.Provider -> Res.string.task_assign
         is TaskForm.Block -> Res.string.task_block
         is TaskForm.ExtendBlock -> Res.string.task_extend_block
         is TaskForm.Unblock -> Res.string.task_unblock
@@ -710,85 +759,110 @@ private fun TakenNights(taken: List<TakenNight>) {
     }
 }
 
+/** RF-TAR-02: who the task can go to. A task in progress says first what giving it to someone else does (decision 2A of the second PR of M14). */
+@Composable
+private fun AssignFields(listing: TaskListing, state: TasksState, onIntent: (TasksIntent) -> Unit) {
+    if (listing.task.state == TaskState.IN_PROGRESS) Banner(tone = BannerTone.Info, message = stringResource(Res.string.task_assign_in_progress_hint))
+    SectionLabel(text = stringResource(listing.task.kind.label()))
+    AssigneeList(listing = listing, state = state, onIntent = onIntent)
+}
+
 /**
- * RF-TAR-02 and RF-MAN-04 with decisions 1A to 3A of the second PR of M14: the employees of
- * maintenance, the ones on shift first; a provider with name and phone; or nobody, when someone has it.
+ * RF-TAR-02 with the redesign of 2026-12-26: one touch gives the task to someone, the best one
+ * first. An administrator can also take a free one, and a provider needs its data (RF-MAN-04).
  */
 @Composable
-private fun AssignFields(form: TaskForm.Assign, state: TasksState, onIntent: (TasksIntent) -> Unit) {
-    val colors = MajesticTheme.colors
-    val typography = MajesticTheme.typography
-    val task = state.board.listingOf(form.taskId)?.task
-    if (task?.state == TaskState.IN_PROGRESS) {
-        Text(text = stringResource(Res.string.task_assign_in_progress_hint), style = typography.body, color = colors.inkMuted)
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
-        SectionLabel(text = stringResource(Res.string.task_assign_employees))
-        val assignees = state.assignees
+private fun AssigneeList(listing: TaskListing, state: TasksState, onIntent: (TasksIntent) -> Unit) {
+    val task = listing.task
+    val enabled = state.workingTaskId == null
+    val viewer = state.board.user
+    val canTake = viewer != null && TaskAction.TAKE in state.actionsOf(listing)
+    val people = state.rankedAssignees
+    // The best one is the main action, unless the task already has someone.
+    val best = people?.firstOrNull()?.takeIf { it.option.onShift && task.isFree }
+    ListGroup {
+        if (canTake) {
+            ListRow(
+                title = stringResource(Res.string.task_assign_you),
+                subtitle = viewer.fullName,
+                leading = { Avatar(initials = initialsOf(viewer.fullName)) },
+                trailing = { MajesticButton(text = stringResource(Res.string.task_take), onClick = { onIntent(TasksIntent.Take(task.id)) }, style = ButtonStyle.Tonal, enabled = enabled) },
+            )
+            ListDivider()
+        }
         when {
-            assignees == null -> Text(text = stringResource(Res.string.task_assign_loading), style = typography.caption, color = colors.inkMuted)
-            assignees.isEmpty() -> Text(text = stringResource(Res.string.task_assign_no_employees), style = typography.caption, color = colors.inkMuted)
-            else -> ListGroup {
-                assignees.forEachIndexed { index, option ->
-                    if (index > 0) ListDivider()
-                    ChoiceRow(
-                        title = option.employee.fullName,
-                        subtitle = stringResource(Res.string.task_assign_on_shift).takeIf { option.onShift },
-                        selected = form.target == AssignTarget.Employee(option.employee.id),
-                        onClick = { onIntent(TasksIntent.SelectAssignTarget(AssignTarget.Employee(option.employee.id))) },
-                    )
-                }
+            people == null -> AssigneeNote(stringResource(Res.string.task_assign_loading))
+            people.isEmpty() -> AssigneeNote(stringResource(Res.string.task_assign_no_employees))
+            else -> people.forEachIndexed { index, person ->
+                if (index > 0) ListDivider()
+                AssigneeRow(
+                    person = person,
+                    hasIt = person.option.employee.id == task.assignedTo,
+                    style = if (person == best) ButtonStyle.Primary else ButtonStyle.Tonal,
+                    enabled = enabled,
+                    onAssign = { onIntent(TasksIntent.AssignTo(task.id, person.option.employee.id)) },
+                )
             }
         }
-        if (form.error == TaskError.InvalidAssignee) {
-            Text(text = stringResource(TaskError.InvalidAssignee.message()), style = typography.caption, color = colors.danger)
-        }
-    }
-    ListGroup {
-        ChoiceRow(
+        ListDivider()
+        ListRow(
             title = stringResource(Res.string.task_assign_provider),
-            selected = form.target == AssignTarget.Provider,
-            onClick = { onIntent(TasksIntent.SelectAssignTarget(AssignTarget.Provider)) },
+            subtitle = stringResource(Res.string.task_assign_provider_help),
+            leading = { Avatar(icon = MajesticIcons.maintenance) },
+            trailing = { MajesticIcon(icon = MajesticIcons.chevronRight, contentDescription = null, tint = MajesticTheme.colors.inkMuted) },
+            onClick = { onIntent(TasksIntent.OpenProvider(task.id)) }.takeIf { enabled },
         )
-        if (task?.isFree == false) {
+        if (!task.isFree) {
             ListDivider()
-            ChoiceRow(
+            ListRow(
                 title = stringResource(Res.string.task_assign_nobody),
-                selected = form.target == AssignTarget.Nobody,
-                onClick = { onIntent(TasksIntent.SelectAssignTarget(AssignTarget.Nobody)) },
+                leading = { Avatar(icon = MajesticIcons.remove) },
+                onClick = { onIntent(TasksIntent.LeaveUnassigned(task.id)) }.takeIf { enabled },
             )
         }
     }
-    if (form.target == AssignTarget.Provider) {
-        MajesticTextField(
-            value = form.providerName,
-            onValueChange = { onIntent(TasksIntent.ProviderNameChange(it)) },
-            label = stringResource(Res.string.task_provider_name),
-            error = form.error.takeIf { it == TaskError.BlankProviderName }?.let { stringResource(it.message()) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        MajesticTextField(
-            value = form.providerPhone,
-            onValueChange = { onIntent(TasksIntent.ProviderPhoneChange(it)) },
-            label = stringResource(Res.string.task_provider_phone),
-            error = form.error.takeIf { it == TaskError.InvalidProviderPhone }?.let { stringResource(it.message()) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
 }
 
-/** One option of the assignment, with a check on the chosen one so it is never told by color alone. */
 @Composable
-private fun ChoiceRow(title: String, selected: Boolean, onClick: () -> Unit, subtitle: String? = null) {
-    val colors = MajesticTheme.colors
+private fun AssigneeRow(person: RankedAssignee, hasIt: Boolean, style: ButtonStyle, enabled: Boolean, onAssign: () -> Unit) {
+    val name = person.option.employee.fullName
     ListRow(
-        title = title,
-        subtitle = subtitle,
-        onClick = onClick,
+        title = name,
+        subtitle = if (hasIt) stringResource(Res.string.task_assign_has_it) else person.supporting(),
+        subtitleMaxLines = 2,
+        leading = { Avatar(initials = initialsOf(name)) },
         trailing = {
-            if (selected) MajesticIcon(icon = MajesticIcons.checkCircle, contentDescription = null, tint = colors.primary)
+            if (hasIt) {
+                MajesticIcon(icon = MajesticIcons.checkCircle, contentDescription = null, tint = MajesticTheme.colors.primary)
+            } else {
+                MajesticButton(text = stringResource(Res.string.task_assign), onClick = onAssign, style = style, enabled = enabled)
+            }
         },
+    )
+}
+
+@Composable
+private fun AssigneeNote(text: String) {
+    Text(text = text, style = MajesticTheme.typography.body, color = MajesticTheme.colors.inkMuted, modifier = Modifier.padding(MajesticSpacing.space4))
+}
+
+/** RF-MAN-04: a provider has no account, so the task keeps their name and phone. */
+@Composable
+private fun ProviderFields(form: TaskForm.Provider, onIntent: (TasksIntent) -> Unit) {
+    MajesticTextField(
+        value = form.name,
+        onValueChange = { onIntent(TasksIntent.ProviderNameChange(it)) },
+        label = stringResource(Res.string.task_provider_name),
+        error = form.error.takeIf { it == TaskError.BlankProviderName }?.let { stringResource(it.message()) },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    MajesticTextField(
+        value = form.phone,
+        onValueChange = { onIntent(TasksIntent.ProviderPhoneChange(it)) },
+        label = stringResource(Res.string.task_provider_phone),
+        error = form.error.takeIf { it == TaskError.InvalidProviderPhone }?.let { stringResource(it.message()) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+        modifier = Modifier.fillMaxWidth(),
     )
 }
