@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.fakes.roomActivity
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
@@ -22,7 +23,6 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveRoomTypeUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveRoomUseCase
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
-import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTypeRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeTaxRepository
@@ -220,7 +220,7 @@ class RoomUseCasesTest {
 
     // ---- RF-HAB-04: the board
 
-    private fun board(userId: String) = ObserveRoomBoardUseCase(FakeAuthRepository(userId = userId), users, users, rooms, types, FakeReservationRepository(), FakeRoomBlockRepository(), FakeSettingsRepository())
+    private fun board(userId: String) = ObserveRoomBoardUseCase(FakeAuthRepository(userId = userId), users, users, rooms, types, roomActivity(), FakeRoomBlockRepository(), FakeSettingsRepository())
 
     @Test
     fun everyEmployeeSeesTheActiveRoomsByFloorAndNumberWithTheirType() = runTest {

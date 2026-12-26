@@ -3,6 +3,7 @@ package com.peakdevcol.project.hotelmanagement.ui.main
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import com.peakdevcol.project.hotelmanagement.domain.model.AppSection
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StayOpening
 import kotlinx.serialization.Serializable
 
 /** RF-EMP-08: the panel of the administrators (decision 1A of 2026-12-10). */
@@ -43,7 +44,14 @@ data class CheckInRoute(val reservationId: String)
 
 /** Decision 2A of M12: a stay in the hotel, with its payments and its check-out. */
 @Serializable
-data class StayRoute(val reservationId: String, val chargeArrival: Boolean = false)
+data class StayRoute(val reservationId: String, val chargeArrival: Boolean = false, val checkOut: Boolean = false) {
+    val opening: StayOpening
+        get() = when {
+            chargeArrival -> StayOpening.ARRIVAL_CHARGE
+            checkOut -> StayOpening.CHECK_OUT
+            else -> StayOpening.DETAIL
+        }
+}
 
 /** RF-RES-05: the screen of a new reservation, changing this one. */
 @Serializable

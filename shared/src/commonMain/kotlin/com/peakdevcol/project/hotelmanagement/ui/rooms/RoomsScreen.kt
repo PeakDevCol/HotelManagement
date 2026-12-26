@@ -1,30 +1,41 @@
 package com.peakdevcol.project.hotelmanagement.ui.rooms
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.peakdevcol.project.hotelmanagement.domain.model.BoardRoom
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
+import com.peakdevcol.project.hotelmanagement.domain.model.nextStepOn
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.cancel
 import com.peakdevcol.project.hotelmanagement.resources.error_check_connection
 import com.peakdevcol.project.hotelmanagement.resources.nav_rooms
 import com.peakdevcol.project.hotelmanagement.resources.retry
 import com.peakdevcol.project.hotelmanagement.resources.rooms_add
+import com.peakdevcol.project.hotelmanagement.resources.rooms_clean_pending_message
+import com.peakdevcol.project.hotelmanagement.resources.rooms_clean_pending_title
 import com.peakdevcol.project.hotelmanagement.resources.rooms_create_type
+import com.peakdevcol.project.hotelmanagement.resources.rooms_detail
 import com.peakdevcol.project.hotelmanagement.resources.rooms_empty_admin_message
 import com.peakdevcol.project.hotelmanagement.resources.rooms_empty_filter_message
 import com.peakdevcol.project.hotelmanagement.resources.rooms_empty_filter_title
@@ -34,42 +45,38 @@ import com.peakdevcol.project.hotelmanagement.resources.rooms_error
 import com.peakdevcol.project.hotelmanagement.resources.rooms_filter_all
 import com.peakdevcol.project.hotelmanagement.resources.rooms_floor
 import com.peakdevcol.project.hotelmanagement.resources.rooms_inactive_title
+import com.peakdevcol.project.hotelmanagement.resources.rooms_mark_clean
 import com.peakdevcol.project.hotelmanagement.resources.rooms_marked_clean
 import com.peakdevcol.project.hotelmanagement.resources.rooms_marked_dirty
 import com.peakdevcol.project.hotelmanagement.resources.rooms_no_types_message
 import com.peakdevcol.project.hotelmanagement.resources.rooms_no_types_title
+import com.peakdevcol.project.hotelmanagement.resources.rooms_occupied_of
 import com.peakdevcol.project.hotelmanagement.resources.rooms_types
-import com.peakdevcol.project.hotelmanagement.resources.rooms_types_hint
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ConfirmDialog
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.EmptyState
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListGroup
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListRow
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticFloatingActionButton
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticIcon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticOverflowMenu
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTopBar
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MenuAction
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomDetailTone
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomTile
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomTileMinWidth
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomTileBesideDetailMinWidth
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ScrollingChipRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SectionLabel
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSizes
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
+import com.peakdevcol.project.hotelmanagement.ui.lostitems.RegisterLostItemSheet
 import com.peakdevcol.project.hotelmanagement.ui.main.AppMessagesHost
 import com.peakdevcol.project.hotelmanagement.ui.main.LocalAppMessages
-import com.peakdevcol.project.hotelmanagement.ui.main.LocalWideWindow
-import org.jetbrains.compose.resources.getString
-import org.jetbrains.compose.resources.stringResource
 import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageSheet
-import com.peakdevcol.project.hotelmanagement.ui.lostitems.RegisterLostItemSheet
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
-import com.peakdevcol.project.hotelmanagement.resources.rooms_clean_pending_title
-import com.peakdevcol.project.hotelmanagement.resources.rooms_clean_pending_message
-import com.peakdevcol.project.hotelmanagement.resources.rooms_mark_clean
-import com.peakdevcol.project.hotelmanagement.resources.cancel
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ConfirmDialog
 
 /**
  * RF-HAB-04: the board of the rooms, live, by floor. [onBack] is the arrow back to "Más", when the
@@ -79,7 +86,10 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Confirm
 fun RoomsScreen(
     onTypesClick: () -> Unit,
     onOpenStay: (reservationId: String) -> Unit,
+    onCheckOut: (reservationId: String) -> Unit,
+    onCheckIn: (reservationId: String) -> Unit,
     onWalkIn: (roomId: String) -> Unit,
+    onOpenTask: (taskId: String) -> Unit,
     onOpenHistory: (roomId: String) -> Unit,
     onBack: (() -> Unit)? = null,
     viewModel: RoomsViewModel = koinViewModel(),
@@ -92,6 +102,9 @@ fun RoomsScreen(
             when (effect) {
                 RoomsEffect.NavigateToRoomTypes -> onTypesClick()
                 is RoomsEffect.NavigateToStay -> onOpenStay(effect.reservationId)
+                is RoomsEffect.NavigateToCheckOut -> onCheckOut(effect.reservationId)
+                is RoomsEffect.NavigateToCheckIn -> onCheckIn(effect.reservationId)
+                is RoomsEffect.NavigateToTask -> onOpenTask(effect.taskId)
                 is RoomsEffect.NavigateToWalkIn -> onWalkIn(effect.roomId)
                 is RoomsEffect.NavigateToHistory -> onOpenHistory(effect.roomId)
                 is RoomsEffect.Marked -> {
@@ -108,41 +121,43 @@ fun RoomsScreen(
     state.lostItemRoomNumber?.let { number -> RegisterLostItemSheet(roomNumber = number, onClose = { viewModel.onIntent(RoomsIntent.CloseLostItem) }) }
 }
 
+/** From [MajesticSizes.twoColumnsWidth] on, the detail goes beside the board; with less room, over it. */
 @Composable
 fun RoomsContent(state: RoomsState, onIntent: (RoomsIntent) -> Unit, onBack: (() -> Unit)? = null) {
-    val wide = LocalWideWindow.current
-    Scaffold(
-        topBar = {
-            MajesticTopBar(title = stringResource(Res.string.nav_rooms), onBack = onBack) {
-                if (wide && state.canAddRooms) {
-                    MajesticButton(
-                        text = stringResource(Res.string.rooms_add),
-                        onClick = { onIntent(RoomsIntent.AddRoom) },
-                        icon = MajesticIcons.add,
-                        modifier = Modifier.padding(end = MajesticSpacing.space3),
-                    )
-                }
-            }
-        },
-        floatingActionButton = {
-            if (!wide && state.canAddRooms) {
-                MajesticFloatingActionButton(text = stringResource(Res.string.rooms_add), icon = MajesticIcons.add, onClick = { onIntent(RoomsIntent.AddRoom) })
-            }
-        },
-        snackbarHost = { AppMessagesHost() },
-        containerColor = MajesticTheme.colors.surface,
-    ) { padding ->
-        RoomsBoard(
-            state = state,
-            onIntent = onIntent,
-            // Room for the floating button, so it never covers the last room.
-            bottomClearance = if (!wide && state.canAddRooms) MajesticSizes.floatingActionButtonClearance else MajesticSpacing.space4,
-            modifier = Modifier.padding(padding),
-        )
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val detailBeside = maxWidth >= MajesticSizes.twoColumnsWidth
+        LaunchedEffect(detailBeside) { onIntent(RoomsIntent.PlaceDetail(beside = detailBeside)) }
+        Scaffold(
+            topBar = { RoomsTopBar(state = state, showsSummary = detailBeside, onIntent = onIntent, onBack = onBack) },
+            snackbarHost = { AppMessagesHost() },
+            containerColor = MajesticTheme.colors.surface,
+        ) { padding ->
+            RoomsBoard(state = state, detailBeside = detailBeside, onIntent = onIntent, modifier = Modifier.padding(padding))
+        }
+        if (!detailBeside) state.openRoom?.let { room -> RoomDetailSheet(room = room, state = state, onIntent = onIntent) }
     }
-    state.openRoom?.let { room -> RoomDetailSheet(room = room, state = state, onIntent = onIntent) }
     state.form?.let { form -> RoomFormSheet(form = form, state = state, onIntent = onIntent) }
     if (state.confirmingCleanRoomId != null) ConfirmCleanDialog(onIntent)
+}
+
+/** What sets the hotel up is used little, so it goes in the menu, only for the administrators (RF-HAB-01 and RF-HAB-02). */
+@Composable
+private fun RoomsTopBar(state: RoomsState, showsSummary: Boolean, onIntent: (RoomsIntent) -> Unit, onBack: (() -> Unit)?) {
+    val board = state.board
+    MajesticTopBar(
+        title = stringResource(Res.string.nav_rooms),
+        subtitle = if (showsSummary && board.rooms.isNotEmpty()) pluralStringResource(Res.plurals.rooms_occupied_of, board.occupiedCount, board.occupiedCount, board.rooms.size) else null,
+        onBack = onBack,
+    ) {
+        if (board.canManage) {
+            MajesticOverflowMenu(
+                actions = listOfNotNull(
+                    MenuAction(text = stringResource(Res.string.rooms_add), icon = MajesticIcons.add, onClick = { onIntent(RoomsIntent.AddRoom) }).takeIf { state.canAddRooms },
+                    MenuAction(text = stringResource(Res.string.rooms_types), icon = MajesticIcons.category, onClick = { onIntent(RoomsIntent.ManageTypes) }),
+                ),
+            )
+        }
+    }
 }
 
 // Item 1 of the review of 2026-12-21: the pending cleaning is cancelled with the reason the history keeps.
@@ -159,7 +174,7 @@ private fun ConfirmCleanDialog(onIntent: (RoomsIntent) -> Unit) {
 }
 
 @Composable
-private fun RoomsBoard(state: RoomsState, onIntent: (RoomsIntent) -> Unit, bottomClearance: Dp, modifier: Modifier = Modifier) {
+private fun RoomsBoard(state: RoomsState, detailBeside: Boolean, onIntent: (RoomsIntent) -> Unit, modifier: Modifier = Modifier) {
     when {
         state.isLoading -> MajesticLoading(modifier)
         state.loadFailed -> EmptyState(
@@ -170,22 +185,48 @@ private fun RoomsBoard(state: RoomsState, onIntent: (RoomsIntent) -> Unit, botto
             onAction = { onIntent(RoomsIntent.Retry) },
             modifier = modifier,
         )
-        else -> LazyVerticalGrid(
-            columns = GridCells.Adaptive(RoomTileMinWidth),
-            modifier = modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = MajesticSpacing.space4, end = MajesticSpacing.space4, top = MajesticSpacing.space2, bottom = bottomClearance),
-            horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
-            verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
-        ) {
-            if (state.board.canManage) wholeRow("setup") { RoomSetup(onIntent) }
-            if (state.board.rooms.isEmpty()) {
-                wholeRow("empty") { EmptyBoard(state, onIntent) }
-            } else {
-                wholeRow("filters") { RoomFilters(state, onIntent) }
-                activeRooms(state, onIntent)
+        detailBeside && state.board.rooms.isNotEmpty() -> BoardWithDetail(state, onIntent, modifier)
+        else -> RoomGrid(state = state, showsFilters = true, onIntent = onIntent, modifier = modifier)
+    }
+}
+
+@Composable
+private fun BoardWithDetail(state: RoomsState, onIntent: (RoomsIntent) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxSize()) {
+        RoomFilters(state, onIntent, modifier = Modifier.padding(horizontal = MajesticSpacing.space4, vertical = MajesticSpacing.space2))
+        Row(modifier = Modifier.weight(1f)) {
+            RoomGrid(state = state, showsFilters = false, onIntent = onIntent, modifier = Modifier.weight(1f))
+            Column(
+                modifier = Modifier
+                    .width(MajesticSizes.listPane)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(end = MajesticSpacing.space4, top = MajesticSpacing.space2, bottom = MajesticSpacing.space4),
+                verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
+            ) {
+                FloorTitle(stringResource(Res.string.rooms_detail))
+                RoomDetailCard(room = state.openRoom, state = state, onIntent = onIntent)
             }
-            inactiveRooms(state, onIntent)
         }
+    }
+}
+
+@Composable
+private fun RoomGrid(state: RoomsState, showsFilters: Boolean, onIntent: (RoomsIntent) -> Unit, modifier: Modifier = Modifier) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(if (showsFilters) RoomTileMinWidth else RoomTileBesideDetailMinWidth),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = MajesticSpacing.space4, vertical = MajesticSpacing.space2),
+        horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
+        verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
+    ) {
+        if (state.board.rooms.isEmpty()) {
+            wholeRow("empty") { EmptyBoard(state, onIntent) }
+        } else {
+            if (showsFilters) wholeRow("filters") { RoomFilters(state, onIntent) }
+            activeRooms(state, onIntent)
+        }
+        inactiveRooms(state, onIntent)
     }
 }
 
@@ -206,7 +247,7 @@ private fun LazyGridScope.activeRooms(state: RoomsState, onIntent: (RoomsIntent)
     // Prefixed, so a room id never takes the key of a heading.
     floors.forEach { floor ->
         wholeRow("floor-${floor.floor}") { FloorTitle(stringResource(Res.string.rooms_floor, floor.floor)) }
-        items(floor.rooms, key = { "room-${it.room.id}" }) { room -> BoardRoomTile(room = room, showsGuests = state.board.canReceiveGuests, onIntent = onIntent) }
+        items(floor.rooms, key = { "room-${it.room.id}" }) { room -> BoardRoomTile(room = room, state = state, onIntent = onIntent) }
     }
 }
 
@@ -215,7 +256,7 @@ private fun LazyGridScope.inactiveRooms(state: RoomsState, onIntent: (RoomsInten
     val inactive = state.board.inactiveRooms
     if (inactive.isEmpty() || state.filter != null) return
     wholeRow("inactive") { FloorTitle(stringResource(Res.string.rooms_inactive_title)) }
-    items(inactive, key = { "inactive-${it.room.id}" }) { room -> BoardRoomTile(room = room, showsGuests = state.board.canReceiveGuests, onIntent = onIntent) }
+    items(inactive, key = { "inactive-${it.room.id}" }) { room -> BoardRoomTile(room = room, state = state, onIntent = onIntent) }
 }
 
 @Composable
@@ -224,37 +265,26 @@ private fun FloorTitle(text: String) {
 }
 
 @Composable
-private fun BoardRoomTile(room: BoardRoom, showsGuests: Boolean, onIntent: (RoomsIntent) -> Unit) {
+private fun BoardRoomTile(room: BoardRoom, state: RoomsState, onIntent: (RoomsIntent) -> Unit) {
+    val nextStep = state.board.today?.let(room::nextStepOn)
     RoomTile(
         number = room.room.number,
         typeName = room.typeName(),
         status = room.status,
-        detail = room.checkOutLabel(),
+        detail = nextStep?.label(),
+        detailTone = nextStep?.tone() ?: RoomDetailTone.Quiet,
         inactive = !room.room.active,
-        guest = room.stay?.guestName,
-        showsGuests = showsGuests,
+        guest = room.guestName,
+        showsGuests = state.board.canReceiveGuests,
+        selected = state.detailBeside && state.openRoomId == room.room.id,
         onClick = { onIntent(RoomsIntent.OpenRoom(room.room.id)) },
     )
 }
 
-/** RF-HAB-01, with decision 1A: the types are one touch away from the board, like the taxes from the inventory. */
-@Composable
-private fun RoomSetup(onIntent: (RoomsIntent) -> Unit) {
-    ListGroup {
-        ListRow(
-            title = stringResource(Res.string.rooms_types),
-            subtitle = stringResource(Res.string.rooms_types_hint),
-            leading = { MajesticIcon(icon = MajesticIcons.category, contentDescription = null, tint = MajesticTheme.colors.inkMuted) },
-            trailing = { MajesticIcon(icon = MajesticIcons.chevronRight, contentDescription = null, tint = MajesticTheme.colors.inkMuted) },
-            onClick = { onIntent(RoomsIntent.ManageTypes) },
-        )
-    }
-}
-
 /** RF-HAB-04: each chip says how many rooms are in that state. */
 @Composable
-private fun RoomFilters(state: RoomsState, onIntent: (RoomsIntent) -> Unit) {
-    ScrollingChipRow {
+private fun RoomFilters(state: RoomsState, onIntent: (RoomsIntent) -> Unit, modifier: Modifier = Modifier) {
+    ScrollingChipRow(modifier = modifier) {
         MajesticChip(
             text = stringResource(Res.string.rooms_filter_all),
             selected = state.filter == null,

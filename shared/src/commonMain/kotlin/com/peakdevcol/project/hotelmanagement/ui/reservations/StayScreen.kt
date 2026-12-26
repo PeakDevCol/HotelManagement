@@ -67,8 +67,8 @@ import com.peakdevcol.project.hotelmanagement.resources.check_out_orders_left
 fun StayScreen(
     reservationId: String,
     onBack: () -> Unit,
-    chargeArrival: Boolean = false,
-    viewModel: StayViewModel = koinViewModel(key = "stay-$reservationId") { parametersOf(reservationId, chargeArrival) },
+    opening: StayOpening = StayOpening.DETAIL,
+    viewModel: StayViewModel = koinViewModel(key = "stay-$reservationId") { parametersOf(reservationId, opening) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val messages = LocalAppMessages.current

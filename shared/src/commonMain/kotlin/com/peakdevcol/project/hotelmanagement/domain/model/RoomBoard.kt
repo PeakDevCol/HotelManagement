@@ -10,9 +10,29 @@ data class BoardRoom(
     val stay: Reservation? = null,
     /** RF-MAN-03: the block that holds tonight, if any. */
     val block: RoomBlock? = null,
+    /** The guest of a free room who arrives today, or who did not arrive and still holds tonight; as private as [stay]. */
+    val arrival: Reservation? = null,
+    /** A reservation arrives today. Every employee knows it, without the guest (RF-LIM-02). */
+    val arrivesToday: Boolean = false,
+    val openTasks: List<RoomTask> = emptyList(),
+    /** Who is cleaning the room right now. */
+    val cleanerName: String? = null,
+    /** What the guest in the room owes, only for reception and the administrators (RNF-14). */
+    val account: RoomAccount? = null,
+    /** Whether who looks at the board reads the reservations, so an empty [arrival] means the night is free. */
+    val knowsReservations: Boolean = false,
 ) {
     /** Section 6.8: a block in effect today wins over every other state. */
     val status: RoomStatus get() = if (block != null) RoomStatus.MAINTENANCE else room.status
+
+    val checkOutDate: CalendarDate? get() = room.expectedCheckOutDate.takeIf { room.occupancy == Occupancy.OCCUPIED }
+
+    /** RF-MAN-02: an urgent damage counts until its task is finished, also while it is being repaired. */
+    val urgentDamage: RoomTask?
+        get() = openTasks.firstOrNull { it.isOpen && it.kind == TaskKind.MAINTENANCE && it.priority == TaskPriority.URGENT }
+
+    /** The guest the board names: the one in the room or, while it is free, the one who is to arrive. */
+    val guestName: String? get() = stay?.guestName ?: arrival?.guestName?.takeIf { room.occupancy == Occupancy.VACANT }
 }
 
 /** The rooms of one floor, by number. */
@@ -30,7 +50,13 @@ data class RoomBoard(
     val canManage: Boolean = false,
     /** Reception and the administrators see the guests and make the check-in (RNF-14, decision 3A of M12). */
     val canReceiveGuests: Boolean = false,
+    /** Who looks at the board, for the tasks they may open (RF-TAR-01). */
+    val viewer: User? = null,
+    /** The operational day; null until the board is read. */
+    val today: CalendarDate? = null,
 ) {
+    val occupiedCount: Int get() = rooms.count { it.room.occupancy == Occupancy.OCCUPIED }
+
     fun roomOf(roomId: String): BoardRoom? = (rooms + inactiveRooms).firstOrNull { it.room.id == roomId }
 }
 
