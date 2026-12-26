@@ -108,6 +108,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import androidx.compose.runtime.CompositionLocalProvider
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.LocalUsesPointer
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AttentionRow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AttentionTone
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BrandFigureCard
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.UrgentStrip
 
 /**
  * RNF-18: every component of the design system, at the narrowest phone (320 dp), a common phone
@@ -514,6 +518,7 @@ class DesignSystemLayoutTest {
                 CountBadge(count = 1)
                 CountBadge(count = 42)
                 CountBadge(count = 12_345)
+                CountBadge(count = 3, urgent = true)
             }
             StockBadge(text = "12.345 und.", level = StockLevel.Normal)
             StockBadge(text = "8 und.", level = StockLevel.Low)
@@ -548,6 +553,24 @@ class DesignSystemLayoutTest {
                 ListDivider()
                 ListRow(title = "Cerveza Club Colombia", subtitle = "Bebidas · Impuesto al consumo 8 %", leading = { Avatar(icon = MajesticIcons.category) }, trailing = { AmountText(amount = 7_000) })
             }
+            BrandFigureCard(
+                figure = StatTileData("Cobrado hoy", "$118.430.500", "1.284 pagos, propinas incluidas", StatEmphasis.Brand),
+                secondaryLabel = "Por cobrar ahora · 1.284 pedidos",
+                secondaryAmount = 11_284_000,
+                onClick = {},
+            )
+            ListGroup {
+                AttentionRow(
+                    tone = AttentionTone.Urgent,
+                    icon = MajesticIcons.error,
+                    title = "Habitación 1204 · Aire acondicionado",
+                    subtitle = "Urgente · El aire gotea sobre la cama y hace un ruido muy fuerte de noche · Hace 12 min",
+                    actionText = "Asignar",
+                    onAction = {},
+                )
+                ListDivider()
+                AttentionRow(tone = AttentionTone.Pending, icon = MajesticIcons.inventory, title = "1.284 productos con stock bajo", actionText = "Ver productos", onAction = {})
+            }
             AmountRow(label = "Total a recibir", amount = 1_250_600, emphasized = true)
             AmountRow(label = "Propina", amount = 4_600)
         }
@@ -556,6 +579,7 @@ class DesignSystemLayoutTest {
     @Test
     fun notices() = checkEveryFrame("avisos") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            UrgentStrip(text = "Urgente · Habitación desconocida con un nombre muy largo", onClick = {})
             Banner(tone = BannerTone.Warning, title = "1 pedido pendiente de enviar", message = "Se enviará solo cuando vuelva la conexión.", icon = MajesticIcons.cloudUpload)
             Banner(tone = BannerTone.Danger, title = "No se pudo cargar el balance", message = "Revisa la conexión e inténtalo de nuevo.", actionText = "Reintentar", onAction = {})
             Banner(tone = BannerTone.Info, message = "Cada día va de las 6:00 a. m. a las 5:59 a. m., para no partir el turno de la noche.")
@@ -567,9 +591,10 @@ class DesignSystemLayoutTest {
     fun navigation() = checkEveryFrame("navegación") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             MajesticTopBar(title = "Habitación 1204 · pedido de la cama extra", onBack = {}, actions = { MajesticIconButton(icon = MajesticIcons.moreOptions, contentDescription = "Más opciones", onClick = {}) })
+            MajesticTopBar(title = "Hoy, mié 30 sep", subtitle = "12 asuntos por atender en el hotel y sus alrededores", onBack = {})
             MajesticNavigationBar(
                 destinations = listOf(
-                    NavigationDestination("orders", "Pedidos", MajesticIcons.receipt, MajesticIcons.receiptFilled, badgeCount = 3),
+                    NavigationDestination("orders", "Pedidos", MajesticIcons.receipt, MajesticIcons.receiptFilled, badgeCount = 3, badgeUrgent = true),
                     NavigationDestination("cash", "Caja", MajesticIcons.payments, MajesticIcons.paymentsFilled),
                     NavigationDestination("rooms", "Habitaciones", MajesticIcons.room, MajesticIcons.roomFilled),
                     NavigationDestination("more", "Más", MajesticIcons.menu, MajesticIcons.menu),

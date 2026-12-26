@@ -1,11 +1,13 @@
 package com.peakdevcol.project.hotelmanagement.ui.designsystem.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -21,10 +23,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticRadius
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSizes
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
 import org.jetbrains.compose.resources.DrawableResource
@@ -81,6 +86,26 @@ fun Banner(
         if (actionText != null && onAction != null) {
             MajesticButton(text = actionText, onClick = onAction, style = ButtonStyle.Text)
         }
+    }
+}
+
+/** One line above the screen for something urgent. The whole strip opens it, so it takes little room and is easy to touch. */
+@Composable
+fun UrgentStrip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MajesticTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(MajesticSizes.control)
+            .background(colors.dangerSoft)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = MajesticSpacing.space4),
+        horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MajesticIcon(icon = MajesticIcons.error, contentDescription = null, tint = colors.danger, size = 20.dp)
+        Text(text = text, style = MajesticTheme.typography.label, color = colors.danger, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        MajesticIcon(icon = MajesticIcons.chevronRight, contentDescription = null, tint = colors.danger, size = 20.dp)
     }
 }
 
