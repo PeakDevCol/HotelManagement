@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -41,6 +42,9 @@ import org.jetbrains.compose.resources.stringResource
 /** The narrowest a [RoomTile] gets, so the narrowest phone still shows two rooms side by side. */
 val RoomTileMinWidth: Dp = 136.dp
 
+/** Beside a detail there is room for "En mantenimiento" whole. */
+val RoomTileBesideDetailMinWidth: Dp = 152.dp
+
 /** The narrowest a [RoomChoiceTile] gets with the letter at 100 %: three side by side on a common phone. */
 val RoomChoiceTileMinWidth: Dp = 96.dp
 
@@ -51,10 +55,23 @@ fun RoomStatusBadge(status: RoomStatus, modifier: Modifier = Modifier) {
     Badge(stringResource(look.label), look.icon, look.container, look.content, modifier)
 }
 
+/** How much the last line of a [RoomTile] calls the attention. */
+enum class RoomDetailTone {
+    /** Nothing to do today, like "Sale mañana". */
+    Quiet,
+
+    /** Something of today, like "Llega hoy". */
+    Today,
+
+    /** An urgent damage. */
+    Danger,
+}
+
 /**
  * A room of the board (RF-HAB-04): its number first and largest, on the color of its state, with
  * the word and the icon of the state. Then its type, the [guest] in it when reception or an
- * administrator looks, and, when there is one, a [detail] like the expected check-out. An
+ * administrator looks, and, when there is one, a [detail] with what comes next, as visible as its
+ * [detailTone] says. The [selected] one, whose detail is beside the board, has the primary border. An
  * [inactive] room, which only administrators see, shows that instead of its state. The number
  * shrinks before it is cut.
  *
@@ -73,17 +90,20 @@ fun RoomTile(
     inactive: Boolean = false,
     guest: String? = null,
     showsGuests: Boolean = false,
+    detailTone: RoomDetailTone = RoomDetailTone.Quiet,
+    selected: Boolean = false,
 ) {
     val colors = MajesticTheme.colors
     val typography = MajesticTheme.typography
     val look = if (inactive) inactiveLook() else status.look()
     Surface(
+        selected = selected,
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MajesticRadius.large),
         color = look.container,
         contentColor = colors.ink,
-        border = BorderStroke(1.dp, colors.line),
+        border = if (selected) BorderStroke(2.dp, colors.primary) else BorderStroke(1.dp, colors.line),
     ) {
         Column(
             modifier = Modifier.padding(MajesticSpacing.space3),
@@ -108,7 +128,7 @@ fun RoomTile(
             Text(text = stringResource(look.label), style = typography.label, color = look.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(text = typeName, style = typography.caption, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (showsGuests) TileLine(text = guest, color = colors.ink)
-            TileLine(text = detail, color = colors.inkMuted)
+            TileLine(text = detail, color = detailTone.color(), strong = detailTone != RoomDetailTone.Quiet)
         }
     }
 }
@@ -194,16 +214,23 @@ fun RoomChoiceTile(
  * the width of the tile, so an empty line is not a node of no size.
  */
 @Composable
-private fun TileLine(text: String?, color: Color) {
+private fun TileLine(text: String?, color: Color, strong: Boolean = false) {
     Text(
         text = text.orEmpty(),
-        style = MajesticTheme.typography.caption,
+        style = MajesticTheme.typography.caption.let { if (strong) it.copy(fontWeight = FontWeight.ExtraBold) else it },
         color = color,
         maxLines = 1,
         minLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.fillMaxWidth().then(if (text.isNullOrEmpty()) Modifier.clearAndSetSemantics {} else Modifier),
     )
+}
+
+@Composable
+private fun RoomDetailTone.color(): Color = when (this) {
+    RoomDetailTone.Quiet -> MajesticTheme.colors.inkMuted
+    RoomDetailTone.Today -> MajesticTheme.colors.ink
+    RoomDetailTone.Danger -> MajesticTheme.colors.danger
 }
 
 private data class RoomLook(val label: StringResource, val icon: DrawableResource, val container: Color, val content: Color)

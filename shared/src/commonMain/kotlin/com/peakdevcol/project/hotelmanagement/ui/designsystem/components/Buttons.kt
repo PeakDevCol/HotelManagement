@@ -50,6 +50,9 @@ enum class ButtonStyle {
 enum class ButtonSize {
     Regular,
 
+    /** As tall as the regular one with less room at the sides, for an [ActionGrid]. */
+    Compact,
+
     /** The main action of an operational screen, full width at the bottom on a phone. */
     Large,
 }
@@ -105,6 +108,7 @@ fun MajesticButton(
                 horizontal = when {
                     style == ButtonStyle.Text -> MajesticSpacing.space3
                     large -> MajesticSpacing.space6
+                    size == ButtonSize.Compact -> MajesticSpacing.space1
                     else -> MajesticSpacing.space5
                 },
             ),

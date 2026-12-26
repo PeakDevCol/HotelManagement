@@ -1,5 +1,13 @@
 package com.peakdevcol.project.hotelmanagement.ui.designsystem
 
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.GridAction
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ActionGrid
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AmountDueRow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FactRow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FactGroup
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SheetHeaderExtras
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SheetHeader
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomDetailTone
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.CountBadge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -270,7 +278,7 @@ class DesignSystemLayoutTest {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 RoomStatus.entries.forEach { RoomStatusBadge(it) }
             }
-            LazyVerticalGrid(columns = GridCells.Adaptive(RoomTileMinWidth), modifier = Modifier.height(520.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyVerticalGrid(columns = GridCells.Adaptive(RoomTileMinWidth), modifier = Modifier.height(700.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val rooms = listOf(
                     Triple(204, "Doble", RoomStatus.AVAILABLE),
                     Triple(9_999, "Suite presidencial con jacuzzi y vista al mar", RoomStatus.OCCUPIED),
@@ -290,7 +298,43 @@ class DesignSystemLayoutTest {
                     )
                 }
                 item { RoomTile(number = 101, typeName = "Doble", status = RoomStatus.AVAILABLE, onClick = {}, inactive = true, showsGuests = true) }
+                items(RoomDetailTone.entries) { tone ->
+                    RoomTile(
+                        number = 304,
+                        typeName = "Doble",
+                        status = RoomStatus.DIRTY,
+                        onClick = {},
+                        detail = "Sale hoy · \$1.284.000",
+                        detailTone = tone,
+                        showsGuests = true,
+                        selected = tone == RoomDetailTone.Today,
+                    )
+                }
             }
+        }
+    }
+
+    // Redesign of 2026-12-26: the detail of a room, with its longest state and the largest amount.
+    @Test
+    fun detail() = checkEveryFrame("detalle de una habitación") {
+        val edit: @Composable () -> Unit = { MajesticIconButton(icon = MajesticIcons.edit, contentDescription = "Editar", onClick = {}) }
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            SheetHeader(title = "Habitación 204", subtitle = "Doble · 2 personas · Piso 2", extras = SheetHeaderExtras(badge = { RoomStatusBadge(RoomStatus.OCCUPIED) }, action = edit))
+            SheetHeader(
+                title = "Habitación 9999",
+                subtitle = "Suite presidencial con jacuzzi y vista al mar · 12 personas · Piso 99",
+                extras = SheetHeaderExtras(badge = { RoomStatusBadge(RoomStatus.MAINTENANCE) }, action = edit),
+            )
+            SheetHeader(title = "Agregar habitación")
+            FactGroup {
+                FactRow(icon = MajesticIcons.person, title = "Ana María Rojas Restrepo de la Cruz", supporting = "12 adultos · 8 niños · Sale hoy, sáb 26 dic")
+                FactRow(icon = MajesticIcons.error, title = "Daño urgente", supporting = "El aire acondicionado gotea sobre la cama", danger = true)
+                FactRow(icon = MajesticIcons.cleaning, title = "Última limpieza: hoy, 9:10 a. m.", supporting = "Rosa Díaz") {
+                    MajesticButton(text = "Marcar por limpiar", onClick = {}, style = ButtonStyle.Text)
+                }
+            }
+            AmountDueRow(label = "Por cobrar", supporting = "Saldo \$999.999.999 + 12 pedidos \$999.999.999", amount = 1_999_999_998)
+            ActionGrid(actions = listOf("Ver estadía", "Reportar daño", "Objeto olvidado").map { GridAction(it, MajesticIcons.search, onClick = {}) })
         }
     }
 
