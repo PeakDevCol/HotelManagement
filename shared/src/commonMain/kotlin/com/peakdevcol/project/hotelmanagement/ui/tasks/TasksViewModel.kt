@@ -102,6 +102,9 @@ class TasksViewModel(
     private var photoJob: Job? = null
     private var freeDaysJob: Job? = null
 
+    /** What another screen asked to open and the list, not read yet or from a while ago, does not have. */
+    private var waitingRequest: TasksRequest? = null
+
     init {
         // Decision 10A of M14 and decision 3A of its fifth PR: whoever opens the tasks cleans the
         // expired photos and creates the preventive tasks that are due; failing is fine, the next one will.
@@ -116,7 +119,9 @@ class TasksViewModel(
     }
 
     fun onIntent(intent: TasksIntent) {
+        waitingRequest = null
         when (intent) {
+            is TasksIntent.Open -> open(intent.request)
             is TasksIntent.OpenTask -> openTask(intent.taskId)
             TasksIntent.CloseTask -> closeTask()
             is TasksIntent.Take -> act(intent.taskId, TaskAction.TAKE) { takeTask(it) }
@@ -152,7 +157,7 @@ class TasksViewModel(
             is TasksIntent.OpenNotDone -> openForm(intent.taskId, TaskAction.NOT_DONE) { TaskForm.NotDone(it.id) }
             is TasksIntent.SelectNotDoneReason -> editForm { (it as? TaskForm.NotDone)?.copy(reason = intent.reason, error = null) }
             is TasksIntent.Prioritize -> act(intent.taskId, TaskAction.PRIORITIZE) { prioritizeTask(it) }
-            is TasksIntent.SelectKind -> _state.update { it.copy(kindFilter = intent.kind) }
+            is TasksIntent.SelectKind -> _state.update { it.copy(kindFilter = intent.kind, urgentOnly = false) }
             is TasksIntent.ToggleChecklistItem -> saveChecklist(intent.taskId) { checkItem(it, intent.index) }
             is TasksIntent.CheckAllItems -> saveChecklist(intent.taskId) { checkAllItems(it) }
             is TasksIntent.RegisterLostItem -> _state.update { it.copy(lostItemRoomNumber = intent.roomNumber, openTaskId = null, form = null) }
@@ -182,11 +187,30 @@ class TasksViewModel(
                             openTaskId = stillOpen,
                             history = state.history.takeIf { stillOpen != null },
                             form = state.form?.takeIf { board.listingOf(it.taskId) != null },
+                            urgentOnly = state.urgentOnly && board.urgentNotStarted.isNotEmpty(),
                         )
                     }
                     if (_state.value.openTaskId == null) listeners.stop("history")
                     followPhotoOfOpenTask()
+                    waitingRequest?.let(::open)
                 }
+        }
+    }
+
+    private fun open(request: TasksRequest) {
+        val board = _state.value.board
+        val isThere = when (request) {
+            TasksRequest.Urgent -> board.urgentNotStarted.isNotEmpty()
+            is TasksRequest.Detail -> board.listingOf(request.taskId) != null
+            is TasksRequest.Assign -> board.listingOf(request.taskId) != null
+        }
+        waitingRequest = request.takeUnless { isThere }
+        if (!isThere) return
+        closeTask()
+        when (request) {
+            TasksRequest.Urgent -> _state.update { it.copy(kindFilter = null, urgentOnly = true) }
+            is TasksRequest.Detail -> openTask(request.taskId)
+            is TasksRequest.Assign -> openAssign(request.taskId)
         }
     }
 

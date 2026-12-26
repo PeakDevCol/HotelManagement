@@ -21,6 +21,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.tasks_filter_urgent
 import com.peakdevcol.project.hotelmanagement.ui.lostitems.RegisterLostItemSheet
 import com.peakdevcol.project.hotelmanagement.resources.tasks_filter_all
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ScrollingChipRow
@@ -61,9 +62,15 @@ import com.peakdevcol.project.hotelmanagement.ui.main.DayDialog
 /**
  * RF-TAR-01: the open tasks, live, grouped by whether they are the employee's, free or someone
  * else's. [onBack] is the arrow back to "Más", when the section was opened from there on the phone.
+ * [request] is what another screen asked to open here, once.
  */
 @Composable
-fun TasksScreen(onBack: (() -> Unit)? = null, viewModel: TasksViewModel = koinViewModel()) {
+fun TasksScreen(
+    onBack: (() -> Unit)? = null,
+    request: TasksRequest? = null,
+    onRequestTaken: () -> Unit = {},
+    viewModel: TasksViewModel = koinViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val messages = LocalAppMessages.current
 
@@ -77,6 +84,13 @@ fun TasksScreen(onBack: (() -> Unit)? = null, viewModel: TasksViewModel = koinVi
                 TasksEffect.BlockRequested -> messages.show(getString(Res.string.task_block_requested))
                 is TasksEffect.PhotoFailed -> messages.show(getString(effect.error.message()))
             }
+        }
+    }
+
+    LaunchedEffect(viewModel, request) {
+        if (request != null) {
+            viewModel.onIntent(TasksIntent.Open(request))
+            onRequestTaken()
         }
     }
 
@@ -168,7 +182,7 @@ private fun TaskList(state: TasksState, onIntent: (TasksIntent) -> Unit, bottomC
             horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
             verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
         ) {
-            if (state.kinds.size > 1) {
+            if (state.showsFilter) {
                 item(key = "kinds", span = { GridItemSpan(maxLineSpan) }) { KindFilter(state = state, onIntent = onIntent) }
             }
             state.groups.forEach { (group, listings) -> taskGroup(group, listings, state, onIntent) }
@@ -176,11 +190,14 @@ private fun TaskList(state: TasksState, onIntent: (TasksIntent) -> Unit, bottomC
     }
 }
 
-/** For who sees cleaning and maintenance: reception and the administrators. */
+/** For who sees cleaning and maintenance, reception and the administrators, and for anyone who came to see the urgent ones. */
 @Composable
 private fun KindFilter(state: TasksState, onIntent: (TasksIntent) -> Unit) {
     ScrollingChipRow {
-        MajesticChip(text = stringResource(Res.string.tasks_filter_all), selected = state.kindFilter == null, onClick = { onIntent(TasksIntent.SelectKind(null)) })
+        MajesticChip(text = stringResource(Res.string.tasks_filter_all), selected = state.kindFilter == null && !state.urgentOnly, onClick = { onIntent(TasksIntent.SelectKind(null)) })
+        if (state.urgentOnly) {
+            MajesticChip(text = stringResource(Res.string.tasks_filter_urgent), selected = true, onClick = { onIntent(TasksIntent.SelectKind(null)) })
+        }
         state.kinds.forEach { kind ->
             MajesticChip(text = stringResource(kind.label()), selected = state.kindFilter == kind, onClick = { onIntent(TasksIntent.SelectKind(kind)) })
         }

@@ -192,7 +192,10 @@ fun TaskAction.doneMessage(): StringResource = when (this) {
 
 /** "Habitación 305". */
 @Composable
-fun TaskListing.roomLabel(): String =
+fun TaskListing.roomLabel(): String = roomLabel(roomNumber)
+
+@Composable
+fun roomLabel(roomNumber: Int?): String =
     roomNumber?.let { stringResource(Res.string.destination_room_number, it) } ?: stringResource(Res.string.task_room_unknown)
 
 /** What the task is about: the kind of cleaning, "Preventivo" for a plan (RF-MAN-06), its category, or the description. */

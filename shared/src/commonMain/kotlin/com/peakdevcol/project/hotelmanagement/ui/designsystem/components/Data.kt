@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,6 +78,50 @@ fun ListRow(
             }
         }
         trailing?.invoke()
+    }
+}
+
+enum class AttentionTone {
+    /** It cannot wait. */
+    Urgent,
+
+    /** It waits for someone, without a hurry. */
+    Pending,
+}
+
+/**
+ * One thing that waits for whoever looks at the screen, with the button that deals with it. The
+ * texts may take two lines, since the button leaves them little room on a phone.
+ */
+@Composable
+fun AttentionRow(
+    tone: AttentionTone,
+    icon: DrawableResource,
+    title: String,
+    actionText: String,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+) {
+    val colors = MajesticTheme.colors
+    val typography = MajesticTheme.typography
+    val urgent = tone == AttentionTone.Urgent
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .padding(start = MajesticSpacing.space4, top = MajesticSpacing.space2, end = MajesticSpacing.space2, bottom = MajesticSpacing.space2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3),
+    ) {
+        MajesticIcon(icon = icon, contentDescription = null, tint = if (urgent) colors.danger else colors.warning)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = typography.bodyLarge.copy(fontWeight = typography.caption.fontWeight), color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) {
+                Text(text = subtitle, style = typography.body, color = if (urgent) colors.danger else colors.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        MajesticButton(text = actionText, onClick = onAction, style = if (urgent) ButtonStyle.Tonal else ButtonStyle.Text)
     }
 }
 
@@ -163,6 +209,42 @@ fun StatTile(tile: StatTileData, modifier: Modifier = Modifier) {
         )
         if (tile.detail != null) {
             Text(text = tile.detail, style = typography.caption, color = if (brand) colors.onBrandMuted else colors.inkMuted)
+        }
+    }
+}
+
+/**
+ * The main figure of a screen, on the brand color, with a second one under a hairline, like what
+ * came in today and what is still to collect. Touching it opens where both come from.
+ */
+@Composable
+fun BrandFigureCard(
+    figure: StatTileData,
+    secondaryLabel: String,
+    secondaryAmount: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MajesticTheme.colors
+    val typography = MajesticTheme.typography
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MajesticRadius.large))
+            .background(colors.brand)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(MajesticSpacing.space5),
+        verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space1),
+    ) {
+        SectionLabel(text = figure.label, color = colors.onBrandMuted)
+        AutoSizeText(text = figure.value, style = typography.display, color = colors.onBrand, minFontSize = 28.sp, modifier = Modifier.fillMaxWidth())
+        if (figure.detail != null) {
+            Text(text = figure.detail, style = typography.caption, color = colors.onBrandMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        HorizontalDivider(thickness = 1.dp, color = colors.brandRaised, modifier = Modifier.padding(vertical = MajesticSpacing.space2))
+        Row(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space3), verticalAlignment = Alignment.CenterVertically) {
+            Text(text = secondaryLabel, style = typography.body, color = colors.onBrandMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            AmountText(amount = secondaryAmount, color = colors.onBrand)
         }
     }
 }

@@ -60,20 +60,22 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticThem
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.stringResource
 
-/** A section of the app as the navigation shows it. [badgeCount] warns about something pending. */
+/** A section of the app as the navigation shows it. [badgeCount] warns about something pending, in red when it is [badgeUrgent]. */
 data class NavigationDestination<T>(
     val key: T,
     val label: String,
     val icon: DrawableResource,
     val selectedIcon: DrawableResource,
     val badgeCount: Int = 0,
+    val badgeUrgent: Boolean = false,
 )
 
-/** Names the screen and gathers its secondary actions. The back arrow only goes on detail screens. */
+/** Names the screen, with an optional [subtitle], and gathers its secondary actions. The back arrow only goes on detail screens. */
 @Composable
 fun MajesticTopBar(
     title: String,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -90,14 +92,12 @@ fun MajesticTopBar(
         if (onBack != null) {
             MajesticIconButton(icon = MajesticIcons.arrowBack, contentDescription = stringResource(Res.string.back), onClick = onBack, tint = colors.ink)
         }
-        Text(
-            text = title,
-            style = MajesticTheme.typography.titleLarge,
-            color = colors.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = MajesticSpacing.space3),
-        )
+        Column(modifier = Modifier.weight(1f).padding(horizontal = MajesticSpacing.space3)) {
+            Text(text = title, style = MajesticTheme.typography.titleLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) {
+                Text(text = subtitle, style = MajesticTheme.typography.caption, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, content = actions)
     }
 }
@@ -175,7 +175,7 @@ fun <T> MajesticNavigationBar(
                             contentDescription = null,
                             tint = if (isSelected) colors.onPrimarySoft else colors.inkMuted,
                         )
-                        if (destination.badgeCount > 0) CountBadge(destination.badgeCount, Modifier.align(Alignment.TopEnd).offset(x = (-6).dp))
+                        if (destination.badgeCount > 0) CountBadge(destination.badgeCount, Modifier.align(Alignment.TopEnd).offset(x = (-6).dp), destination.badgeUrgent)
                     }
                     Text(
                         text = destination.label,
@@ -192,22 +192,22 @@ fun <T> MajesticNavigationBar(
     }
 }
 
-/** How many things wait in a section, on its icon or on its row of "Más". */
+/** How many things wait in a section, on its icon or on its row of "Más". It is red when one of them is [urgent]. */
 @Composable
-fun CountBadge(count: Int, modifier: Modifier = Modifier) {
+fun CountBadge(count: Int, modifier: Modifier = Modifier, urgent: Boolean = false) {
     val colors = MajesticTheme.colors
     Box(
         modifier = modifier
             .heightIn(min = 18.dp)
             .widthIn(min = 18.dp)
-            .background(colors.warning, CircleShape)
+            .background(if (urgent) colors.danger else colors.warning, CircleShape)
             .padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = if (count > 99) "99+" else count.toString(),
             style = MajesticTheme.typography.overline.copy(letterSpacing = MajesticTheme.typography.caption.letterSpacing),
-            color = colors.surfaceRaised,
+            color = if (urgent) colors.onDanger else colors.surfaceRaised,
             maxLines = 1,
         )
     }
@@ -366,7 +366,10 @@ private fun <T> SideNavigationItem(destination: NavigationDestination<T>, select
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            MajesticIcon(icon = if (selected) destination.selectedIcon else destination.icon, contentDescription = null, tint = content)
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                MajesticIcon(icon = if (selected) destination.selectedIcon else destination.icon, contentDescription = null, tint = content)
+                if (destination.badgeCount > 0) CountBadge(destination.badgeCount, Modifier.align(Alignment.TopEnd), destination.badgeUrgent)
+            }
             Text(text = destination.label, style = MajesticTheme.typography.caption, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     } else {
@@ -377,7 +380,7 @@ private fun <T> SideNavigationItem(destination: NavigationDestination<T>, select
         ) {
             MajesticIcon(icon = if (selected) destination.selectedIcon else destination.icon, contentDescription = null, tint = content)
             Text(text = destination.label, style = MajesticTheme.typography.label, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (destination.badgeCount > 0) CountBadge(destination.badgeCount)
+            if (destination.badgeCount > 0) CountBadge(destination.badgeCount, urgent = destination.badgeUrgent)
         }
     }
 }

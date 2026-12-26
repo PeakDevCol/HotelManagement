@@ -58,6 +58,9 @@ data class MainState(
         AppSection.INVENTORY -> lowStockCount
         else -> 0
     }
+
+    /** RF-MAN-02: the counter of "Tareas" is red while an urgent task has not been started. */
+    fun isBadgeUrgent(section: AppSection): Boolean = section == AppSection.TASKS && taskAlerts.urgentNotStarted > 0
 }
 
 sealed interface MainIntent {

@@ -12,6 +12,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelSettings
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskAlerts
+import com.peakdevcol.project.hotelmanagement.domain.model.UrgentTask
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskKind
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskProvider
 import com.peakdevcol.project.hotelmanagement.domain.model.canBeAssigned
@@ -199,7 +200,7 @@ class RoomTaskTest {
         val maintenance = TaskBoard(user = carlos, tasks = tasks.filter { carlos.sees(it.task) }).alerts
         val front = TaskBoard(user = reception, tasks = tasks).alerts
 
-        assertEquals(TaskAlerts(urgentNotStarted = 1, needingAttention = 2), maintenance)
+        assertEquals(TaskAlerts(urgentNotStarted = 1, needingAttention = 2, onlyUrgent = UrgentTask("urgent-free", 305)), maintenance)
         assertEquals(TaskAlerts(urgentNotStarted = 2, needingAttention = 1), front)
         assertEquals(TaskAlerts(), TaskBoard().alerts)
     }

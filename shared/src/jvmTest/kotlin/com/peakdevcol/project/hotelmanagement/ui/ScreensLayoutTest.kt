@@ -264,7 +264,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskProvider
 import com.peakdevcol.project.hotelmanagement.domain.usecase.AssigneeOption
-import com.peakdevcol.project.hotelmanagement.ui.main.UrgentTasksBanner
+import com.peakdevcol.project.hotelmanagement.ui.main.UrgentTasksStrip
 import com.peakdevcol.project.hotelmanagement.ui.tasks.AssignTarget
 import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageFields
 import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportDamageState
@@ -334,6 +334,7 @@ import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckOutFields
 import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportRoomPicker
 import com.peakdevcol.project.hotelmanagement.ui.addorder.OrderRoomChoice
 import com.peakdevcol.project.hotelmanagement.ui.reservations.toOption
+import com.peakdevcol.project.hotelmanagement.domain.model.UrgentTask
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -1171,6 +1172,11 @@ class ScreensLayoutTest {
     }
 
     @Test
+    fun onlyTheUrgentTasks() = checkEveryFrame("tareas solo urgentes") {
+        TasksContent(state = tasksState.copy(board = TaskBoard(user = receptionUser, tasks = taskListings), urgentOnly = true), onIntent = {})
+    }
+
+    @Test
     fun tasksEmpty() = checkEveryFrame("tareas vacías") {
         TasksContent(state = TasksState(isLoading = false, board = TaskBoard(user = technicianUser)), onIntent = {})
     }
@@ -1225,8 +1231,9 @@ class ScreensLayoutTest {
     @Test
     fun urgentTasksBanner() = checkEveryFrame("aviso de tareas urgentes") {
         Column {
-            UrgentTasksBanner(count = 12, onOpen = {})
-            UrgentTasksBanner(count = 1, onOpen = {})
+            UrgentTasksStrip(alerts = TaskAlerts(urgentNotStarted = 12), onOpen = {})
+            UrgentTasksStrip(alerts = TaskAlerts(urgentNotStarted = 1, onlyUrgent = UrgentTask("urgent", 1_204)), onOpen = {})
+            UrgentTasksStrip(alerts = TaskAlerts(urgentNotStarted = 1, onlyUrgent = UrgentTask("urgent", null)), onOpen = {})
         }
     }
 
@@ -2075,6 +2082,35 @@ class ScreensLayoutTest {
     fun homeWithLowStock() = checkEveryFrame("inicio con stock bajo") {
         HomeContent(state = HomeState(sources = hotelDay, money = MoneyLoad.Loaded(dayMoney), now = now, lowStockCount = 1_284), onIntent = {})
     }
+
+    @Test
+    fun homeWithAnUrgentTaskToAssign() = checkEveryFrame("inicio con una urgente") {
+        HomeContent(state = homeWith(task("free", TaskPriority.URGENT, DamageCategory.AIR_CONDITIONING, TaskState.PENDING), assignedToName = null), onIntent = {})
+    }
+
+    @Test
+    fun homeWithAnUrgentTaskOfSomeone() = checkEveryFrame("inicio con una urgente asignada") {
+        HomeContent(state = homeWith(task("taken", TaskPriority.URGENT, DamageCategory.AIR_CONDITIONING, TaskState.PENDING, assignedTo = "carlos"), technicianUser.fullName), onIntent = {})
+    }
+
+    @Test
+    fun homeWithSeveralUrgentTasks() = checkEveryFrame("inicio con varias urgentes") {
+        val listings = (1..12).map { TaskListing(task("free-$it", TaskPriority.URGENT, DamageCategory.PLUMBING, TaskState.PENDING), it, assignedToName = null) }
+        HomeContent(state = HomeState(sources = hotelDay.copy(tasks = TaskBoard(user = admin, tasks = listings)), money = MoneyLoad.Loaded(dayMoney), now = now), onIntent = {})
+    }
+
+    @Test
+    fun homeWithNothingToAttend() = checkEveryFrame("inicio sin pendientes") {
+        val quiet = hotelDay.copy(tasks = TaskBoard(user = admin), working = emptyList())
+        HomeContent(state = HomeState(sources = quiet, money = MoneyLoad.Loading, now = now), onIntent = {})
+    }
+
+    private fun homeWith(urgent: RoomTask, assignedToName: String?) = HomeState(
+        sources = hotelDay.copy(tasks = TaskBoard(user = admin, tasks = listOf(TaskListing(urgent, 1_204, assignedToName)))),
+        money = MoneyLoad.Loaded(dayMoney),
+        now = now,
+        lowStockCount = 3,
+    )
 
     @Test
     fun homeWithoutTheMoney() = checkEveryFrame("inicio sin el dinero") {
