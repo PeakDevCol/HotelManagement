@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -25,6 +28,34 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticRadi
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
 
+/** What the header of a sheet may have besides its title: a [badge] with the state, and an [action] like editing. */
+data class SheetHeaderExtras(val badge: (@Composable () -> Unit)? = null, val action: (@Composable () -> Unit)? = null)
+
+/**
+ * The title of a sheet, a dialog or the detail beside a list. The badge goes at the end of the
+ * line while it fits, and below the title otherwise, so the title is never cut because of it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SheetHeader(title: String, modifier: Modifier = Modifier, subtitle: String? = null, extras: SheetHeaderExtras = SheetHeaderExtras()) {
+    val colors = MajesticTheme.colors
+    Row(modifier = modifier.fillMaxWidth()) {
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text(text = title, style = MajesticTheme.typography.titleLarge, color = colors.ink)
+                if (subtitle != null) Text(text = subtitle, style = MajesticTheme.typography.body, color = colors.inkMuted)
+            }
+            extras.badge?.invoke()
+        }
+        extras.action?.invoke()
+    }
+}
+
 /**
  * A short task without leaving the screen, like choosing the destination or charging an order.
  * The main action goes last, large. On desktop the same task is shown as a dialog.
@@ -35,6 +66,7 @@ fun MajesticBottomSheet(
     title: String,
     onDismiss: () -> Unit,
     subtitle: String? = null,
+    header: SheetHeaderExtras = SheetHeaderExtras(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MajesticTheme.colors
@@ -58,10 +90,7 @@ fun MajesticBottomSheet(
                 .padding(start = MajesticSpacing.space6, end = MajesticSpacing.space6, bottom = MajesticSpacing.space6),
             verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space4),
         ) {
-            Column {
-                Text(text = title, style = MajesticTheme.typography.titleLarge, color = colors.ink)
-                if (subtitle != null) Text(text = subtitle, style = MajesticTheme.typography.body, color = colors.inkMuted)
-            }
+            SheetHeader(title = title, subtitle = subtitle, extras = header)
             content()
         }
     }
@@ -106,12 +135,13 @@ fun TaskSheet(
     onDismiss: () -> Unit,
     asDialog: Boolean,
     subtitle: String? = null,
+    header: SheetHeaderExtras = SheetHeaderExtras(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (asDialog) {
-        TaskDialog(title = title, onDismiss = onDismiss, subtitle = subtitle, content = content)
+        TaskDialog(title = title, onDismiss = onDismiss, subtitle = subtitle, header = header, content = content)
     } else {
-        MajesticBottomSheet(title = title, onDismiss = onDismiss, subtitle = subtitle, content = content)
+        MajesticBottomSheet(title = title, onDismiss = onDismiss, subtitle = subtitle, header = header, content = content)
     }
 }
 
@@ -121,6 +151,7 @@ fun TaskDialog(
     title: String,
     onDismiss: () -> Unit,
     subtitle: String? = null,
+    header: SheetHeaderExtras = SheetHeaderExtras(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MajesticTheme.colors
@@ -128,12 +159,7 @@ fun TaskDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(MajesticRadius.extraLarge),
         containerColor = colors.surfaceRaised,
-        title = {
-            Column {
-                Text(text = title, style = MajesticTheme.typography.titleLarge, color = colors.ink)
-                if (subtitle != null) Text(text = subtitle, style = MajesticTheme.typography.body, color = colors.inkMuted)
-            }
-        },
+        title = { SheetHeader(title = title, subtitle = subtitle, extras = header) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),

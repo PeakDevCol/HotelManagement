@@ -864,7 +864,6 @@
     <string name="room_inactive">Inactiva</string>
     <string name="rooms_add">Agregar habitación</string>
     <string name="rooms_types">Tipos de habitación</string>
-    <string name="rooms_types_hint">La capacidad y la tarifa por noche de cada tipo.</string>
     <string name="rooms_error">No se pudieron cargar las habitaciones.</string>
     <string name="rooms_filter_all">Todas</string>
     <string name="rooms_filter_available">Disponibles</string>
@@ -882,17 +881,45 @@
     <string name="rooms_no_types_message">Cada habitación tiene un tipo, con su capacidad y su tarifa por noche.</string>
     <string name="rooms_create_type">Crear un tipo</string>
     <string name="rooms_type_missing">Sin tipo</string>
-    <string name="rooms_check_out">Sale el %1$s</string>
-    <string name="rooms_expected_check_out">Salida prevista: %1$s</string>
-    <string name="rooms_last_change">Último cambio de la limpieza: %1$s, %2$s</string>
-    <string name="rooms_last_change_without_name">Último cambio de la limpieza: %1$s</string>
+    <plurals name="rooms_occupied_of">
+        <item quantity="one">%1$d de %2$d ocupada</item>
+        <item quantity="other">%1$d de %2$d ocupadas</item>
+    </plurals>
+    <string name="rooms_detail">Detalle</string>
+    <string name="rooms_detail_empty">Toca una habitación para ver quién está en ella y qué sigue.</string>
+    <string name="rooms_next_urgent_damage">Daño urgente</string>
+    <string name="rooms_next_leaves_today">Sale hoy</string>
+    <string name="rooms_next_leaves_today_owing">Sale hoy · %1$s</string>
+    <string name="rooms_next_leaves_today_settled">Sale hoy · Al día</string>
+    <string name="rooms_next_should_have_left">Debía salir el %1$s</string>
+    <string name="rooms_next_arrives_today">Llega hoy</string>
+    <string name="rooms_next_arrival_missed">Reserva sin llegar</string>
+    <string name="rooms_next_being_cleaned">La limpia %1$s</string>
+    <string name="rooms_next_leaves_tomorrow">Sale mañana</string>
+    <string name="rooms_next_leaves_on">Sale el %1$s</string>
+    <string name="rooms_next_free_tonight">Libre esta noche</string>
+    <string name="rooms_fact_leaves_today">Sale hoy, %1$s</string>
+    <string name="rooms_fact_arrives_today">Llega hoy, %1$s</string>
+    <string name="rooms_fact_arrival_missed">Debía llegar el %1$s</string>
+    <string name="rooms_fact_last_cleaning">Última limpieza: %1$s</string>
+    <string name="rooms_fact_clean">Limpia</string>
+    <string name="rooms_account_due">Por cobrar</string>
+    <string name="rooms_account_settled">Al día</string>
+    <string name="rooms_account_balance">Saldo %1$s</string>
+    <string name="rooms_account_credit">Saldo a favor %1$s</string>
+    <plurals name="rooms_account_orders">
+        <item quantity="one">pedido %2$s</item>
+        <item quantity="other">%1$d pedidos %2$s</item>
+    </plurals>
+    <string name="rooms_charge_and_check_out">Cobrar y hacer check-out</string>
+    <string name="rooms_check_in">Hacer check-in</string>
+    <string name="rooms_open_cleaning">Ver limpieza</string>
+    <string name="rooms_open_maintenance">Ver mantenimiento</string>
+    <string name="rooms_lost_item">Objeto olvidado</string>
     <string name="rooms_mark_clean">Marcar limpia</string>
-    <string name="rooms_mark_clean_hint">Márcala cuando esté lista para el próximo huésped.</string>
     <string name="rooms_mark_dirty">Marcar por limpiar</string>
-    <string name="rooms_mark_dirty_hint">Queda una limpieza pendiente para el equipo de limpieza, si no tiene una abierta.</string>
     <string name="rooms_clean_pending_title">¿Marcarla limpia?</string>
     <string name="rooms_clean_pending_message">Tiene una limpieza pendiente. Si la marcas limpia, esa limpieza se cancela con el motivo «Marcada limpia a mano».</string>
-    <string name="rooms_occupied_hint">Queda por limpiar con el check-out.</string>
     <string name="rooms_inactive_hint">No aparece en el tablero. Para que vuelva, actívala.</string>
     <string name="rooms_marked_clean">Habitación %1$d marcada como limpia.</string>
     <string name="rooms_marked_dirty">Habitación %1$d marcada por limpiar.</string>
@@ -1168,7 +1195,6 @@
     <string name="new_reservation_room_not_ready">No está lista: solo un administrador la entrega así, con un motivo.</string>
     <string name="rooms_walk_in">Check-in sin reserva</string>
     <string name="rooms_open_stay">Ver estadía</string>
-    <string name="rooms_guest">Huésped: %1$s</string>
     <!-- M12: payments of the stay and lodging in the balance (RF-EST-09, RF-BAL-08) -->
     <string name="reservation_pay">Registrar pago</string>
     <string name="stay_paid">Pagado</string>
@@ -1382,7 +1408,6 @@
     <string name="rooms_filter_maintenance">En mantenimiento</string>
     <string name="rooms_free_from">Libre desde el %1$s</string>
     <string name="rooms_blocked_open">Fuera de servicio · sin fecha de fin</string>
-    <string name="rooms_block_reason">En mantenimiento: %1$s</string>
     <string name="calendar_block_label">Mantenimiento</string>
     <string name="calendar_block_description">En mantenimiento, %1$s</string>
     <string name="calendar_block_open_label">Fuera de servicio</string>

@@ -7,13 +7,18 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomBoard
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomError
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomFloor
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomMainAction
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomType
 import com.peakdevcol.project.hotelmanagement.domain.model.byFloor
+import com.peakdevcol.project.hotelmanagement.domain.model.mainActionOf
+import com.peakdevcol.project.hotelmanagement.domain.model.markableAs
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkHousekeepingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomBoardUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveRoomUseCase
 import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +58,9 @@ data class RoomsState(
     val reportRoomNumber: Int? = null,
     /** RF-LIM-07: the form to register a forgotten object of this room is open. */
     val lostItemRoomNumber: Int? = null,
+    /** The detail goes beside the board on wide windows, where it stays open while something is done with the room. */
+    val detailBeside: Boolean = false,
+    val now: Instant = Instant.DISTANT_PAST,
 ) {
     val floors: List<RoomFloor> get() = board.rooms.filter { filter == null || it.status == filter }.byFloor()
 
@@ -63,8 +71,19 @@ data class RoomsState(
 
     val canAddRooms: Boolean get() = board.canManage && !needsTypes
 
-    /** Decision 3A of M12: reception and the administrators receive a guest without a reservation in a Disponible room. */
-    fun canWalkIn(room: BoardRoom): Boolean = board.canReceiveGuests && room.room.active && room.status == RoomStatus.AVAILABLE
+    /** What can be done with a room besides its main button, which is not repeated here. */
+    fun otherActionsOf(room: BoardRoom): List<RoomOtherAction> = buildList {
+        if (room.stay != null && board.mainActionOf(room) !is RoomMainAction.OpenStay) add(RoomOtherAction.STAY)
+        if (room.room.active) {
+            add(RoomOtherAction.REPORT_DAMAGE)
+            add(RoomOtherAction.LOST_ITEM)
+        }
+        if (board.canManage) add(RoomOtherAction.HISTORY)
+    }
+
+    /** Decision 9A of M15: how an administrator corrects the cleaning by hand, unless the main button already does it. */
+    fun housekeepingCorrectionOf(room: BoardRoom): Housekeeping? =
+        room.room.markableAs.takeIf { board.canManage && board.mainActionOf(room) != RoomMainAction.MarkClean }
 
     /** How many rooms a filter chip would show: every active room for a null [status]. */
     fun countOf(status: RoomStatus?): Int = board.rooms.count { status == null || it.status == status }
@@ -77,11 +96,30 @@ data class RoomsState(
         }
 }
 
+enum class RoomOtherAction {
+    STAY,
+
+    /** RF-MAN-01 with decision 3A of M14. */
+    REPORT_DAMAGE,
+
+    /** RF-LIM-07 with decision 1A of the third PR of M15. */
+    LOST_ITEM,
+
+    /** RF-TAR-08: only the administrators (P37). */
+    HISTORY,
+}
+
 sealed interface RoomsIntent {
     /** Choosing the state already chosen, or "Todas" with a null [status], shows every room again. */
     data class SelectFilter(val status: RoomStatus?) : RoomsIntent
     data class OpenRoom(val roomId: String) : RoomsIntent
     data object CloseRoom : RoomsIntent
+
+    /** The window became wide enough for the detail beside the board, or stopped being it. */
+    data class PlaceDetail(val beside: Boolean) : RoomsIntent
+
+    /** The main button of the room. It does nothing if the room changed and that is no longer its [action]. */
+    data class Proceed(val roomId: String, val action: RoomMainAction) : RoomsIntent
 
     /** RF-HAB-03 with decision 5A. */
     data class MarkHousekeeping(val roomId: String, val housekeeping: Housekeeping) : RoomsIntent
@@ -106,9 +144,6 @@ sealed interface RoomsIntent {
     /** RF-TAR-08: only the administrators (P37). */
     data class OpenHistory(val roomId: String) : RoomsIntent
 
-    /** Decision 3A of M12: the check-in without a reservation, from a Disponible room. */
-    data class WalkIn(val roomId: String) : RoomsIntent
-
     /** RF-MAN-01 with decision 3A of M14: any employee reports a damage of an active room from the board. */
     data class ReportDamage(val roomId: String) : RoomsIntent
     data object CloseReport : RoomsIntent
@@ -121,7 +156,11 @@ sealed interface RoomsIntent {
 sealed interface RoomsEffect {
     data object NavigateToRoomTypes : RoomsEffect
     data class NavigateToStay(val reservationId: String) : RoomsEffect
+    /** RF-EST-07: the stay with its check-out ready to charge. */
+    data class NavigateToCheckOut(val reservationId: String) : RoomsEffect
+    data class NavigateToCheckIn(val reservationId: String) : RoomsEffect
     data class NavigateToWalkIn(val roomId: String) : RoomsEffect
+    data class NavigateToTask(val taskId: String) : RoomsEffect
     data class NavigateToHistory(val roomId: String) : RoomsEffect
     data class Marked(val number: Int, val housekeeping: Housekeeping) : RoomsEffect
     data class Failed(val error: RoomError) : RoomsEffect
@@ -132,6 +171,7 @@ class RoomsViewModel(
     private val observeRoomBoard: ObserveRoomBoardUseCase,
     private val markHousekeeping: MarkHousekeepingUseCase,
     private val saveRoom: SaveRoomUseCase,
+    private val clock: Clock = Clock.System,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(RoomsState())
@@ -150,6 +190,8 @@ class RoomsViewModel(
             is RoomsIntent.SelectFilter -> _state.update { it.copy(filter = intent.status.takeIf { status -> status != it.filter }) }
             is RoomsIntent.OpenRoom -> _state.update { it.copy(openRoomId = intent.roomId) }
             RoomsIntent.CloseRoom -> _state.update { it.copy(openRoomId = null) }
+            is RoomsIntent.PlaceDetail -> _state.update { it.copy(detailBeside = intent.beside) }
+            is RoomsIntent.Proceed -> proceed(intent.roomId, intent.action)
             is RoomsIntent.MarkHousekeeping -> mark(intent.roomId, intent.housekeeping)
             RoomsIntent.ConfirmClean -> confirmClean()
             RoomsIntent.DismissClean -> _state.update { it.copy(confirmingCleanRoomId = null) }
@@ -165,7 +207,6 @@ class RoomsViewModel(
             RoomsIntent.Retry -> listenToBoard()
             is RoomsIntent.OpenStay -> openStay(intent.reservationId)
             is RoomsIntent.OpenHistory -> openHistory(intent.roomId)
-            is RoomsIntent.WalkIn -> walkIn(intent.roomId)
             is RoomsIntent.ReportDamage -> reportDamage(intent.roomId)
             RoomsIntent.CloseReport -> _state.update { it.copy(reportRoomNumber = null) }
             is RoomsIntent.RegisterLostItem -> registerLostItem(intent.roomId)
@@ -176,46 +217,59 @@ class RoomsViewModel(
     private fun reportDamage(roomId: String) {
         val room = _state.value.board.roomOf(roomId)?.room ?: return
         if (!room.active) return
-        _state.update { it.copy(openRoomId = null, reportRoomNumber = room.number) }
+        _state.update { it.leavingDetail().copy(reportRoomNumber = room.number) }
     }
 
     private fun registerLostItem(roomId: String) {
         val room = _state.value.board.roomOf(roomId)?.room ?: return
         if (!room.active) return
-        _state.update { it.copy(openRoomId = null, lostItemRoomNumber = room.number) }
+        _state.update { it.leavingDetail().copy(lostItemRoomNumber = room.number) }
     }
 
     private fun openStay(reservationId: String) {
         val state = _state.value
         if (!state.board.canReceiveGuests || state.board.rooms.none { it.stay?.id == reservationId }) return
-        _state.update { it.copy(openRoomId = null) }
-        _effects.trySend(RoomsEffect.NavigateToStay(reservationId))
+        leaveTo(RoomsEffect.NavigateToStay(reservationId))
     }
 
     private fun openHistory(roomId: String) {
         if (!_state.value.board.canManage) return
-        _state.update { it.copy(openRoomId = null) }
-        _effects.trySend(RoomsEffect.NavigateToHistory(roomId))
+        leaveTo(RoomsEffect.NavigateToHistory(roomId))
     }
 
-    private fun walkIn(roomId: String) {
-        val state = _state.value
-        val room = state.board.roomOf(roomId) ?: return
-        if (!state.canWalkIn(room)) return
-        _state.update { it.copy(openRoomId = null) }
-        _effects.trySend(RoomsEffect.NavigateToWalkIn(roomId))
+    private fun proceed(roomId: String, action: RoomMainAction) {
+        val board = _state.value.board
+        val room = board.roomOf(roomId) ?: return
+        if (board.mainActionOf(room) != action) return
+        when (action) {
+            is RoomMainAction.CheckOut -> leaveTo(RoomsEffect.NavigateToCheckOut(action.reservationId))
+            is RoomMainAction.OpenStay -> openStay(action.reservationId)
+            is RoomMainAction.CheckIn -> leaveTo(RoomsEffect.NavigateToCheckIn(action.reservationId))
+            RoomMainAction.WalkIn -> leaveTo(RoomsEffect.NavigateToWalkIn(roomId))
+            is RoomMainAction.OpenCleaning -> leaveTo(RoomsEffect.NavigateToTask(action.taskId))
+            is RoomMainAction.OpenMaintenance -> leaveTo(RoomsEffect.NavigateToTask(action.taskId))
+            RoomMainAction.MarkClean -> mark(roomId, Housekeeping.CLEAN)
+        }
     }
+
+    private fun leaveTo(effect: RoomsEffect) {
+        _state.update { it.leavingDetail() }
+        _effects.trySend(effect)
+    }
+
+    // Over the board, the detail closes before something else opens; beside it, it is in nobody's way.
+    private fun RoomsState.leavingDetail(): RoomsState = if (detailBeside) this else copy(openRoomId = null)
 
     private fun listenToBoard() {
         _state.update { it.copy(isLoading = true, loadFailed = false) }
         listeners.listen("board") {
             observeRoomBoard()
                 .catch { _state.update { it.copy(isLoading = false, loadFailed = true) } }
-                .collect { board -> _state.update { it.copy(isLoading = false, board = board) } }
+                .collect { board -> _state.update { it.copy(isLoading = false, board = board, now = clock.now()) } }
         }
     }
 
-    // The detail closes once marked, so a second touch never undoes what the first one did. A
+    // Over the board, the detail closes once marked, so a second touch never undoes what the first one did. A
     // pending cleaning is cancelled only after the administrator confirms it.
     private fun mark(roomId: String, housekeeping: Housekeeping, cancelPendingCleaning: Boolean = false) {
         val current = _state.value
@@ -229,7 +283,8 @@ class RoomsViewModel(
                 return@launch
             }
             _state.update { state ->
-                state.copy(markingRoomId = null, openRoomId = state.openRoomId.takeUnless { error == null && it == roomId })
+                val done = state.copy(markingRoomId = null)
+                if (error == null && state.openRoomId == roomId) done.leavingDetail() else done
             }
             _effects.send(if (error == null) RoomsEffect.Marked(room.number, housekeeping) else RoomsEffect.Failed(error))
         }
@@ -257,7 +312,7 @@ class RoomsViewModel(
             roomTypeId = room.roomTypeId.takeIf { typeId -> state.board.types.any { it.id == typeId } },
             active = room.active,
         )
-        _state.update { it.copy(openRoomId = null, form = form) }
+        _state.update { it.leavingDetail().copy(form = form) }
     }
 
     private fun editForm(change: (RoomForm) -> RoomForm) = _state.update { state ->

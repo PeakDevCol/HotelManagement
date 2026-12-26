@@ -2,23 +2,19 @@ package com.peakdevcol.project.hotelmanagement.ui.rooms
 
 import androidx.compose.runtime.Composable
 import com.peakdevcol.project.hotelmanagement.domain.model.BoardRoom
-import com.peakdevcol.project.hotelmanagement.domain.model.Occupancy
+import com.peakdevcol.project.hotelmanagement.domain.model.PendingCleaning
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomBlock
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomError
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomNextStep
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
+import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
 import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekday
+import com.peakdevcol.project.hotelmanagement.domain.model.formatWeekdayAndDay
 import com.peakdevcol.project.hotelmanagement.resources.Res
-import com.peakdevcol.project.hotelmanagement.resources.rooms_free_from
-import com.peakdevcol.project.hotelmanagement.resources.rooms_filter_maintenance
-import com.peakdevcol.project.hotelmanagement.resources.room_status_maintenance
-import com.peakdevcol.project.hotelmanagement.resources.room_status_available
-import com.peakdevcol.project.hotelmanagement.resources.room_status_cleaning
-import com.peakdevcol.project.hotelmanagement.resources.room_status_dirty
-import com.peakdevcol.project.hotelmanagement.resources.room_status_occupied
 import com.peakdevcol.project.hotelmanagement.resources.room_capacity
 import com.peakdevcol.project.hotelmanagement.resources.room_error_blank_name
 import com.peakdevcol.project.hotelmanagement.resources.room_error_capacity
 import com.peakdevcol.project.hotelmanagement.resources.room_error_changed
-import com.peakdevcol.project.hotelmanagement.resources.rooms_clean_pending_message
 import com.peakdevcol.project.hotelmanagement.resources.room_error_duplicate_number
 import com.peakdevcol.project.hotelmanagement.resources.room_error_duplicate_type
 import com.peakdevcol.project.hotelmanagement.resources.room_error_floor
@@ -29,17 +25,35 @@ import com.peakdevcol.project.hotelmanagement.resources.room_error_not_found
 import com.peakdevcol.project.hotelmanagement.resources.room_error_number
 import com.peakdevcol.project.hotelmanagement.resources.room_error_rate
 import com.peakdevcol.project.hotelmanagement.resources.room_error_unknown
-import com.peakdevcol.project.hotelmanagement.resources.rooms_check_out
+import com.peakdevcol.project.hotelmanagement.resources.room_status_available
+import com.peakdevcol.project.hotelmanagement.resources.room_status_cleaning
+import com.peakdevcol.project.hotelmanagement.resources.room_status_dirty
+import com.peakdevcol.project.hotelmanagement.resources.room_status_maintenance
+import com.peakdevcol.project.hotelmanagement.resources.room_status_occupied
+import com.peakdevcol.project.hotelmanagement.resources.rooms_blocked_open
+import com.peakdevcol.project.hotelmanagement.resources.rooms_clean_pending_message
 import com.peakdevcol.project.hotelmanagement.resources.rooms_filter_available
 import com.peakdevcol.project.hotelmanagement.resources.rooms_filter_cleaning
 import com.peakdevcol.project.hotelmanagement.resources.rooms_filter_dirty
+import com.peakdevcol.project.hotelmanagement.resources.rooms_filter_maintenance
 import com.peakdevcol.project.hotelmanagement.resources.rooms_filter_occupied
+import com.peakdevcol.project.hotelmanagement.resources.rooms_free_from
+import com.peakdevcol.project.hotelmanagement.resources.rooms_next_arrival_missed
+import com.peakdevcol.project.hotelmanagement.resources.rooms_next_arrives_today
+import com.peakdevcol.project.hotelmanagement.resources.rooms_next_being_cleaned
+import com.peakdevcol.project.hotelmanagement.resources.rooms_next_free_tonight
+import com.peakdevcol.project.hotelmanagement.resources.rooms_next_leaves_on
+import com.peakdevcol.project.hotelmanagement.resources.rooms_next_leaves_today
+import com.peakdevcol.project.hotelmanagement.resources.rooms_next_leaves_today_owing
+import com.peakdevcol.project.hotelmanagement.resources.rooms_next_leaves_today_settled
+import com.peakdevcol.project.hotelmanagement.resources.rooms_next_leaves_tomorrow
+import com.peakdevcol.project.hotelmanagement.resources.rooms_next_should_have_left
+import com.peakdevcol.project.hotelmanagement.resources.rooms_next_urgent_damage
 import com.peakdevcol.project.hotelmanagement.resources.rooms_type_missing
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomDetailTone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import com.peakdevcol.project.hotelmanagement.domain.model.RoomBlock
-import com.peakdevcol.project.hotelmanagement.resources.rooms_blocked_open
 
 fun RoomError.message(): StringResource = when (this) {
     RoomError.BlankName -> Res.string.room_error_blank_name
@@ -83,20 +97,32 @@ fun capacityLabel(capacity: Int): String = pluralStringResource(Res.plurals.room
 @Composable
 fun BoardRoom.typeName(): String = type?.name ?: stringResource(Res.string.rooms_type_missing)
 
-/**
- * RF-HAB-04: when an occupied room is expected to be left, as the board shows it: "Sale el dom 22 nov".
- * A room in maintenance says instead when it is free again (RF-MAN-03): "Libre desde el vie 6 dic",
- * or that it has no end date (item 8 of the review of 2026-12-21).
- */
+/** RF-HAB-04: the last line of a room on the board, short enough for the narrowest tile. */
 @Composable
-fun BoardRoom.checkOutLabel(): String? {
-    block?.let { return it.freeAgainLabel() }
-    return room.expectedCheckOutDate
-        ?.takeIf { room.occupancy == Occupancy.OCCUPIED }
-        ?.let { stringResource(Res.string.rooms_check_out, formatWeekday(it)) }
+fun RoomNextStep.label(): String = when (this) {
+    is RoomNextStep.InMaintenance -> block.days.until?.let { stringResource(Res.string.rooms_free_from, formatWeekdayAndDay(it)) } ?: stringResource(Res.string.rooms_blocked_open)
+    RoomNextStep.UrgentDamage -> stringResource(Res.string.rooms_next_urgent_damage)
+    is RoomNextStep.LeavesToday -> when (due) {
+        null -> stringResource(Res.string.rooms_next_leaves_today)
+        0L -> stringResource(Res.string.rooms_next_leaves_today_settled)
+        else -> stringResource(Res.string.rooms_next_leaves_today_owing, formatPesos(due))
+    }
+    is RoomNextStep.ShouldHaveLeft -> stringResource(Res.string.rooms_next_should_have_left, formatWeekdayAndDay(on))
+    RoomNextStep.ArrivesToday -> stringResource(Res.string.rooms_next_arrives_today)
+    RoomNextStep.ArrivalMissed -> stringResource(Res.string.rooms_next_arrival_missed)
+    is RoomNextStep.BeingCleaned -> stringResource(Res.string.rooms_next_being_cleaned, by)
+    RoomNextStep.LeavesTomorrow -> stringResource(Res.string.rooms_next_leaves_tomorrow)
+    is RoomNextStep.LeavesOn -> stringResource(Res.string.rooms_next_leaves_on, formatWeekdayAndDay(day))
+    RoomNextStep.FreeTonight -> stringResource(Res.string.rooms_next_free_tonight)
 }
 
-/** RF-MAN-03: when the room is free again, or "Fuera de servicio · sin fecha de fin". */
+fun RoomNextStep.tone(): RoomDetailTone = when (this) {
+    RoomNextStep.UrgentDamage -> RoomDetailTone.Danger
+    is RoomNextStep.LeavesToday, is RoomNextStep.ShouldHaveLeft, RoomNextStep.ArrivesToday, RoomNextStep.ArrivalMissed -> RoomDetailTone.Today
+    is RoomNextStep.InMaintenance, is RoomNextStep.BeingCleaned, RoomNextStep.LeavesTomorrow, is RoomNextStep.LeavesOn, RoomNextStep.FreeTonight -> RoomDetailTone.Quiet
+}
+
+/** RF-MAN-03: when the room is free again, with its month, or "Fuera de servicio · sin fecha de fin". */
 @Composable
 fun RoomBlock.freeAgainLabel(): String =
     days.until?.let { stringResource(Res.string.rooms_free_from, formatWeekday(it)) } ?: stringResource(Res.string.rooms_blocked_open)

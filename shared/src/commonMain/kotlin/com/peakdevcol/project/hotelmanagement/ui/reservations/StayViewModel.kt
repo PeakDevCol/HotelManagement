@@ -41,6 +41,17 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** What the screen of a stay has open when it first shows. */
+enum class StayOpening {
+    DETAIL,
+
+    /** Decision 5A of 2026-12-12: right after the check-in, its payment. */
+    ARRIVAL_CHARGE,
+
+    /** From the board, the check-out of a guest who leaves today: nothing is charged until it is confirmed. */
+    CHECK_OUT,
+}
+
 data class StayState(
     val isLoading: Boolean = true,
     val loadFailed: Boolean = false,
@@ -229,8 +240,7 @@ sealed interface StayEffect {
  */
 class StayViewModel(
     private val reservationId: String,
-    /** Decision 5A of 2026-12-12: right after the check-in, the stay opens with its payment ready. */
-    private val chargeArrival: Boolean,
+    private val opening: StayOpening,
     private val observeStay: ObserveStayUseCase,
     private val loadReservationHistory: LoadReservationHistoryUseCase,
     private val registerStayPayment: RegisterStayPaymentUseCase,
@@ -251,7 +261,7 @@ class StayViewModel(
 
     private var historyJob: Job? = null
     private var checkingOut = false
-    private var arrivalChargeOffered = !chargeArrival
+    private var hasOpened = false
 
     init {
         listen()
@@ -271,9 +281,7 @@ class StayViewModel(
             is StayIntent.RefundMethodSelect -> _state.update { it.copy(refundForm = it.refundForm?.copy(method = intent.method, error = null)) }
             is StayIntent.RefundReasonChange -> _state.update { it.copy(refundForm = it.refundForm?.copy(reason = intent.text, error = null)) }
             StayIntent.ConfirmRefund -> confirmRefund()
-            StayIntent.StartCheckOut -> _state.update { state ->
-                if (state.reservation == null) state else state.closingForms().copy(checkOutForm = CheckOutForm(leftOn = state.departureDays?.endInclusive))
-            }
+            StayIntent.StartCheckOut -> startCheckOut()
             is StayIntent.DepartureNightsChange -> _state.update { state ->
                 val checkIn = state.reservation?.stay?.checkIn
                 if (checkIn == null || state.departureDays == null) return@update state
@@ -316,7 +324,7 @@ class StayViewModel(
                     // A stay checked out here closes the screen with its own message, not as one that ended elsewhere.
                     _state.update { it.copy(isLoading = false, view = view ?: it.view, isOver = view == null && !checkingOut) }
                     if (view != null && _state.value.history == null) loadHistory(view.reservation)
-                    if (view != null) offerArrivalCharge()
+                    if (view != null) openAsAsked()
                 }
         }
     }
@@ -343,11 +351,19 @@ class StayViewModel(
         if (!state.canPay) state else state.closingForms().copy(paymentForm = StayPaymentForm(amountDigits = reservation.balance.toString(), atArrival = atArrival))
     }
 
-    // Decision 5A of 2026-12-12: once, when the stay first shows, and only if something is left to pay.
-    private fun offerArrivalCharge() {
-        if (arrivalChargeOffered) return
-        arrivalChargeOffered = true
-        startPayment(atArrival = true)
+    private fun startCheckOut() = _state.update { state ->
+        if (state.reservation == null) state else state.closingForms().copy(checkOutForm = CheckOutForm(leftOn = state.departureDays?.endInclusive))
+    }
+
+    // Once, when the stay first shows, so a form the employee closed does not open again.
+    private fun openAsAsked() {
+        if (hasOpened) return
+        hasOpened = true
+        when (opening) {
+            StayOpening.DETAIL -> Unit
+            StayOpening.ARRIVAL_CHARGE -> startPayment(atArrival = true)
+            StayOpening.CHECK_OUT -> startCheckOut()
+        }
     }
 
     // A credit left by leaving early is what is usually refunded; otherwise the administrator types the amount.

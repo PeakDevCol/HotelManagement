@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.fakes.roomActivity
 import com.peakdevcol.project.hotelmanagement.fakes.FakeProductRepository
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLowStockUseCase
 import com.peakdevcol.project.hotelmanagement.domain.model.InventoryProduct
@@ -81,7 +82,7 @@ class HomeViewModelTest : MainDispatcherTest() {
         val auth = FakeAuthRepository(userId = "admin")
         return HomeViewModel(
             observeHotelDay = ObserveHotelDayUseCase(
-                observeRoomBoard = ObserveRoomBoardUseCase(auth, users, users, rooms, FakeRoomTypeRepository(), reservations, FakeRoomBlockRepository(), settings, clock),
+                observeRoomBoard = ObserveRoomBoardUseCase(auth, users, users, rooms, FakeRoomTypeRepository(), roomActivity(reservations, tasks, orders), FakeRoomBlockRepository(), settings, clock),
                 observeTodayReservations = ObserveTodayReservationsUseCase(reservations, rooms, settings, clock),
                 observeTaskBoard = ObserveTaskBoardUseCase(auth, users, users, rooms, tasks, settings, tasks, reservations, clock),
                 observeWhoIsWorking = ObserveWhoIsWorkingUseCase(auth, users, users, team, settings),

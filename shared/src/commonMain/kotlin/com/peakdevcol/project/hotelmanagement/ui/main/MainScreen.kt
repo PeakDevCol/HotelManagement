@@ -274,7 +274,10 @@ private fun MainNavHost(
             RoomsScreen(
                 onTypesClick = { navController.navigate(RoomTypesRoute) },
                 onOpenStay = { reservationId -> navController.navigate(StayRoute(reservationId)) },
+                onCheckOut = { reservationId -> navController.navigate(StayRoute(reservationId, checkOut = true)) },
+                onCheckIn = { reservationId -> navController.navigate(CheckInRoute(reservationId)) },
                 onWalkIn = { roomId -> navController.navigate(NewReservationRoute(roomId = roomId, walkIn = true)) },
+                onOpenTask = { taskId -> onOpenTasks(TasksRequest.Detail(taskId)) },
                 onOpenHistory = { roomId -> navController.navigate(RoomHistoryRoute(roomId)) },
                 onBack = backToMore(AppSection.ROOMS),
             )
@@ -291,7 +294,7 @@ private fun MainNavHost(
         }
         composable<StayRoute> { entry ->
             val route = entry.toRoute<StayRoute>()
-            StayScreen(reservationId = route.reservationId, chargeArrival = route.chargeArrival, onBack = back)
+            StayScreen(reservationId = route.reservationId, opening = route.opening, onBack = back)
         }
         composable<CheckInRoute> { entry ->
             CheckInScreen(reservationId = entry.toRoute<CheckInRoute>().reservationId, onBack = back, onCheckedIn = { reservationId -> navController.openArrivalStay(reservationId, entry) })

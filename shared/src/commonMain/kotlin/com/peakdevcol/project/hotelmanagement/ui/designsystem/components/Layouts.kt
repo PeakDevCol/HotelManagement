@@ -87,10 +87,9 @@ fun SectionCard(
  * larger letter the tiles get wider, so there are fewer columns instead of cut text.
  */
 @Composable
-fun <T> TileGrid(items: List<T>, minTileWidth: Dp, modifier: Modifier = Modifier, tile: @Composable (T) -> Unit) {
+fun <T> TileGrid(items: List<T>, minTileWidth: Dp, modifier: Modifier = Modifier, spacing: Dp = MajesticSpacing.space3, tile: @Composable (T) -> Unit) {
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val spacing = MajesticSpacing.space3
         val columns = ((maxWidth + spacing) / (minTileWidth * fontScale + spacing)).toInt().coerceAtLeast(1)
         Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
             items.chunked(columns).forEach { row ->

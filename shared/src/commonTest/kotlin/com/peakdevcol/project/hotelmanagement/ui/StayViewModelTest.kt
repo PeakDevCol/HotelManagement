@@ -1,5 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckOutForm
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StayOpening
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEventType
 import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
@@ -82,7 +84,7 @@ class StayViewModelTest : MainDispatcherTest() {
     private val checkOuts = FakeCheckOutRepository(reservations, rooms)
     private val changes = FakeStayChangeRepository(reservations, rooms)
 
-    private fun viewModel(userId: String = "reception", chargeArrival: Boolean = false): StayViewModel {
+    private fun viewModel(userId: String = "reception", opening: StayOpening = StayOpening.DETAIL): StayViewModel {
         val preparer = CheckInPreparer(FakeAuthRepository(userId), users, FakeGuestRepository())
         val payments = FakeStayPaymentRepository(reservations)
         val planner = StayPlanner(rooms, types, FakeTaxRepository(), reservations, settings, clock)
@@ -91,7 +93,7 @@ class StayViewModelTest : MainDispatcherTest() {
         val checkOut = CheckOutUseCase(preparer, settings, checkOuts, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), changeCheckOut, clock)
         return StayViewModel(
             reservationId = "pedro",
-            chargeArrival = chargeArrival,
+            opening = opening,
             observeStay = ObserveStayUseCase(preparer, reservations, orders, settings, clock),
             loadReservationHistory = LoadReservationHistoryUseCase(reservations, users),
             registerStayPayment = registerStayPayment,
@@ -337,7 +339,7 @@ class StayViewModelTest : MainDispatcherTest() {
 
     @Test
     fun rightAfterTheCheckInThePaymentOpensOnceWithTheBalance() {
-        val viewModel = viewModel(chargeArrival = true)
+        val viewModel = viewModel(opening = StayOpening.ARRIVAL_CHARGE)
 
         val form = viewModel.state.value.paymentForm
         assertEquals("200000", form?.amountDigits)
@@ -354,7 +356,7 @@ class StayViewModelTest : MainDispatcherTest() {
     fun aStayAlreadyPaidOpensWithoutTheArrivalPayment() {
         reservations.reservations.value = listOf(pedro.copy(paidAmount = 200_000))
 
-        assertNull(viewModel(chargeArrival = true).state.value.paymentForm)
+        assertNull(viewModel(opening = StayOpening.ARRIVAL_CHARGE).state.value.paymentForm)
     }
 
     @Test
@@ -444,5 +446,20 @@ class StayViewModelTest : MainDispatcherTest() {
         assertFalse(viewModel.state.value.canConfirmRoomChange)
         viewModel.onIntent(StayIntent.RoomChangeReasonChange("Aire dañado"))
         assertTrue(viewModel.state.value.canConfirmRoomChange)
+    }
+
+    // ---- Redesign of 2026-12-26: from the board, the stay opens ready to charge
+
+    @Test
+    fun fromTheBoardTheCheckOutOpensOnceAndWithoutAMethod() {
+        val viewModel = viewModel(opening = StayOpening.CHECK_OUT)
+
+        assertEquals(CheckOutForm(), viewModel.state.value.checkOutForm)
+        assertFalse(viewModel.state.value.canConfirmCheckOut, "nothing is charged until the method is chosen")
+
+        viewModel.onIntent(StayIntent.DismissForm)
+        reservations.reservations.value = reservations.reservations.value.map { it.copy(notes = "Llega tarde") }
+
+        assertNull(viewModel.state.value.checkOutForm)
     }
 }

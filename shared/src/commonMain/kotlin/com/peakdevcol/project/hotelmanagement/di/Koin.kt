@@ -138,6 +138,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObservePendingColle
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObservePendingOrderCountUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveReceptionMarkingUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRejectedAdditionsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomActivityUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomBoardUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomTypesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveRoomsToReportUseCase
@@ -199,6 +200,7 @@ import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckInViewModel
 import com.peakdevcol.project.hotelmanagement.ui.reservations.NewReservationArguments
 import com.peakdevcol.project.hotelmanagement.ui.reservations.NewReservationViewModel
 import com.peakdevcol.project.hotelmanagement.ui.reservations.ReservationsViewModel
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StayOpening
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayViewModel
 import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomTypesViewModel
 import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomsViewModel
@@ -371,11 +373,12 @@ private val domainModule = module {
             employeeDirectoryRepository = get(),
             roomRepository = get(),
             roomTypeRepository = get(),
-            reservationRepository = get(),
+            observeRoomActivity = get(),
             roomBlockRepository = get(),
             settingsRepository = get(),
         )
     }
+    factoryOf(::ObserveRoomActivityUseCase)
     factoryOf(::ObserveRoomTypesUseCase)
     factoryOf(::ObserveOrderRoomsUseCase)
     factoryOf(::ObserveRoomsToReportUseCase)
@@ -486,7 +489,7 @@ private val uiModule = module {
     }
     viewModelOf(::HotelZoneViewModel)
     viewModelOf(::DevicesViewModel)
-    viewModelOf(::RoomsViewModel)
+    viewModel { RoomsViewModel(observeRoomBoard = get(), markHousekeeping = get(), saveRoom = get()) }
     viewModelOf(::RoomTypesViewModel)
     viewModel {
         ReservationsViewModel(
@@ -503,7 +506,7 @@ private val uiModule = module {
     viewModel { parameters ->
         StayViewModel(
             reservationId = parameters.get(),
-            chargeArrival = parameters.getOrNull<Boolean>() ?: false,
+            opening = parameters.getOrNull() ?: StayOpening.DETAIL,
             observeStay = get(),
             loadReservationHistory = get(),
             registerStayPayment = get(),

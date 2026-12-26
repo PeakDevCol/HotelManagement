@@ -1,5 +1,8 @@
 package com.peakdevcol.project.hotelmanagement.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import com.peakdevcol.project.hotelmanagement.ui.rooms.RoomDetailCard
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomAccount
 import com.peakdevcol.project.hotelmanagement.domain.model.CleaningOutcome
 import com.peakdevcol.project.hotelmanagement.domain.model.EndedCleaning
 import com.peakdevcol.project.hotelmanagement.ui.reservations.LaterLoad
@@ -1656,6 +1659,8 @@ class ScreensLayoutTest {
                 source = ReservationSource.DIRECT,
                 state = ReservationState.CHECKED_IN,
             ),
+            account = RoomAccount(stayBalance = 2_568_000, unpaidOrderCount = 12, unpaidOrdersAmount = 1_284_000),
+            housekeepingChangedByName = employeeName,
         ),
         BoardRoom(Room("r-9999", 9_999, "gone", floor = 99, housekeeping = Housekeeping.CLEANING), type = null),
     )
@@ -1665,8 +1670,80 @@ class ScreensLayoutTest {
         types = listOf(doubleType, oldType, suiteType),
         canManage = true,
         canReceiveGuests = true,
+        viewer = admin,
+        today = CalendarDate(2026, 11, 22),
     )
-    private val roomsState = RoomsState(isLoading = false, board = roomBoard)
+    private val roomsState = RoomsState(isLoading = false, board = roomBoard, now = now)
+
+    // The board of the design of 2026-12-26, a room for each thing that can come next.
+    private val designToday = CalendarDate(2026, 12, 26)
+    private fun designStay(id: String, room: Int, guest: String, checkIn: Int, checkOut: Int, state: ReservationState) = Reservation(
+        id = id,
+        guestId = id,
+        guestName = guest,
+        roomId = "r-$room",
+        roomNumber = room,
+        stay = Stay(CalendarDate(2026, 12, checkIn), CalendarDate(2026, 12, checkOut)),
+        adults = 2,
+        children = 0,
+        nightlyRates = List(checkOut - checkIn) { 160_000L },
+        taxAmount = 0,
+        source = ReservationSource.DIRECT,
+        state = state,
+    )
+    private fun designRoom(number: Int, housekeeping: Housekeeping = Housekeeping.CLEAN) = BoardRoom(
+        room = Room("r-$number", number, "double", floor = number / 100, housekeeping = housekeeping, housekeepingChangedAt = Instant.parse("2026-12-26T14:10:00Z")),
+        type = doubleType,
+        housekeepingChangedByName = "Rosa Díaz",
+        knowsReservations = true,
+    )
+    private fun designOccupied(number: Int, guest: String, checkOut: Int, account: RoomAccount) = designRoom(number).let { free ->
+        free.copy(
+            room = free.room.copy(occupancy = Occupancy.OCCUPIED, expectedCheckOutDate = CalendarDate(2026, 12, checkOut)),
+            stay = designStay("s-$number", number, guest, 25, checkOut, ReservationState.CHECKED_IN),
+            account = account,
+        )
+    }
+    private fun designArrival(number: Int, guest: String, housekeeping: Housekeeping = Housekeeping.CLEAN) =
+        designRoom(number, housekeeping).copy(arrival = designStay("a-$number", number, guest, 26, 28, ReservationState.CONFIRMED), arrivesToday = true)
+    private fun designTask(number: Int, type: TaskType, priority: TaskPriority = TaskPriority.NORMAL) = RoomTask(
+        id = "t-$number", roomId = "r-$number", type = type, priority = priority, category = null, description = "El aire gotea sobre la cama", state = TaskState.PENDING, createdBy = "ana",
+    )
+    private val settled = RoomAccount(stayBalance = 0)
+    private val designRooms = listOf(
+        designOccupied(201, "Carlos Medina", 27, settled),
+        designArrival(202, "Andrea Castillo"),
+        designArrival(203, "Ricardo Téllez", Housekeeping.DIRTY).copy(openTasks = listOf(designTask(203, TaskType.DEPARTURE))),
+        designOccupied(204, "Marta Lucía Peña", 26, RoomAccount(stayBalance = 160_000, unpaidOrderCount = 1, unpaidOrdersAmount = 46_000)),
+        designRoom(206, Housekeeping.CLEANING).copy(cleanerName = "Rosa Díaz", openTasks = listOf(designTask(206, TaskType.DEPARTURE))),
+        designOccupied(302, "Daniela Vargas", 26, settled),
+        designRoom(303),
+        designRoom(304, Housekeeping.DIRTY).copy(openTasks = listOf(designTask(304, TaskType.CORRECTIVE, TaskPriority.URGENT))),
+        designRoom(305).copy(block = RoomBlock("b", "r-305", Stay(designToday, CalendarDate(2026, 12, 29)), "Aire", "t-305", "carlos"), openTasks = listOf(designTask(305, TaskType.CORRECTIVE))),
+        designOccupied(306, "Paola Rincón", 30, settled),
+    )
+    private val designState = RoomsState(
+        isLoading = false,
+        board = roomBoard.copy(rooms = designRooms, inactiveRooms = emptyList(), today = designToday),
+        now = Instant.parse("2026-12-26T16:00:00Z"),
+    )
+
+    /** The detail beside the board from 760 dp on; in the narrower frames, only the board. */
+    @Test
+    fun roomsWithWhatComesNext() = checkEveryFrame("habitaciones con lo que sigue", snapshots = snapshots + LayoutFrame(1024.dp, 1f, darkTheme = true)) {
+        BoxWithConstraints {
+            val beside = maxWidth >= MajesticSizes.twoColumnsWidth
+            RoomsContent(state = designState.copy(openRoomId = "r-204".takeIf { beside }, detailBeside = beside), onIntent = {})
+        }
+    }
+
+    @Test
+    fun roomDetailOfEveryState() = designRooms.forEach { room ->
+        checkEveryFrame("detalle de la ${room.room.number}", snapshots = listOf(LayoutFrame(360.dp, 1f))) {
+            EditorFrame { RoomDetailCard(room = room, state = designState, onIntent = {}) }
+        }
+    }
+
     private val roomTypeCatalog = RoomTypeCatalog(types = listOf(doubleType, oldType, suiteType), taxes = taxes)
 
     @Test
