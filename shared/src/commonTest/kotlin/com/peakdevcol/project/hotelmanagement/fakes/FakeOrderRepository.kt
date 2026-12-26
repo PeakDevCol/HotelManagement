@@ -51,6 +51,7 @@ class FakeOrderRepository(
             ?: return Result.failure(OrderActionError.NotFound)
         val newState = order.state.after(change.action)
             ?: return Result.failure(OrderActionError.StateChanged(order.state))
+        if (change is OrderStateChange.Pay && change.expectedAmount != null && change.expectedAmount != order.totalAmount) return Result.failure(OrderActionError.AmountChanged)
         openOrders.value = openOrders.value.map { if (it.id == orderId) it.copy(state = newState) else it }
         appliedChanges += orderId to change
         return Result.success(Unit)

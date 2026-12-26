@@ -26,17 +26,14 @@ import com.peakdevcol.project.hotelmanagement.resources.stay_settled
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.label
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AmountRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AmountText
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonSize
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FieldLabel
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticChip
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MoneyField
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSpacing
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
 import org.jetbrains.compose.resources.stringResource
-import com.peakdevcol.project.hotelmanagement.resources.stay_arrival_charge
 import com.peakdevcol.project.hotelmanagement.resources.stay_arrival_charge_later
 
 /** RF-EST-09: what the guest has paid and what is left, under the total of the stay. */
@@ -73,18 +70,6 @@ private fun Settled() {
     Text(text = stringResource(Res.string.stay_settled), style = MajesticTheme.typography.label, color = MajesticTheme.colors.success, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-/** RF-EST-09: the button that starts a payment, while something is left to pay. */
-@Composable
-internal fun StayPaymentButton(onIntent: (StayIntent) -> Unit) {
-    MajesticButton(
-        text = stringResource(Res.string.reservation_pay),
-        onClick = { onIntent(StayIntent.StartPayment) },
-        size = ButtonSize.Large,
-        icon = MajesticIcons.payments,
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
-
 /**
  * RF-EST-09 with decisions 7A of M12 and 1A of its second PR: the amount, from $1 up to the
  * balance, and the method, chosen each time. There is no tip.
@@ -92,15 +77,6 @@ internal fun StayPaymentButton(onIntent: (StayIntent) -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StayPaymentFields(form: StayPaymentForm, balance: Long, canConfirm: Boolean, isPaying: Boolean, onIntent: (StayIntent) -> Unit) {
-    if (form.atArrival) {
-        Text(
-            text = stringResource(Res.string.stay_arrival_charge),
-            style = MajesticTheme.typography.title,
-            color = MajesticTheme.colors.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
     MoneyField(
         digits = form.amountDigits,
         onDigitsChange = { onIntent(StayIntent.PaymentAmountChange(it)) },

@@ -5,6 +5,14 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskArr
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskRowTone
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskRowAction
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskRow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AccountCheckRow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AccountLine
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AccountRow
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AccountTable
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ActionTiles
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BottomActionBar
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.DepartureBadge
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.DepartureTiming
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.GridAction
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ActionGrid
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AmountDueRow
@@ -365,6 +373,27 @@ class DesignSystemLayoutTest {
             }
             AmountDueRow(label = "Por cobrar", supporting = "Saldo \$999.999.999 + 12 pedidos \$999.999.999", amount = 1_999_999_998)
             ActionGrid(actions = listOf("Ver estadía", "Reportar daño", "Objeto olvidado").map { GridAction(it, MajesticIcons.search, onClick = {}) })
+        }
+    }
+
+    // Redesign of 2026-12-26: the account of a stay, with what can be left aside, and the button below.
+    @Test
+    fun stayAccount() = checkEveryFrame("cuenta de la estadía") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            DepartureTiming.entries.forEach { DepartureBadge(text = "Debía salir el mié 30 dic", timing = it) }
+            AccountTable(
+                lines = listOf(
+                    AccountLine("Alojamiento, 30 noches", total = 999_999_990, quantity = 30, unitPrice = 33_333_333),
+                    AccountLine("Hamburguesa de la casa con papas a la francesa", total = 64_000, quantity = 2, unitPrice = 32_000),
+                    AccountLine("Pago por transferencia, 24 dic", total = -999_999_990),
+                ),
+            )
+            AccountRow(label = "Impuestos incluidos", amount = 999_999_999, muted = true)
+            listOf(true, false).forEach { checked ->
+                AccountCheckRow(label = "Pedido del 25 dic", amount = 999_999_999, supporting = "2 Hamburguesa de la casa con papas, 12 Cerveza Club Colombia dorada", checked = checked, onCheckedChange = {}, enabled = checked)
+            }
+            ActionTiles(actions = listOf("Cambiar salida", "Pago parcial", "Historial").map { GridAction(it, MajesticIcons.schedule, onClick = {}) })
+            BottomActionBar { MajesticButton(text = "Cobrar \$999.999.999 y hacer check-out", onClick = {}, maxLines = 2, modifier = Modifier.fillMaxWidth()) }
         }
     }
 

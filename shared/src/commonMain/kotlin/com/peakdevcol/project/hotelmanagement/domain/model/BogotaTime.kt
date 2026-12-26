@@ -52,6 +52,9 @@ fun minuteOfDayIn(instant: Instant): Int {
 /** A day with its weekday, the way a schedule reads it: `lun 16 nov`. */
 fun formatWeekday(date: CalendarDate): String = "${formatShortWeekday(date)} ${date.day} ${MONTHS[date.month - 1]}"
 
+/** A near day without its weekday or its year: `25 dic`. */
+fun formatDayAndMonth(date: CalendarDate): String = "${date.day} ${MONTHS[date.month - 1]}"
+
 /** A day of the next weeks where there is little room: `lun 28`. */
 fun formatWeekdayAndDay(date: CalendarDate): String = "${formatShortWeekday(date)} ${date.day}"
 

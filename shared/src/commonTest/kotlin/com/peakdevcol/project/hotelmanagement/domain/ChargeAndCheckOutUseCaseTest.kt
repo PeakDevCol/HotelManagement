@@ -75,7 +75,7 @@ class ChargeAndCheckOutUseCaseTest {
 
     @Test
     fun theBalanceOfTheNightsSpentIsChargedAndTheGuestLeaves() = runTest {
-        val charged = chargeAndCheckOut(pedro, PaymentMethod.TRANSFER).getOrThrow()
+        val charged = chargeAndCheckOut(pedro, PaymentMethod.TRANSFER, expected = 100_000).getOrThrow()
 
         assertEquals(100_000, charged.amount, "leaving today, only one night is charged")
         assertEquals(PaymentMethod.TRANSFER, payments.payments.single().method)
@@ -91,7 +91,7 @@ class ChargeAndCheckOutUseCaseTest {
         val paid = pedro.copy(paidAmount = 100_000)
         reservations.reservations.value = listOf(paid)
 
-        assertEquals(ReservationError.InvalidPaymentAmount, chargeAndCheckOut(paid, PaymentMethod.CASH).exceptionOrNull())
+        assertEquals(ReservationError.InvalidPaymentAmount, chargeAndCheckOut(paid, PaymentMethod.CASH, expected = 0).exceptionOrNull())
         assertTrue(payments.payments.isEmpty())
         assertEquals(ReservationState.CHECKED_IN, reservations.reservations.value.single().state)
     }
@@ -100,7 +100,7 @@ class ChargeAndCheckOutUseCaseTest {
     fun aPaymentThatFailsChecksNobodyOut() = runTest {
         payments.failure = ReservationError.Changed
 
-        assertEquals(ReservationError.Changed, chargeAndCheckOut(pedro, PaymentMethod.CASH).exceptionOrNull())
+        assertEquals(ReservationError.Changed, chargeAndCheckOut(pedro, PaymentMethod.CASH, expected = 100_000).exceptionOrNull())
         assertEquals(ReservationState.CHECKED_IN, reservations.reservations.value.single().state)
     }
 
@@ -108,7 +108,7 @@ class ChargeAndCheckOutUseCaseTest {
     fun aCheckOutThatFailsAfterThePaymentLeavesTheStayPaid() = runTest {
         checkOuts.failure = ReservationError.Unknown
 
-        val error = chargeAndCheckOut(pedro, PaymentMethod.CASH).exceptionOrNull()
+        val error = chargeAndCheckOut(pedro, PaymentMethod.CASH, expected = 100_000).exceptionOrNull()
 
         assertEquals(ReservationError.PaidButNotCheckedOut(100_000, ReservationError.Unknown), error)
         val stored = reservations.reservations.value.single()
@@ -123,12 +123,12 @@ class ChargeAndCheckOutUseCaseTest {
 
     @Test
     fun theOrdersToTheRoomAreChargedWithTheStayEachWithItsOwnPayment() = runTest {
-        val charged = chargeAndCheckOut(pedro, PaymentMethod.TRANSFER, listOf(dinner, drinks)).getOrThrow()
+        val charged = chargeAndCheckOut(pedro, PaymentMethod.TRANSFER, expected = 114_000, listOf(dinner, drinks)).getOrThrow()
 
         assertEquals(114_000, charged.amount, "one night and two orders of 7.000 pesos")
         assertEquals(100_000, payments.payments.single().amount, "the lodging stays apart from the orders")
         assertEquals(
-            listOf("dinner" to OrderStateChange.Pay("reception", PaymentMethod.TRANSFER, tipAmount = 0), "drinks" to OrderStateChange.Pay("reception", PaymentMethod.TRANSFER, tipAmount = 0)),
+            listOf("dinner" to OrderStateChange.Pay("reception", PaymentMethod.TRANSFER, tipAmount = 0, expectedAmount = 7_000), "drinks" to OrderStateChange.Pay("reception", PaymentMethod.TRANSFER, tipAmount = 0, expectedAmount = 7_000)),
             orders.appliedChanges.filter { it.second is OrderStateChange.Pay },
         )
         assertEquals(ReservationState.CHECKED_OUT, reservations.reservations.value.single().state)
@@ -139,14 +139,14 @@ class ChargeAndCheckOutUseCaseTest {
         val paid = pedro.copy(paidAmount = 100_000)
         reservations.reservations.value = listOf(paid)
 
-        assertEquals(14_000, chargeAndCheckOut(paid, PaymentMethod.CASH, listOf(dinner, drinks)).getOrThrow().amount)
+        assertEquals(14_000, chargeAndCheckOut(paid, PaymentMethod.CASH, expected = 14_000, listOf(dinner, drinks)).getOrThrow().amount)
         assertTrue(payments.payments.isEmpty())
         assertEquals(ReservationState.CHECKED_OUT, reservations.reservations.value.single().state)
     }
 
     @Test
     fun anOrderLeftApartIsNotTouched() = runTest {
-        chargeAndCheckOut(pedro, PaymentMethod.CASH, listOf(dinner)).getOrThrow()
+        chargeAndCheckOut(pedro, PaymentMethod.CASH, expected = 107_000, listOf(dinner)).getOrThrow()
 
         assertEquals(OrderState.PAID, stateOf("dinner"))
         assertEquals(OrderState.IN_PROGRESS, stateOf("drinks"))
@@ -156,7 +156,7 @@ class ChargeAndCheckOutUseCaseTest {
     fun anOrderPaidOnAnotherDeviceStopsTheCheckOutAndSaysWhatWasCharged() = runTest {
         orders.openOrders.value = listOf(dinner, drinks.copy(state = OrderState.PAID))
 
-        val error = chargeAndCheckOut(pedro, PaymentMethod.CASH, listOf(dinner, drinks)).exceptionOrNull()
+        val error = chargeAndCheckOut(pedro, PaymentMethod.CASH, expected = 114_000, listOf(dinner, drinks)).exceptionOrNull()
 
         assertEquals(ReservationError.PaidButNotCheckedOut(107_000, ReservationError.OrdersChanged), error)
         assertEquals(ReservationState.CHECKED_IN, reservations.reservations.value.single().state)
@@ -168,7 +168,7 @@ class ChargeAndCheckOutUseCaseTest {
         reservations.reservations.value = listOf(paid)
         orders.changeFailure = OrderActionError.NoConnection
 
-        assertEquals(ReservationError.NoConnection, chargeAndCheckOut(paid, PaymentMethod.CASH, listOf(dinner)).exceptionOrNull())
+        assertEquals(ReservationError.NoConnection, chargeAndCheckOut(paid, PaymentMethod.CASH, expected = 7_000, listOf(dinner)).exceptionOrNull())
         assertEquals(ReservationState.CHECKED_IN, reservations.reservations.value.single().state)
     }
 
@@ -176,7 +176,7 @@ class ChargeAndCheckOutUseCaseTest {
     fun aStayPaymentThatFailsChargesNoOrder() = runTest {
         payments.failure = ReservationError.Changed
 
-        assertEquals(ReservationError.Changed, chargeAndCheckOut(pedro, PaymentMethod.CASH, listOf(dinner)).exceptionOrNull())
+        assertEquals(ReservationError.Changed, chargeAndCheckOut(pedro, PaymentMethod.CASH, expected = 107_000, listOf(dinner)).exceptionOrNull())
         assertTrue(orders.appliedChanges.isEmpty())
     }
 
@@ -185,7 +185,39 @@ class ChargeAndCheckOutUseCaseTest {
         val paidMore = pedro.copy(paidAmount = 200_000)
         reservations.reservations.value = listOf(paidMore)
 
-        assertEquals(ReservationError.CreditToRefund(100_000), chargeAndCheckOut(paidMore, PaymentMethod.CASH, listOf(dinner)).exceptionOrNull())
+        assertEquals(ReservationError.CreditToRefund(100_000), chargeAndCheckOut(paidMore, PaymentMethod.CASH, expected = 7_000, listOf(dinner)).exceptionOrNull())
         assertTrue(orders.appliedChanges.isEmpty())
+    }
+
+    // ---- Only what the button says is charged (2026-12-26)
+
+    @Test
+    fun anAmountThatIsNoLongerTheOneOfTheButtonChargesNothing() = runTest {
+        assertEquals(ReservationError.ChargeChanged, chargeAndCheckOut(pedro, PaymentMethod.CASH, expected = 107_001, listOf(dinner)).exceptionOrNull())
+
+        assertTrue(payments.payments.isEmpty())
+        assertTrue(orders.appliedChanges.isEmpty())
+        assertEquals(ReservationState.CHECKED_IN, reservations.reservations.value.single().state)
+    }
+
+    @Test
+    fun anOrderThatGrewOnAnotherDeviceIsNotCharged() = runTest {
+        orders.openOrders.value = listOf(dinner.copy(products = dinner.products + dinner.products), drinks)
+
+        val error = chargeAndCheckOut(pedro, PaymentMethod.CASH, expected = 107_000, listOf(dinner)).exceptionOrNull()
+
+        assertEquals(ReservationError.PaidButNotCheckedOut(100_000, ReservationError.OrdersChanged), error)
+        assertEquals(OrderState.CLOSED, stateOf("dinner"))
+        assertEquals(ReservationState.CHECKED_IN, reservations.reservations.value.single().state)
+    }
+
+    @Test
+    fun aCheckOutThatFailsAfterTheStayAndTheOrdersSaysEverythingCharged() = runTest {
+        checkOuts.failure = ReservationError.NoConnection
+
+        val error = chargeAndCheckOut(pedro, PaymentMethod.CASH, expected = 114_000, listOf(dinner, drinks)).exceptionOrNull()
+
+        assertEquals(ReservationError.PaidButNotCheckedOut(114_000, ReservationError.NoConnection), error)
+        assertEquals(listOf(OrderState.PAID, OrderState.PAID), listOf(stateOf("dinner"), stateOf("drinks")))
     }
 }

@@ -134,6 +134,9 @@ internal class FirestoreOrderRepository(
         val order = orderDto.toOrder(isPendingToSend = false) ?: return Result.failure(OrderActionError.NotFound)
         val newState = order.state.after(change.action)
             ?: return Result.failure(OrderActionError.StateChanged(order.state))
+        if (change is OrderStateChange.Pay && change.expectedAmount != null && change.expectedAmount != order.totalAmount) {
+            return Result.failure(OrderActionError.AmountChanged)
+        }
         // Firestore needs every read of a transaction before its first write.
         val stockSales = if (change is OrderStateChange.Pay) stockSalesIn(transaction, order) else emptyList()
 

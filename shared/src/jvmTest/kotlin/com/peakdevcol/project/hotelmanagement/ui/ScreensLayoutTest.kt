@@ -252,6 +252,11 @@ import com.peakdevcol.project.hotelmanagement.domain.model.StayView
 import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckOutForm
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RefundForm
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayContent
+import com.peakdevcol.project.hotelmanagement.ui.reservations.EarlyCheckOutFields
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RefundFields
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomChangeFields
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StayDatesFields
+import com.peakdevcol.project.hotelmanagement.ui.reservations.WithoutChargeFields
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayState
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
@@ -333,7 +338,6 @@ import com.peakdevcol.project.hotelmanagement.ui.cleaningreports.PendingDayField
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPicker
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomPickerFields
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayPaymentFields
-import com.peakdevcol.project.hotelmanagement.ui.reservations.CheckOutFields
 import com.peakdevcol.project.hotelmanagement.ui.tasks.ReportRoomPicker
 import com.peakdevcol.project.hotelmanagement.ui.addorder.OrderRoomChoice
 import com.peakdevcol.project.hotelmanagement.ui.reservations.toOption
@@ -2519,79 +2523,112 @@ class ScreensLayoutTest {
         ),
     )
 
+    private fun stayState(view: StayView = longStayView, form: CheckOutForm? = null, history: HistoryLoad? = paymentHistory) =
+        StayState(isLoading = false, view = view, history = history, checkOutForm = form)
+
+    private val leavingView = longStayView.copy(today = owingStay.stay.checkOut)
+    private val lateView = longStayView.copy(today = CalendarDate(2027, 1, 20))
+
     @Test
-    fun stayWithBalance() = checkEveryFrame("estadía con saldo") {
-        StayContent(state = StayState(isLoading = false, view = longStayView, history = paymentHistory), onIntent = {}, onBack = {})
+    fun stayOfAGuestWhoStaysOn() = checkEveryFrame("estadía sin salida hoy") {
+        StayContent(state = stayState(), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun staySettledOfAGuestWhoStaysOn() = checkEveryFrame("estadía al día sin salida hoy") {
+        val settled = longStayView.copy(reservation = owingStay.copy(paidAmount = owingStay.total), unpaidOrders = emptyList(), byAdministrator = false)
+        StayContent(state = stayState(settled, history = HistoryLoad.Failed), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun stayReadyToCharge() = checkEveryFrame("estadía lista para cobrar") {
+        StayContent(state = stayState(leavingView, CheckOutForm(ordersApart = setOf("o0"))), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun stayBeingCharged() = checkEveryFrame("estadía cobrándose") {
+        StayContent(state = stayState(leavingView, CheckOutForm(method = PaymentMethod.TRANSFER)).copy(isSaving = true), onIntent = {}, onBack = {})
+    }
+
+    // The names and the figures of the design, to compare them side by side.
+    @Test
+    fun stayOfTheDesign() = checkEveryFrame("estadía del diseño") {
+        val marta = designStay("marta", 204, "Marta Lucía Peña", 24, 26, ReservationState.CHECKED_IN).copy(nightlyRates = List(2) { 180_000L }, taxAmount = 57_479, paidAmount = 200_000, paidTaxAmount = 31_932)
+        val dinner = order(
+            "dinner",
+            destination = OrderDestination.Room(204),
+            products = listOf(burger.copy(name = "Hamburguesa de la casa", unitPrice = 32_000), beer.copy(name = "Cerveza Club Colombia")),
+            createdAt = "2026-12-26T01:10:00Z",
+        )
+        val history = HistoryLoad.Loaded(
+            ReservationHistory(
+                createdByName = "Sofía Ruiz",
+                entries = listOf(
+                    ReservationHistoryEntry(ReservationEvent("e1", ReservationEventType.CHECKED_IN, by = "sofia", at = Instant.parse("2026-12-24T20:12:00Z")), "Sofía Ruiz"),
+                    ReservationHistoryEntry(ReservationEvent("e2", ReservationEventType.PAYMENT, by = "sofia", at = Instant.parse("2026-12-24T20:20:00Z"), amount = 200_000, method = PaymentMethod.TRANSFER), "Sofía Ruiz"),
+                ),
+            ),
+        )
+        val view = StayView(reservation = marta, unpaidOrders = listOf(dinner), today = CalendarDate(2026, 12, 26), byAdministrator = true)
+        StayContent(state = stayState(view, CheckOutForm(method = PaymentMethod.CASH), history), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun stayWithNothingToCharge() = checkEveryFrame("estadía al día que sale hoy") {
+        val paid = leavingView.copy(reservation = owingStay.copy(paidAmount = owingStay.total), unpaidOrders = emptyList())
+        StayContent(state = stayState(paid, CheckOutForm(error = ReservationError.Changed)), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun stayLeavingEarlyWithCredit() = checkEveryFrame("salida anticipada con saldo a favor") {
+        val paidMore = longStayView.copy(reservation = owingStay.copy(paidAmount = owingStay.total))
+        StayContent(state = stayState(paidMore, CheckOutForm(early = true)), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun stayLeavingEarly() = checkEveryFrame("salida anticipada") {
+        StayContent(state = stayState(form = CheckOutForm(early = true, method = PaymentMethod.CASH, error = ReservationError.ChargeChanged)), onIntent = {}, onBack = {})
+    }
+
+    // Decision of 2026-12-25: once the expected day has passed, the screen asks which day the guest left.
+    @Test
+    fun stayOverdueWithNightsTaken() = checkEveryFrame("salida vencida, se quedó hasta hoy") {
+        val taken = ReservationError.NightsTaken(List(6) { CalendarDate(2027, 1, 14 + it) })
+        StayContent(state = stayState(lateView, CheckOutForm(leftOn = CalendarDate(2027, 1, 20), method = PaymentMethod.CASH, error = taken)), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun stayOverdueLeftEarlier() = checkEveryFrame("salida vencida, salió antes") {
+        StayContent(state = stayState(lateView.copy(unpaidOrders = emptyList()), CheckOutForm(leftOn = CalendarDate(2026, 12, 25))), onIntent = {}, onBack = {})
+    }
+
+    @Test
+    fun stayThatFailedAfterPaying() = checkEveryFrame("check-out que falló después del cobro") {
+        val error = ReservationError.PaidButNotCheckedOut(9_999_999_999, ReservationError.Changed)
+        StayContent(state = stayState(leavingView.copy(byAdministrator = false), CheckOutForm(method = PaymentMethod.CASH, error = error)), onIntent = {}, onBack = {})
     }
 
     @Test
     fun stayPayment() = checkEveryFrame("registrar pago de la estadía") {
         val form = StayPaymentForm(amountDigits = "9999999999", method = PaymentMethod.TRANSFER, error = ReservationError.InvalidPaymentAmount)
-        StayContent(state = StayState(isLoading = false, view = longStayView, history = HistoryLoad.Loading, paymentForm = form, isSaving = true), onIntent = {}, onBack = {})
+        EditorFrame { StayPaymentFields(form = form, balance = 9_999_999_999, canConfirm = false, isPaying = true, onIntent = {}) }
     }
 
     @Test
     fun stayRefund() = checkEveryFrame("devolución de la estadía") {
         val form = RefundForm(amountDigits = "9999999999", method = PaymentMethod.CASH, reason = reservationsList.first().notes, error = ReservationError.InvalidRefundAmount)
-        StayContent(state = StayState(isLoading = false, view = longStayView, history = HistoryLoad.Failed, refundForm = form), onIntent = {}, onBack = {})
+        EditorFrame { RefundFields(state = stayState().copy(refundForm = form), onIntent = {}) }
     }
 
     @Test
-    fun checkOutLeavingEarlyWithCredit() = checkEveryFrame("check-out anticipado con saldo a favor") {
-        val paidMore = longStayView.copy(reservation = owingStay.copy(paidAmount = owingStay.total))
-        StayContent(state = StayState(isLoading = false, view = paidMore, checkOutForm = CheckOutForm(error = ReservationError.Changed)), onIntent = {}, onBack = {})
+    fun earlyCheckOutNotice() = checkEveryFrame("aviso de salida anticipada") {
+        EditorFrame { EarlyCheckOutFields(view = longStayView, onIntent = {}) }
     }
 
     @Test
-    fun checkOutOwingByAnAdministrator() = checkEveryFrame("check-out con saldo autorizado") {
-        val late = longStayView.copy(today = CalendarDate(2027, 1, 30), unpaidOrders = emptyList())
-        StayContent(state = StayState(isLoading = false, view = late, checkOutForm = CheckOutForm(withoutCharge = true, reason = "", error = ReservationError.BlankReason)), onIntent = {}, onBack = {})
-    }
-
-    // Decisions 1A, 3A and 6A of 2026-12-12: the balance is charged with the check-out.
-    @Test
-    fun checkOutChargingTheBalanceByAnAdministrator() = checkEveryFrame("check-out cobrando el saldo, administrador") {
-        val late = longStayView.copy(today = CalendarDate(2027, 1, 30))
-        EditorFrame { CheckOutFields(state = StayState(isLoading = false, view = late, checkOutForm = CheckOutForm(method = PaymentMethod.TRANSFER), isSaving = true), onIntent = {}) }
-    }
-
-    // Decision of 2026-12-25: once the expected day has passed, the check-out asks which day the guest left.
-    @Test
-    fun lateCheckOutStayedUntilTodayWithNightsTaken() = checkEveryFrame("check-out tardío, se quedó hasta hoy") {
-        val late = longStayView.copy(today = CalendarDate(2027, 1, 30))
-        val taken = ReservationError.NightsTaken(List(6) { CalendarDate(2027, 1, 27 + it % 3) })
-        EditorFrame { CheckOutFields(state = StayState(isLoading = false, view = late, checkOutForm = CheckOutForm(leftOn = CalendarDate(2027, 1, 30), method = PaymentMethod.CASH, error = taken)), onIntent = {}) }
-    }
-
-    @Test
-    fun lateCheckOutLeftEarlier() = checkEveryFrame("check-out tardío, salió antes") {
-        val late = longStayView.copy(today = CalendarDate(2027, 1, 30), unpaidOrders = emptyList())
-        EditorFrame { CheckOutFields(state = StayState(isLoading = false, view = late, checkOutForm = CheckOutForm(leftOn = CalendarDate(2026, 12, 25))), onIntent = {}) }
-    }
-
-    @Test
-    fun checkOutChargeThatFailedAfterPaying() = checkEveryFrame("check-out que falló después del cobro") {
-        val reception = longStayView.copy(byAdministrator = false, today = owingStay.stay.checkOut)
-        val error = ReservationError.PaidButNotCheckedOut(9_999_999_999, ReservationError.Changed)
-        EditorFrame { CheckOutFields(state = StayState(isLoading = false, view = reception, checkOutForm = CheckOutForm(method = PaymentMethod.CASH, error = error)), onIntent = {}) }
-    }
-
-    // 2026-12-23: the orders to the room are charged with the check-out, and one can be left apart.
-    @Test
-    fun checkOutOfAPaidStayWithOrders() = checkEveryFrame("check-out de una estadía pagada con pedidos") {
-        val paid = longStayView.copy(reservation = owingStay.copy(paidAmount = owingStay.total), today = owingStay.stay.checkOut, unpaidOrders = longStayView.unpaidOrders.take(2))
-        EditorFrame { CheckOutFields(state = StayState(isLoading = false, view = paid, checkOutForm = CheckOutForm(ordersApart = setOf("o0"), error = ReservationError.OrdersChanged)), onIntent = {}) }
-    }
-
-    @Test
-    fun checkOutLeavingEveryOrderApart() = checkEveryFrame("check-out con los pedidos aparte") {
-        val paid = longStayView.copy(reservation = owingStay.copy(paidAmount = owingStay.total), today = owingStay.stay.checkOut, unpaidOrders = longStayView.unpaidOrders.take(1))
-        EditorFrame { CheckOutFields(state = StayState(isLoading = false, view = paid, checkOutForm = CheckOutForm(ordersApart = setOf("o0"))), onIntent = {}) }
-    }
-
-    @Test
-    fun checkOutWithoutChargingTheOrders() = checkEveryFrame("check-out sin cobrar, con pedidos") {
-        StayContent(state = StayState(isLoading = false, view = longStayView.copy(today = CalendarDate(2027, 1, 30)), checkOutForm = CheckOutForm(withoutCharge = true)), onIntent = {}, onBack = {})
+    fun checkOutWithoutCharging() = checkEveryFrame("check-out sin cobrar, con pedidos") {
+        val form = CheckOutForm(withoutCharge = true, error = ReservationError.BlankReason)
+        EditorFrame { WithoutChargeFields(state = stayState(leavingView, form), onIntent = {}) }
     }
 
     // Decision 5A of 2026-12-12: right after the check-in.
@@ -2601,19 +2638,13 @@ class ScreensLayoutTest {
         EditorFrame { StayPaymentFields(form = form, balance = 9_999_999_999, canConfirm = false, isPaying = false, onIntent = {}) }
     }
 
-    @Test
-    fun checkOutOwingByReception() = checkEveryFrame("check-out con saldo en recepción") {
-        val reception = longStayView.copy(byAdministrator = false, today = owingStay.stay.checkOut)
-        StayContent(state = StayState(isLoading = false, view = reception, checkOutForm = CheckOutForm()), onIntent = {}, onBack = {})
-    }
-
     // ---- RF-EST-05 and RF-EST-06, with the longest stay and the largest amounts
 
     @Test
     fun stayShortenedWithCredit() = checkEveryFrame("acortar con saldo a favor") {
         val paidAll = longStayView.copy(reservation = owingStay.copy(paidAmount = owingStay.total))
         val form = StayDatesForm(nights = 2, error = ReservationError.NightsTaken(List(10) { CalendarDate(2027, 1, 1).plusDays(it.toLong()) }))
-        StayContent(state = StayState(isLoading = false, view = paidAll, datesForm = form, isSaving = true), onIntent = {}, onBack = {})
+        EditorFrame { StayDatesFields(state = StayState(isLoading = false, view = paidAll, datesForm = form, isSaving = true), onIntent = {}) }
     }
 
     @Test
@@ -2625,13 +2656,13 @@ class ScreensLayoutTest {
             },
         )
         val form = RoomChangeForm(search = search, roomId = "r-1", reason = reservationsList.first().notes, error = ReservationError.RoomNotReady(RoomStatus.OCCUPIED))
-        StayContent(state = StayState(isLoading = false, view = longStayView, roomForm = form), onIntent = {}, onBack = {})
+        EditorFrame { RoomChangeFields(state = StayState(isLoading = false, view = longStayView, roomForm = form), onIntent = {}) }
     }
 
     @Test
     fun stayRoomChangeWithoutRooms() = checkEveryFrame("cambiar de habitación sin habitaciones") {
         val form = RoomChangeForm(search = RoomSearch.Found(emptyList()))
-        StayContent(state = StayState(isLoading = false, view = longStayView.copy(byAdministrator = false), roomForm = form), onIntent = {}, onBack = {})
+        EditorFrame { RoomChangeFields(state = StayState(isLoading = false, view = longStayView.copy(byAdministrator = false), roomForm = form), onIntent = {}) }
     }
 
     @Test
