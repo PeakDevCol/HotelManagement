@@ -2,8 +2,10 @@ package com.peakdevcol.project.hotelmanagement.ui
 
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
+import com.peakdevcol.project.hotelmanagement.domain.model.ArrivalStep
 import com.peakdevcol.project.hotelmanagement.domain.model.OccupancyPeriod
 import com.peakdevcol.project.hotelmanagement.domain.model.OccupancySpan
+import com.peakdevcol.project.hotelmanagement.domain.model.OrderDestination
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
@@ -11,25 +13,36 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationStart
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelReservationUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationContextUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.IsDayPanelHiddenUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadLaterReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNoShowUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveFrontDeskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOccupancyUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTodayReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveUpcomingReservationsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.PrioritizeTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveDayPanelHiddenUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.TaskStepRunner
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
-import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomBlockRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeDayPanelPreference
+import com.peakdevcol.project.hotelmanagement.fakes.FakeOrderRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTypeRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeSettingsRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeUserRepository
+import com.peakdevcol.project.hotelmanagement.fakes.cleaning
 import com.peakdevcol.project.hotelmanagement.fakes.clockAt
 import com.peakdevcol.project.hotelmanagement.fakes.day
 import com.peakdevcol.project.hotelmanagement.fakes.employee
+import com.peakdevcol.project.hotelmanagement.fakes.order
 import com.peakdevcol.project.hotelmanagement.fakes.reservation
 import com.peakdevcol.project.hotelmanagement.fakes.room
 import com.peakdevcol.project.hotelmanagement.fakes.roomType
@@ -62,16 +75,22 @@ class ReservationsViewModelTest : MainDispatcherTest() {
     private val rooms = FakeRoomRepository(room("r-204", 204), room("r-305", 305).copy(housekeeping = Housekeeping.DIRTY), room("r-101", 101))
     private val users = FakeUserRepository(employee("reception", "Carlos Gómez", area = UserArea.RECEPTION))
     private val auth = FakeAuthRepository("reception")
+    private val orders = FakeOrderRepository()
+    private val tasks = FakeRoomTaskRepository()
+    private val dayPanel = FakeDayPanelPreference()
 
     private fun viewModel() = ReservationsViewModel(
         observeUpcomingReservations = ObserveUpcomingReservationsUseCase(reservations, settings, clock),
         loadLaterReservations = LoadLaterReservationsUseCase(reservations, settings, clock),
-        observeTodayReservations = ObserveTodayReservationsUseCase(reservations, rooms, settings, clock),
+        observeFrontDesk = ObserveFrontDeskUseCase(ObserveTodayReservationsUseCase(reservations, rooms, settings, clock), orders, tasks, tasks),
         loadReservationHistory = LoadReservationHistoryUseCase(reservations, users),
         cancelReservation = CancelReservationUseCase(auth, users, reservations),
         markNoShow = MarkNoShowUseCase(auth, users, reservations, settings, clock),
-        observeOccupancy = ObserveOccupancyUseCase(reservations, rooms, types, FakeRoomBlockRepository()),
+        observeOccupancy = ObserveOccupancyUseCase(reservations, rooms, types, tasks),
         getReservationContext = GetReservationContextUseCase(auth, users, settings, clock),
+        prioritizeTask = PrioritizeTaskUseCase(TaskStepRunner(auth, users, tasks)),
+        isDayPanelHidden = IsDayPanelHiddenUseCase(dayPanel),
+        saveDayPanelHidden = SaveDayPanelHiddenUseCase(dayPanel),
     ).also { it.state.shown() }
 
     @Test
@@ -389,5 +408,107 @@ class ReservationsViewModelTest : MainDispatcherTest() {
 
         assertEquals(ReservationsEffect.NavigateToStay("pedro"), viewModel.effects.first())
         assertNull(viewModel.state.value.openReservation, "the stay has its own screen")
+    }
+
+    // ---- Redesign of 2026-12-26: the panel of the day beside the calendar
+
+    private fun ReservationsViewModel.arrivalStep(id: String) = state.value.today?.arrivals?.first { it.reservation.id == id }?.step
+
+    @Test
+    fun anArrivalToARoomToCleanPutsItsCleaningFirst() = runTest {
+        tasks.tasks.value = listOf(cleaning("c1", roomId = "r-305"))
+        val viewModel = viewModel()
+        assertEquals(ArrivalStep.CheckIn, viewModel.arrivalStep("ana"))
+
+        viewModel.onIntent(ReservationsIntent.PrioritizeArrival("ana"))
+        viewModel.onIntent(ReservationsIntent.PrioritizeArrival("marta"))
+
+        assertEquals(ReservationsEffect.CleaningPrioritized(305), viewModel.effects.first(), "the room of Ana is ready")
+        assertEquals(TaskPriority.URGENT, tasks.tasks.value.single().priority)
+        assertEquals(ArrivalStep.Prioritized, viewModel.arrivalStep("marta"))
+        assertTrue(viewModel.state.value.prioritizingIds.isEmpty())
+
+        rooms.rooms.value = rooms.rooms.value.map { it.copy(housekeeping = Housekeeping.CLEAN) }
+        assertEquals(ArrivalStep.CheckIn, viewModel.arrivalStep("marta"), "the check-in is back once the room is ready")
+    }
+
+    @Test
+    fun aCleaningThatCouldNotBePutFirstSaysWhy() = runTest {
+        tasks.tasks.value = listOf(cleaning("c1", roomId = "r-305"))
+        tasks.stepFailure = TaskError.NoConnection
+        val viewModel = viewModel()
+
+        viewModel.onIntent(ReservationsIntent.PrioritizeArrival("marta"))
+
+        assertEquals(ReservationsEffect.PrioritizeFailed(TaskError.NoConnection), viewModel.effects.first())
+        assertTrue(viewModel.state.value.prioritizingIds.isEmpty())
+    }
+
+    @Test
+    fun anArrivalToARoomInMaintenanceGoesToChangeItsRoom() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(ReservationsIntent.ChangeRoomOfArrival("ana"))
+
+        assertEquals(ReservationsEffect.NavigateToChange("ana"), viewModel.effects.first())
+    }
+
+    @Test
+    fun aDepartureGoesToItsCheckOutWithTheOrdersToTheRoom() = runTest {
+        reservations.reservations.value += reservation("pedro", roomId = "r-101", checkIn = "2026-11-21", checkOut = "2026-11-22", roomNumber = 101, rate = 80_000)
+            .copy(state = ReservationState.CHECKED_IN)
+        orders.openOrders.value = listOf(order("o1", destination = OrderDestination.Room(101)))
+        val viewModel = viewModel()
+        val today = viewModel.state.value.today!!
+        assertEquals(87_000, today.accountOf(today.departures.single()).due)
+
+        viewModel.onIntent(ReservationsIntent.CheckOutDeparture("ana"))
+        viewModel.onIntent(ReservationsIntent.CheckOutDeparture("pedro"))
+
+        assertEquals(ReservationsEffect.NavigateToCheckOut("pedro"), viewModel.effects.first(), "Ana has not arrived")
+    }
+
+    @Test
+    fun theCalendarBesideThePanelShowsAWeekAndTwoWithItHiddenWithoutReadingAgain() {
+        val viewModel = viewModel()
+
+        viewModel.onIntent(ReservationsIntent.PlaceCalendar(beside = true))
+        assertEquals(OccupancyPeriod(OccupancySpan.WEEK, day("2026-11-22")), viewModel.state.value.calendarPeriod)
+        assertEquals(listOf(101, 204, 305), viewModel.state.value.periodOccupancy?.rooms?.map { it.room.number })
+
+        viewModel.onIntent(ReservationsIntent.NextPeriod)
+        assertEquals(day("2026-11-29"), viewModel.state.value.periodOccupancy?.period?.firstDay)
+
+        viewModel.onIntent(ReservationsIntent.HideDayPanel(hidden = true))
+        assertEquals(OccupancyPeriod(OccupancySpan.TWO_WEEKS, day("2026-11-22")), viewModel.state.value.calendarPeriod)
+        assertTrue(dayPanel.isHidden())
+        assertTrue(reservations.arrivingReads.isEmpty(), "the weeks from today are the ones the lists already listen to")
+
+        viewModel.onIntent(ReservationsIntent.NextPeriod)
+        assertEquals(1, reservations.arrivingReads.size)
+    }
+
+    @Test
+    fun thePanelStaysAsItWasLeftOnTheDevice() {
+        dayPanel.setHidden(true)
+        val viewModel = viewModel()
+
+        viewModel.onIntent(ReservationsIntent.PlaceCalendar(beside = true))
+
+        assertTrue(viewModel.state.value.isDayPanelHidden)
+        assertEquals(OccupancySpan.TWO_WEEKS, viewModel.state.value.calendarPeriod?.span)
+    }
+
+    @Test
+    fun theSearchNarrowsTheDayAndTheCalendarAndClosingItClearsIt() {
+        val viewModel = viewModel()
+        viewModel.onIntent(ReservationsIntent.OpenSearch)
+
+        viewModel.onIntent(ReservationsIntent.QueryChange("marta"))
+        assertEquals(listOf("marta"), viewModel.state.value.shownToday?.arrivals?.map { it.reservation.id })
+
+        viewModel.onIntent(ReservationsIntent.CloseSearch)
+        assertFalse(viewModel.state.value.isSearching)
+        assertEquals(2, viewModel.state.value.shownToday?.arrivals?.size)
     }
 }

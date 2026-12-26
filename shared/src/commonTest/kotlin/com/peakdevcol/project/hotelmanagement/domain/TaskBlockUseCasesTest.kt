@@ -273,7 +273,7 @@ class TaskBlockUseCasesTest {
         )
 
         val calendar = ObserveOccupancyUseCase(reservations, rooms, FakeRoomTypeRepository(roomType("double", "Doble")), tasks)
-            .invoke(OccupancyPeriod.from(day("2026-12-02")))
+            .invoke(OccupancyPeriod.from(day("2026-12-02")), today = day("2026-12-02"))
             .first()
 
         assertEquals(listOf("in"), calendar.rooms.single().blocks.map { it.id })

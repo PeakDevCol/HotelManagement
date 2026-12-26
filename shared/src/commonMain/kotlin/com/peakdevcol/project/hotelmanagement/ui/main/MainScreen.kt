@@ -289,6 +289,7 @@ private fun MainNavHost(
                 onChangeReservation = { reservationId -> navController.navigate(ChangeReservationRoute(reservationId)) },
                 onCheckIn = { reservationId -> navController.navigate(CheckInRoute(reservationId)) },
                 onOpenStay = { reservationId -> navController.navigate(StayRoute(reservationId)) },
+                onCheckOut = { reservationId -> navController.navigate(StayRoute(reservationId, checkOut = true)) },
                 onBack = backToMore(AppSection.RESERVATIONS),
             )
         }
