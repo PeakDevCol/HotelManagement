@@ -40,6 +40,11 @@ object MajesticSizes {
     val detailPane = 400.dp
     val content = 720.dp
 
+    /** The day of the reception beside the calendar, the search field of a top bar on wide windows, and the span and "Hoy" of the calendar in one line. */
+    val dayPanel = 320.dp
+    val topBarSearch = 240.dp
+    val calendarControls = 320.dp
+
     /** A screen with two columns, from [twoColumnsWidth] on. */
     val wideContent = 1120.dp
     val twoColumnsWidth = 760.dp
