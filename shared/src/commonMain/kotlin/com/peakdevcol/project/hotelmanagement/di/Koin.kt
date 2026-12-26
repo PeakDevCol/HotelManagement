@@ -126,6 +126,11 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelZoneUse
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryIsUpToDateUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveInventoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveMyScheduleUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveFrontDeskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.IsDayPanelHiddenUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveDayPanelHiddenUseCase
+import com.peakdevcol.project.hotelmanagement.domain.repository.DayPanelPreference
+import com.peakdevcol.project.hotelmanagement.data.local.LocalDayPanelPreference
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOccupancyUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenEntriesUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOpenEntryUseCase
@@ -224,6 +229,7 @@ private const val ACCOUNT_CREATION_APP = "account-creation"
 private const val RECEPTION_MARKING_APP = "reception-marking"
 private const val THIS_DEVICE_FILE = "this-device"
 private const val CATALOG_SYNC_FILE = "catalog-sync"
+private const val DAY_PANEL_FILE = "day-panel"
 
 private val dataModule = module {
     single<AuthRepository> { FirebaseAuthRepository(auth = lazy { Firebase.auth }) }
@@ -281,6 +287,10 @@ private val dataModule = module {
             store = lazy { localTextStore(config.localDataDirectory, THIS_DEVICE_FILE) },
             canMarkForOthers = canMarkForOthersOnThisPlatform(),
         )
+    }
+    single<DayPanelPreference> {
+        val config = get<AppConfig>()
+        LocalDayPanelPreference(store = lazy { localTextStore(config.localDataDirectory, DAY_PANEL_FILE) })
     }
     single<LocationProvider> { locationProvider(get()) }
     single<BackupRepository> { backupRepository(firestore = lazy { Firebase.firestore }) }
@@ -407,6 +417,9 @@ private val domainModule = module {
     factoryOf(::CancelReservationUseCase)
     factory { MarkNoShowUseCase(authRepository = get(), userRepository = get(), changeRepository = get(), settingsRepository = get()) }
     factory { ObserveTodayReservationsUseCase(reservationRepository = get(), roomRepository = get(), settingsRepository = get()) }
+    factoryOf(::ObserveFrontDeskUseCase)
+    factoryOf(::IsDayPanelHiddenUseCase)
+    factoryOf(::SaveDayPanelHiddenUseCase)
     factoryOf(::LoadReservationToChangeUseCase)
     factoryOf(::LoadReservationHistoryUseCase)
     factoryOf(::ObserveOccupancyUseCase)
@@ -495,12 +508,15 @@ private val uiModule = module {
         ReservationsViewModel(
             observeUpcomingReservations = get(),
             loadLaterReservations = get(),
-            observeTodayReservations = get(),
+            observeFrontDesk = get(),
             loadReservationHistory = get(),
             cancelReservation = get(),
             markNoShow = get(),
             observeOccupancy = get(),
             getReservationContext = get(),
+            prioritizeTask = get(),
+            isDayPanelHidden = get(),
+            saveDayPanelHidden = get(),
         )
     }
     viewModel { parameters ->

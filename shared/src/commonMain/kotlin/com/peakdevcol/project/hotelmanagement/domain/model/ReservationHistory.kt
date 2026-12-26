@@ -102,24 +102,3 @@ data class ReservationHistory(
     val createdByName: String?,
     val entries: List<ReservationHistoryEntry>,
 )
-
-/** RF-RES-09: an arrival of today, with how its room is now. */
-data class TodayArrival(val reservation: Reservation, val roomStatus: RoomStatus?)
-
-/**
- * RF-RES-07 and RF-RES-09: what reception has to do today. [overdue] are the confirmed reservations
- * whose day of arrival is over, to be marked as not arrived. [inHouse] are the guests in the hotel
- * (RF-EST-04), by room.
- */
-data class TodayReservations(
-    val today: CalendarDate,
-    val arrivals: List<TodayArrival> = emptyList(),
-    val departures: List<Reservation> = emptyList(),
-    val overdue: List<Reservation> = emptyList(),
-    val inHouse: List<Reservation> = emptyList(),
-) {
-    val isEmpty: Boolean get() = arrivals.isEmpty() && departures.isEmpty() && overdue.isEmpty()
-
-    fun reservationOf(reservationId: String): Reservation? =
-        (arrivals.map { it.reservation } + departures + overdue + inHouse).firstOrNull { it.id == reservationId }
-}

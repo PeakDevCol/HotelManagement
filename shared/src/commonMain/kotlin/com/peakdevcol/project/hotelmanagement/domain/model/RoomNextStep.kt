@@ -13,6 +13,15 @@ data class RoomAccount(
     val credit: Long get() = (-stayBalance).coerceAtLeast(0)
 }
 
+/** What the guest of this stay owes, with the [unpaidOrders] to their room. */
+fun Reservation.accountWith(unpaidOrders: List<Order>): RoomAccount =
+    RoomAccount(stayBalance = balance, unpaidOrderCount = unpaidOrders.size, unpaidOrdersAmount = unpaidOrders.sumOf { it.totalAmount })
+
+/** The orders to a room, by its number. */
+fun List<Order>.byRoomNumber(): Map<Int, List<Order>> =
+    mapNotNull { order -> (order.destination as? OrderDestination.Room)?.let { it.number to order } }
+        .groupBy({ it.first }, { it.second })
+
 /** RF-HAB-04: the last line of a room on the board, what comes next in it. */
 sealed interface RoomNextStep {
     /** RF-MAN-03: the block says when the room is free again, or that it has no end date. */

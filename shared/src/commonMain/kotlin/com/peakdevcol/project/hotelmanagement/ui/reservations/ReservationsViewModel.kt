@@ -2,6 +2,7 @@ package com.peakdevcol.project.hotelmanagement.ui.reservations
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.peakdevcol.project.hotelmanagement.domain.model.ArrivalStep
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.OccupancyCalendar
 import com.peakdevcol.project.hotelmanagement.domain.model.OccupancyPeriod
@@ -11,17 +12,21 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationHistory
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationStart
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
 import com.peakdevcol.project.hotelmanagement.domain.model.TodayReservations
 import com.peakdevcol.project.hotelmanagement.domain.model.isOverdue
 import com.peakdevcol.project.hotelmanagement.domain.model.matches
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CancelReservationUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.GetReservationContextUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.IsDayPanelHiddenUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadLaterReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.MarkNoShowUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveFrontDeskUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveOccupancyUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveTodayReservationsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveUpcomingReservationsUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.PrioritizeTaskUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.SaveDayPanelHiddenUseCase
 import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -68,11 +73,15 @@ data class ReservationsState(
     val laterLoad: LaterLoad = LaterLoad.IDLE,
     /** Until the first page is read, there may be more. */
     val hasMoreLater: Boolean = true,
-    /** Narrows "Próximas" by the name of the guest or the number of the room. */
+    /** Narrows what is loaded, the lists and the calendar, by the name of the guest or the number of the room. */
     val query: String = "",
+    /** On the phone, the search field takes the place of the title. */
+    val isSearching: Boolean = false,
     /** "Hoy": null while it is read. */
     val today: TodayReservations? = null,
     val todayFailed: Boolean = false,
+    /** RF-LIM-02: the arrivals whose cleaning is being put first, so it is not sent twice. */
+    val prioritizingIds: Set<String> = emptySet(),
     val openReservationId: String? = null,
     val history: HistoryLoad? = null,
     /** RF-RES-06: the reason being typed, or null when the reservation is not being cancelled. */
@@ -88,7 +97,21 @@ data class ReservationsState(
     val occupancyFailed: Boolean = false,
     /** The operational day, so the calendar marks today and does not offer nights that are over. */
     val calendarToday: CalendarDate? = null,
+    /** There is room for the calendar beside the panel of the day, in place of the tabs. */
+    val calendarBeside: Boolean = false,
+    /** The panel of the day was hidden on this device, so the calendar takes the whole width. */
+    val isDayPanelHidden: Boolean = false,
 ) {
+    /** The lists of the day narrowed by [query]. */
+    val shownToday: TodayReservations? get() = today?.matching(query)
+
+    /** The weeks that fit: one beside the panel, two without it. */
+    val weeksSpan: OccupancySpan get() = if (calendarBeside && !isDayPanelHidden) OccupancySpan.WEEK else OccupancySpan.TWO_WEEKS
+
+    /** The days of [calendarPeriod], from the ones read. */
+    val periodOccupancy: OccupancyCalendar?
+        get() = calendarPeriod?.let { period -> occupancy?.takeIf { period in it.period }?.showing(period) }
+
     /** Nothing confirmed in the live days, nor after them. */
     val hasNoUpcoming: Boolean get() = reservations.isEmpty() && later.isEmpty() && !hasMoreLater
 
@@ -143,12 +166,28 @@ sealed interface ReservationsIntent {
     /** RF-EST-01. */
     data object CheckIn : ReservationsIntent
 
+    data object OpenSearch : ReservationsIntent
+    data object CloseSearch : ReservationsIntent
+
     /** Decision of 2026-12-12: the check-in straight from an arrival of "Hoy", without opening the reservation. */
     data class CheckInArrival(val reservationId: String) : ReservationsIntent
+
+    /** Redesign of 2026-12-26: the cleaning of the room of an arrival goes first (RF-LIM-02). */
+    data class PrioritizeArrival(val reservationId: String) : ReservationsIntent
+
+    /** The room of an arrival is in maintenance, so the reservation goes to another one (RF-RES-05). */
+    data class ChangeRoomOfArrival(val reservationId: String) : ReservationsIntent
+
+    /** RF-EST-07: the check-out straight from a departure, with what is left to charge. */
+    data class CheckOutDeparture(val reservationId: String) : ReservationsIntent
     data object Retry : ReservationsIntent
 
     /** RF-RES-04. */
     data class SelectSpan(val span: OccupancySpan) : ReservationsIntent
+
+    /** The window became wide enough for the calendar beside the panel of the day, or stopped being it. */
+    data class PlaceCalendar(val beside: Boolean) : ReservationsIntent
+    data class HideDayPanel(val hidden: Boolean) : ReservationsIntent
     data object PreviousPeriod : ReservationsIntent
     data object NextPeriod : ReservationsIntent
     data object CalendarToday : ReservationsIntent
@@ -167,6 +206,11 @@ sealed interface ReservationsEffect {
 
     /** Decision 2A of M12: a stay in the hotel opens its own screen, with its payments and its check-out. */
     data class NavigateToStay(val reservationId: String) : ReservationsEffect
+
+    /** The stay with its check-out already open. Nothing is charged until it is confirmed there. */
+    data class NavigateToCheckOut(val reservationId: String) : ReservationsEffect
+    data class CleaningPrioritized(val roomNumber: Int) : ReservationsEffect
+    data class PrioritizeFailed(val error: TaskError) : ReservationsEffect
 }
 
 /**
@@ -176,15 +220,18 @@ sealed interface ReservationsEffect {
 class ReservationsViewModel(
     private val observeUpcomingReservations: ObserveUpcomingReservationsUseCase,
     private val loadLaterReservations: LoadLaterReservationsUseCase,
-    private val observeTodayReservations: ObserveTodayReservationsUseCase,
+    private val observeFrontDesk: ObserveFrontDeskUseCase,
     private val loadReservationHistory: LoadReservationHistoryUseCase,
     private val cancelReservation: CancelReservationUseCase,
     private val markNoShow: MarkNoShowUseCase,
     private val observeOccupancy: ObserveOccupancyUseCase,
     private val getReservationContext: GetReservationContextUseCase,
+    private val prioritizeTask: PrioritizeTaskUseCase,
+    isDayPanelHidden: IsDayPanelHiddenUseCase,
+    private val saveDayPanelHidden: SaveDayPanelHiddenUseCase,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(ReservationsState())
+    private val _state = MutableStateFlow(ReservationsState(isDayPanelHidden = isDayPanelHidden()))
     val state: StateFlow<ReservationsState> = _state.asStateFlow()
     private val listeners = ScreenListeners(viewModelScope, _state.subscriptionCount)
 
@@ -192,6 +239,9 @@ class ReservationsViewModel(
     val effects: Flow<ReservationsEffect> = _effects.receiveAsFlow()
 
     private var historyJob: Job? = null
+
+    /** The days of the calendar being listened to, which may be more than the ones shown. */
+    private var readPeriod: OccupancyPeriod? = null
 
     init {
         listenToUpcoming()
@@ -215,11 +265,18 @@ class ReservationsViewModel(
             ReservationsIntent.MarkNoShow -> markOpenAsNoShow()
             ReservationsIntent.CheckIn -> checkInOpen()
             is ReservationsIntent.CheckInArrival -> checkInArrival(intent.reservationId)
+            is ReservationsIntent.PrioritizeArrival -> prioritizeArrival(intent.reservationId)
+            is ReservationsIntent.ChangeRoomOfArrival -> changeRoomOfArrival(intent.reservationId)
+            is ReservationsIntent.CheckOutDeparture -> checkOutDeparture(intent.reservationId)
+            ReservationsIntent.OpenSearch -> _state.update { it.copy(isSearching = true) }
+            ReservationsIntent.CloseSearch -> _state.update { it.copy(isSearching = false, query = "") }
             ReservationsIntent.Retry -> {
                 listenToUpcoming()
                 listenToToday()
-                _state.value.calendarPeriod?.let(::listenToOccupancy)
+                readPeriod?.let(::listenToOccupancy)
             }
+            is ReservationsIntent.PlaceCalendar -> placeCalendar(intent.beside)
+            is ReservationsIntent.HideDayPanel -> hideDayPanel(intent.hidden)
             is ReservationsIntent.SelectSpan -> changePeriod { period, today -> period.inSpan(intent.span, today) }
             ReservationsIntent.PreviousPeriod -> changePeriod { period, _ -> period.previous() }
             ReservationsIntent.NextPeriod -> changePeriod { period, _ -> period.next() }
@@ -228,32 +285,62 @@ class ReservationsViewModel(
         }
     }
 
-    // RF-RES-04: the calendar is read only once its tab is opened (RNF-12), from two weeks from today (decision 2A).
     private fun selectTab(tab: ReservationsTab) {
         _state.update { it.copy(tab = tab) }
-        if (tab != ReservationsTab.CALENDAR || _state.value.calendarPeriod != null) return
+        if (tab == ReservationsTab.CALENDAR) openCalendar()
+    }
+
+    private fun placeCalendar(beside: Boolean) {
+        _state.update { it.copy(calendarBeside = beside) }
+        if (beside) openCalendar()
+        fitWeeks()
+    }
+
+    private fun hideDayPanel(hidden: Boolean) {
+        _state.update { it.copy(isDayPanelHidden = hidden) }
+        saveDayPanelHidden(hidden)
+        fitWeeks()
+    }
+
+    // RF-RES-04: the calendar is read only once it is in sight (RNF-12), on the weeks from today (decision 2A).
+    private fun openCalendar() {
+        if (_state.value.calendarPeriod != null) return
         viewModelScope.launch {
             val today = getReservationContext().today
-            val period = OccupancyPeriod.from(today)
-            _state.update { it.copy(calendarToday = today, calendarPeriod = period) }
-            listenToOccupancy(period)
+            if (_state.value.calendarPeriod == null) showCalendarFrom(today)
         }
     }
+
+    private fun showCalendarFrom(today: CalendarDate) {
+        val span = _state.value.calendarPeriod?.span ?: _state.value.weeksSpan
+        _state.update { it.copy(calendarToday = today) }
+        show(OccupancyPeriod.from(today, span), today)
+    }
+
+    private fun fitWeeks() = changePeriod { period, today -> period.resizedTo(_state.value.weeksSpan, readPeriod, today) }
 
     private fun changePeriod(change: (OccupancyPeriod, CalendarDate) -> OccupancyPeriod) {
         val state = _state.value
         val period = state.calendarPeriod ?: return
         val today = state.calendarToday ?: return
         val next = change(period, today)
-        if (next == period) return
-        _state.update { it.copy(calendarPeriod = next, occupancy = null) }
-        listenToOccupancy(next)
+        if (next != period) show(next, today)
+    }
+
+    private fun show(period: OccupancyPeriod, today: CalendarDate) {
+        _state.update { it.copy(calendarPeriod = period) }
+        val toRead = period.toRead(readPeriod, today)
+        if (toRead == readPeriod) return
+        readPeriod = toRead
+        _state.update { it.copy(occupancy = null) }
+        listenToOccupancy(toRead)
     }
 
     private fun listenToOccupancy(period: OccupancyPeriod) {
+        val today = _state.value.calendarToday ?: return
         _state.update { it.copy(occupancyFailed = false) }
         listeners.listen("occupancy") {
-            observeOccupancy(period)
+            observeOccupancy(period, today)
                 .catch { _state.update { it.copy(occupancyFailed = true) } }
                 .collect { calendar -> _state.update { it.copy(occupancy = calendar) } }
         }
@@ -295,10 +382,21 @@ class ReservationsViewModel(
     private fun listenToToday() {
         _state.update { it.copy(todayFailed = false) }
         listeners.listen("today") {
-            observeTodayReservations()
+            observeFrontDesk()
                 .catch { _state.update { it.copy(todayFailed = true) } }
-                .collect { today -> _state.update { it.copy(today = today) } }
+                .collect { today ->
+                    _state.update { it.copy(today = today) }
+                    moveCalendarTo(today.today)
+                }
         }
+    }
+
+    // A computer left on overnight: the calendar goes to the new operational day with the lists.
+    private fun moveCalendarTo(today: CalendarDate) {
+        val before = _state.value.calendarToday ?: return
+        if (before == today) return
+        readPeriod = null
+        showCalendarFrom(today)
     }
 
     private fun open(reservationId: String) {
@@ -346,6 +444,35 @@ class ReservationsViewModel(
     private fun checkInArrival(reservationId: String) {
         val arrival = _state.value.today?.arrivals?.firstOrNull { it.reservation.id == reservationId } ?: return
         _effects.trySend(ReservationsEffect.NavigateToCheckIn(arrival.reservation.id))
+    }
+
+    private fun prioritizeArrival(reservationId: String) {
+        val state = _state.value
+        val arrival = state.today?.arrivals?.firstOrNull { it.reservation.id == reservationId } ?: return
+        val step = arrival.step as? ArrivalStep.Prioritize ?: return
+        if (reservationId in state.prioritizingIds) return
+        _state.update { it.copy(prioritizingIds = it.prioritizingIds + reservationId) }
+        viewModelScope.launch {
+            val result = prioritizeTask(step.cleaning)
+            _state.update { it.copy(prioritizingIds = it.prioritizingIds - reservationId) }
+            _effects.send(
+                result.fold(
+                    onSuccess = { ReservationsEffect.CleaningPrioritized(arrival.reservation.roomNumber) },
+                    onFailure = { error -> ReservationsEffect.PrioritizeFailed(error as? TaskError ?: TaskError.Unknown) },
+                ),
+            )
+        }
+    }
+
+    private fun changeRoomOfArrival(reservationId: String) {
+        val arrival = _state.value.today?.arrivals?.firstOrNull { it.reservation.id == reservationId } ?: return
+        forgetLater()
+        _effects.trySend(ReservationsEffect.NavigateToChange(arrival.reservation.id))
+    }
+
+    private fun checkOutDeparture(reservationId: String) {
+        val departure = _state.value.today?.departures?.firstOrNull { it.id == reservationId } ?: return
+        _effects.trySend(ReservationsEffect.NavigateToCheckOut(departure.id))
     }
 
     private fun cancel() {

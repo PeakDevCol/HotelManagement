@@ -1126,7 +1126,47 @@
     <string name="change_reservation_save">Guardar cambios</string>
     <string name="change_reservation_done">Reserva de %1$s actualizada, en la habitación %2$d.</string>
     <string name="change_reservation_error_title">No se pudo abrir la reserva</string>
+    <string name="reservations_search_short">Huésped o habitación</string>
+    <string name="reservations_search_close">Cerrar la búsqueda</string>
+    <string name="reservations_day_summary">%1$s · %2$s · %3$d en casa</string>
+    <plurals name="day_arrivals">
+        <item quantity="one">%1$d llega</item>
+        <item quantity="other">%1$d llegan</item>
+    </plurals>
+    <plurals name="day_departures">
+        <item quantity="one">%1$d sale</item>
+        <item quantity="other">%1$d salen</item>
+    </plurals>
+    <string name="day_panel_title">El día</string>
+    <string name="day_panel_hide">Ocultar el día</string>
+    <string name="day_panel_back">Volver al día</string>
+    <string name="day_panel_show">Ver el día</string>
+    <string name="day_panel_show_with_summary">Ver el día · %1$s, %2$s</string>
+    <plurals name="day_panel_stays">
+        <item quantity="one">%1$d estadía</item>
+        <item quantity="other">%1$d estadías</item>
+    </plurals>
+    <plurals name="day_panel_upcoming">
+        <item quantity="one">%1$d reserva en %2$d días</item>
+        <item quantity="other">%1$d reservas en %2$d días</item>
+    </plurals>
+    <string name="today_title_with_count">%1$s · %2$d</string>
+    <string name="today_no_match">Ninguna llegada coincide.</string>
+    <string name="today_room_and_nights">Hab. %1$d · %2$s</string>
+    <string name="today_room_ready">Lista</string>
+    <string name="today_room_prioritized">Por limpiar · Priorizada</string>
+    <string name="today_prioritize">Priorizar</string>
+    <string name="today_change_room">Cambiar\nhabitación</string>
+    <string name="today_departure_owes">Hab. %1$d · Debe %2$s</string>
+    <string name="today_departure_settled">Hab. %1$d · Al día</string>
+    <string name="today_departure_late">Debía salir el %1$s</string>
+    <string name="today_charge">Cobrar</string>
+    <string name="today_check_out">Check-out</string>
     <string name="reservations_tab_calendar">Calendario</string>
+    <string name="calendar_weeks">Semanas</string>
+    <string name="calendar_free_rooms">Libres</string>
+    <string name="calendar_legend_in_house">En casa</string>
+    <string name="calendar_legend_confirmed">Confirmada</string>
     <string name="calendar_two_weeks">2 semanas</string>
     <string name="calendar_month">Mes</string>
     <string name="calendar_today">Hoy</string>

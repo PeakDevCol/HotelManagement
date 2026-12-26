@@ -255,6 +255,7 @@ import com.peakdevcol.project.hotelmanagement.ui.reservations.StayContent
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayState
 import com.peakdevcol.project.hotelmanagement.domain.model.DamageCategory
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
+import com.peakdevcol.project.hotelmanagement.domain.model.holdsANightIn
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskBoard
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskError
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskEvent
@@ -1947,6 +1948,78 @@ class ScreensLayoutTest {
             ),
             onIntent = {},
         )
+    }
+
+    // The day of the design of 2026-12-26, with an arrival for each state of its room.
+    private val designFrontDesk = run {
+        fun arrival(id: String, room: Int, guest: String, checkOut: Int, status: RoomStatus, cleaning: RoomTask? = null) =
+            TodayArrival(designStay(id, room, guest, 26, checkOut, ReservationState.CONFIRMED), status, cleaning)
+        val cleaning = RoomTask("c", "r-203", TaskType.DEPARTURE, TaskPriority.NORMAL, null, "", TaskState.PENDING, createdBy = "app", createdAt = now)
+        val departures = listOf(
+            designStay("marta", 204, "Marta Lucía Peña", 24, 26, ReservationState.CHECKED_IN),
+            designStay("daniela", 302, "Daniela Vargas Restrepo de la Cruz", 24, 25, ReservationState.CHECKED_IN).let { it.copy(paidAmount = it.total) },
+        )
+        TodayReservations(
+            today = designToday,
+            arrivals = listOf(
+                arrival("andrea", 202, "Andrea Castillo", 28, RoomStatus.AVAILABLE),
+                arrival("ricardo", 203, "Ricardo Téllez", 27, RoomStatus.DIRTY, cleaning),
+                arrival("lucia", 205, "Lucía Herrera", 29, RoomStatus.DIRTY, cleaning.copy(priority = TaskPriority.URGENT)),
+                arrival("sara", 206, "Sara León", 28, RoomStatus.CLEANING),
+                arrival("ivan", 302, "Iván Rueda", 28, RoomStatus.OCCUPIED),
+                arrival("laura", 305, "Laura Nieto", 28, RoomStatus.MAINTENANCE),
+            ),
+            departures = departures,
+            inHouse = departures + designStay("julian", 301, "Julián Ortiz", 25, 28, ReservationState.CHECKED_IN),
+        )
+    }
+
+    private fun designDayState(hidden: Boolean, tab: ReservationsTab = ReservationsTab.TODAY, query: String = ""): ReservationsState {
+        val read = OccupancyPeriod.from(designToday)
+        val stays = (designFrontDesk.inHouse + designFrontDesk.arrivals.dropLast(1).map { it.reservation }).groupBy { it.roomNumber }
+        val calendarRooms = (201..206).plus(301..306).map { number ->
+            val block = RoomBlock("b-$number", "r-$number", Stay(designToday, designToday.plusDays(3)), "Aire", "d", "carlos").takeIf { number == 305 }
+            OccupancyRoom(Room("r-$number", number, "double", floor = number / 100), "Doble", stays[number].orEmpty().filter { it.holdsANightIn(read) }, listOfNotNull(block))
+        }
+        return ReservationsState(
+            tab = tab,
+            isLoading = false,
+            reservations = reservationsList,
+            today = designFrontDesk,
+            query = query,
+            isDayPanelHidden = hidden,
+            calendarBeside = true,
+            calendarToday = designToday,
+            calendarPeriod = if (hidden) read else read.copy(span = OccupancySpan.WEEK),
+            occupancy = OccupancyCalendar(read, calendarRooms),
+        )
+    }
+
+    private val wideFrames = listOf(LayoutFrame(760.dp, 1f), LayoutFrame(1024.dp, 1f), LayoutFrame(1024.dp, 1.3f))
+
+    @Test
+    fun reservationsDayAndCalendar() = checkEveryFrame("reservas con el panel del día", snapshots = snapshots + LayoutFrame(1024.dp, 1f, darkTheme = true)) {
+        ReservationsContent(state = designDayState(hidden = false), onIntent = {})
+    }
+
+    @Test
+    fun reservationsWithTheDayPanelHidden() = checkEveryFrame("reservas con el panel oculto", frames = wideFrames, snapshots = wideFrames.take(2)) {
+        ReservationsContent(state = designDayState(hidden = true), onIntent = {})
+    }
+
+    @Test
+    fun reservationsPanelWithTheGuestsInHouse() = checkEveryFrame("panel con los huéspedes en casa", frames = wideFrames, snapshots = wideFrames.take(1)) {
+        ReservationsContent(state = designDayState(hidden = false, tab = ReservationsTab.IN_HOUSE), onIntent = {})
+    }
+
+    @Test
+    fun reservationsPanelWithTheUpcoming() = checkEveryFrame("panel con las próximas", frames = wideFrames, snapshots = wideFrames.take(1)) {
+        ReservationsContent(state = designDayState(hidden = false, tab = ReservationsTab.UPCOMING), onIntent = {})
+    }
+
+    @Test
+    fun reservationsSearchWithoutMatches() = checkEveryFrame("reservas sin coincidencias") {
+        ReservationsContent(state = designDayState(hidden = false, query = "Nadie").copy(isSearching = true), onIntent = {})
     }
 
     @Test

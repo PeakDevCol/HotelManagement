@@ -2,11 +2,12 @@ package com.peakdevcol.project.hotelmanagement.domain.usecase
 
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.Order
-import com.peakdevcol.project.hotelmanagement.domain.model.OrderDestination
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.Room
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomAccount
 import com.peakdevcol.project.hotelmanagement.domain.model.RoomTask
+import com.peakdevcol.project.hotelmanagement.domain.model.accountWith
+import com.peakdevcol.project.hotelmanagement.domain.model.byRoomNumber
 import com.peakdevcol.project.hotelmanagement.domain.model.isOverdue
 import com.peakdevcol.project.hotelmanagement.domain.repository.OrderRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationRepository
@@ -30,10 +31,7 @@ data class RoomActivity(
     fun arrivesToday(room: Room): Boolean = room.id in roomsWithArrival
     fun tasksOf(room: Room): List<RoomTask> = tasksByRoom[room.id].orEmpty()
 
-    fun accountOf(room: Room): RoomAccount? = stayIn(room)?.let { stay ->
-        val orders = ordersByRoomNumber[room.number].orEmpty()
-        RoomAccount(stayBalance = stay.balance, unpaidOrderCount = orders.size, unpaidOrdersAmount = orders.sumOf { it.totalAmount })
-    }
+    fun accountOf(room: Room): RoomAccount? = stayIn(room)?.accountWith(ordersByRoomNumber[room.number].orEmpty())
 }
 
 /**
@@ -65,7 +63,7 @@ class ObserveRoomActivityUseCase(
             arrivalsByRoom = arrivals.associateBy { it.roomId },
             roomsWithArrival = arrivals.filterNot { it.isOverdue(today) }.map { it.roomId }.toSet(),
             tasksByRoom = tasks,
-            ordersByRoomNumber = orders.groupByRoomNumber(),
+            ordersByRoomNumber = orders.byRoomNumber(),
         )
     }
 
@@ -75,8 +73,4 @@ class ObserveRoomActivityUseCase(
         }
 
     private fun tasksByRoom(): Flow<Map<String, List<RoomTask>>> = roomTaskRepository.observeOpenTasks().map { tasks -> tasks.groupBy { it.roomId } }
-
-    private fun List<Order>.groupByRoomNumber(): Map<Int, List<Order>> =
-        mapNotNull { order -> (order.destination as? OrderDestination.Room)?.let { it.number to order } }
-            .groupBy({ it.first }, { it.second })
 }

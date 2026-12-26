@@ -75,12 +75,15 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Product
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ProductTileMinWidth
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.OccupancyBar
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.OccupancyDay
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.OccupancyFooter
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.OccupancyGrid
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.OccupancyLegend
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.OccupancyRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.OccupancyTone
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.QuantityStepper
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.CountStepper
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomStatusBadge
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomStatusLine
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomTile
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomTileMinWidth
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ChipGroupDivider
@@ -271,12 +274,34 @@ class DesignSystemLayoutTest {
         )
     }
 
+    // Redesign of 2026-12-26: a week shares the width, the free rooms stay in sight and the colors are explained.
+    @Test
+    fun occupancyWeekWithFreeRooms() = checkEveryFrame("semana del calendario con habitaciones libres") {
+        val weekdays = listOf("sáb", "dom", "lun", "mar", "mié", "jue", "vie")
+        Column {
+            OccupancyGrid(
+                days = weekdays.mapIndexed { index, weekday -> OccupancyDay(weekday = weekday, day = (25 + index).toString(), isToday = index == 1, isPast = index < 1) },
+                rows = (1..8).map { room ->
+                    OccupancyRow("r-$room", "120$room", "Suite presidencial con jacuzzi", listOf(OccupancyBar("b-$room", "Ana María Rojas Restrepo", "Ana", 1, 3, OccupancyTone.InHouse)))
+                },
+                onBarClick = {},
+                onFreeNightClick = { _, _ -> },
+                freeNightDescription = { row, column -> "Reservar la habitación ${row.title} la noche $column" },
+                modifier = Modifier.height(320.dp),
+                footer = OccupancyFooter("Libres", listOf("", "128", "0", "9", "30", "5", "12")),
+            )
+            OccupancyLegend()
+        }
+    }
+
     // RF-HAB-04: every state, a number of four digits, a long type and an inactive room.
     @Test
     fun rooms() = checkEveryFrame("tarjetas de habitación") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 RoomStatus.entries.forEach { RoomStatusBadge(it) }
+                RoomStatus.entries.forEach { RoomStatusLine(it) }
+                RoomStatusLine(RoomStatus.DIRTY, text = "Por limpiar · Priorizada")
             }
             LazyVerticalGrid(columns = GridCells.Adaptive(RoomTileMinWidth), modifier = Modifier.height(700.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val rooms = listOf(

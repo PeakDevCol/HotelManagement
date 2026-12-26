@@ -55,6 +55,22 @@ fun RoomStatusBadge(status: RoomStatus, modifier: Modifier = Modifier) {
     Badge(stringResource(look.label), look.icon, look.container, look.content, modifier)
 }
 
+/** The state of a room as a line of a list, without the color behind it. [text] says it in other words, like "Lista". */
+@Composable
+fun RoomStatusLine(status: RoomStatus, modifier: Modifier = Modifier, text: String? = null) {
+    val look = status.look()
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space1), verticalAlignment = Alignment.CenterVertically) {
+        MajesticIcon(icon = look.icon, contentDescription = null, tint = look.content, size = 16.dp)
+        Text(
+            text = text ?: stringResource(look.label),
+            style = MajesticTheme.typography.caption.copy(fontWeight = MajesticTheme.typography.label.fontWeight),
+            color = look.content,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 /** How much the last line of a [RoomTile] calls the attention. */
 enum class RoomDetailTone {
     /** Nothing to do today, like "Sale mañana". */

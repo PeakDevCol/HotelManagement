@@ -141,9 +141,14 @@ class FakeReservationRepository(vararg reservations: Reservation) :
         readFailure?.let { error -> flow { throw error } }
             ?: reservations.map { all -> all.filter { it.state == ReservationState.CONFIRMED && it.stay.checkIn <= date } }
 
-    override fun observeArrivingBetween(from: CalendarDate, until: CalendarDate): Flow<List<Reservation>> =
-        readFailure?.let { error -> flow { throw error } }
+    /** The first day of each range of arrivals listened to for the calendar. */
+    val arrivingReads = mutableListOf<CalendarDate>()
+
+    override fun observeArrivingBetween(from: CalendarDate, until: CalendarDate): Flow<List<Reservation>> {
+        arrivingReads += from
+        return readFailure?.let { error -> flow { throw error } }
             ?: reservations.map { all -> all.filter { it.stay.checkIn >= from && it.stay.checkIn < until } }
+    }
 
     override fun observeCheckedIn(): Flow<List<Reservation>> = reservations.map { all -> all.filter { it.state == ReservationState.CHECKED_IN } }
 

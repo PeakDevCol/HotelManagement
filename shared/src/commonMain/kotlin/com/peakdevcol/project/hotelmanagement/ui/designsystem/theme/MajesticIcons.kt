@@ -27,6 +27,7 @@ import com.peakdevcol.project.hotelmanagement.resources.ic_close
 import com.peakdevcol.project.hotelmanagement.resources.ic_cloud_upload
 import com.peakdevcol.project.hotelmanagement.resources.ic_computer
 import com.peakdevcol.project.hotelmanagement.resources.ic_content_copy
+import com.peakdevcol.project.hotelmanagement.resources.ic_day_panel
 import com.peakdevcol.project.hotelmanagement.resources.ic_delete
 import com.peakdevcol.project.hotelmanagement.resources.ic_edit
 import com.peakdevcol.project.hotelmanagement.resources.ic_edit_note
@@ -99,6 +100,7 @@ object MajesticIcons {
     val computer = Res.drawable.ic_computer
     val cloudUpload = Res.drawable.ic_cloud_upload
     val copy = Res.drawable.ic_content_copy
+    val dayPanel = Res.drawable.ic_day_panel
     val delete = Res.drawable.ic_delete
     val edit = Res.drawable.ic_edit
     val editNote = Res.drawable.ic_edit_note

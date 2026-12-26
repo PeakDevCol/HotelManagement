@@ -54,15 +54,15 @@ internal fun StayBalanceRows(reservation: Reservation) {
 
 /** Decision 2A of the second PR of M12: the balance next to each guest of a list, so it is charged before the check-out. */
 @Composable
-internal fun StayBalanceTrailing(reservation: Reservation) {
-    if (reservation.balance <= 0) {
+internal fun StayBalanceTrailing(due: Long) {
+    if (due <= 0) {
         Settled()
         return
     }
     Column(horizontalAlignment = Alignment.End) {
         Text(text = stringResource(Res.string.stay_balance), style = MajesticTheme.typography.caption, color = MajesticTheme.colors.inkMuted, maxLines = 1)
         AmountText(
-            amount = reservation.balance,
+            amount = due,
             style = MajesticTheme.typography.label.copy(fontSize = MajesticTheme.typography.bodyLarge.fontSize, fontFeatureSettings = "tnum"),
         )
     }
