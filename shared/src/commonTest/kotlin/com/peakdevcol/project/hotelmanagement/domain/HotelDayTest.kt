@@ -154,6 +154,14 @@ class HotelDayTest {
     }
 
     @Test
+    fun gathersTheRoomsThatWaitForCleaningOrRepair() {
+        assertEquals(1, sources().at(now).roomsNeedingWork)
+
+        val day = sources().at(now).copy(roomsByStatus = mapOf(RoomStatus.OCCUPIED to 5, RoomStatus.DIRTY to 2, RoomStatus.CLEANING to 1, RoomStatus.MAINTENANCE to 1))
+        assertEquals(4, day.roomsNeedingWork)
+    }
+
+    @Test
     fun countsWhoArrivesAndWhoLeavesWithoutDoingItYet() {
         val day = sources().at(now)
 

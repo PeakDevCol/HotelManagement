@@ -152,6 +152,10 @@ data class RoomTask(
     /** Nobody has it: neither an employee nor a provider. */
     val isFree: Boolean get() = assignedTo == null && provider == null
 
+    /** RF-MAN-02: only maintenance warns of urgency; an urgent cleaning just goes first in its list. */
+    val isUrgentNotStarted: Boolean
+        get() = state == TaskState.PENDING && priority == TaskPriority.URGENT && kind == TaskKind.MAINTENANCE
+
     /** Decision 8A of M15: a cleaning left for "no molestar", which who had it starts again later. */
     val isWaitingToRetry: Boolean get() = state == TaskState.NOT_DONE && notDoneReason == NotDoneReason.DO_NOT_DISTURB
 }

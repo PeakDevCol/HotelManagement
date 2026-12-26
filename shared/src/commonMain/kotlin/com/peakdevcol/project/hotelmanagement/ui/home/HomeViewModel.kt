@@ -6,12 +6,14 @@ import com.peakdevcol.project.hotelmanagement.domain.model.AppSection
 import com.peakdevcol.project.hotelmanagement.domain.model.DayMoney
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelDay
 import com.peakdevcol.project.hotelmanagement.domain.model.HotelDaySources
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.at
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadDayMoneyUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveHotelDayUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveLowStockUseCase
 import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.everyMinute
+import com.peakdevcol.project.hotelmanagement.ui.tasks.TasksRequest
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -42,6 +44,36 @@ data class HomeState(
 ) {
     /** The figures at [now], so a task that becomes late or an exit that is forgotten shows it. */
     val today: HotelDay? get() = sources?.at(now)
+
+    val pendingMatters: List<PendingMatter>
+        get() = listOfNotNull(
+            urgentMatter(),
+            (money as? MoneyLoad.Loaded)?.money?.cash?.takeIf { it.fromBeforeToday }?.let { PendingMatter.UnclosedCash(it.lastClosingAt) },
+            today?.forgottenExits?.takeIf { it > 0 }?.let(PendingMatter::ForgottenExits),
+            lowStockCount.takeIf { it > 0 }?.let(PendingMatter::LowStock),
+        )
+
+    private fun urgentMatter(): PendingMatter? {
+        val urgent = today?.urgentNotStarted.orEmpty()
+        return when (urgent.size) {
+            0 -> null
+            1 -> PendingMatter.UrgentTask(urgent.single())
+            else -> PendingMatter.UrgentTasks(urgent.size)
+        }
+    }
+}
+
+/** RF-EMP-08: something that waits for the administrator, in the order the panel lists it. */
+sealed interface PendingMatter {
+    data class UrgentTask(val listing: TaskListing) : PendingMatter
+    data class UrgentTasks(val count: Int) : PendingMatter
+
+    /** Payments of earlier days that no closing has counted. [lastClosingAt] is null when there has been none. */
+    data class UnclosedCash(val lastClosingAt: Instant?) : PendingMatter
+    data class ForgottenExits(val count: Int) : PendingMatter
+
+    /** RF-INV-10: it goes away by itself once an entry leaves every product above its minimum. */
+    data class LowStock(val count: Int) : PendingMatter
 }
 
 sealed interface HomeIntent {
@@ -50,11 +82,13 @@ sealed interface HomeIntent {
     data object RetryMoney : HomeIntent
     data object RetryLoad : HomeIntent
     data class OpenSection(val section: AppSection) : HomeIntent
-    data object OpenLowStock : HomeIntent
+    data class Attend(val matter: PendingMatter) : HomeIntent
 }
 
 sealed interface HomeEffect {
     data class OpenSection(val section: AppSection) : HomeEffect
+    data class OpenTasks(val request: TasksRequest) : HomeEffect
+    data object OpenCashClosing : HomeEffect
 
     /** The inventory, on the products with low stock (RF-INV-10). */
     data object OpenLowStock : HomeEffect
@@ -94,9 +128,24 @@ class HomeViewModel(
             HomeIntent.Shown -> loadMoney(showLoading = _state.value.money !is MoneyLoad.Loaded)
             HomeIntent.RetryMoney -> loadMoney(showLoading = true)
             HomeIntent.RetryLoad -> observe()
-            is HomeIntent.OpenSection -> viewModelScope.launch { _effects.send(HomeEffect.OpenSection(intent.section)) }
-            HomeIntent.OpenLowStock -> viewModelScope.launch { _effects.send(HomeEffect.OpenLowStock) }
+            is HomeIntent.OpenSection -> send(HomeEffect.OpenSection(intent.section))
+            is HomeIntent.Attend -> send(effectOf(intent.matter))
         }
+    }
+
+    private fun send(effect: HomeEffect) {
+        viewModelScope.launch { _effects.send(effect) }
+    }
+
+    private fun effectOf(matter: PendingMatter): HomeEffect = when (matter) {
+        is PendingMatter.UrgentTask -> {
+            val task = matter.listing.task
+            HomeEffect.OpenTasks(if (task.isFree) TasksRequest.Assign(task.id) else TasksRequest.Detail(task.id))
+        }
+        is PendingMatter.UrgentTasks -> HomeEffect.OpenTasks(TasksRequest.Urgent)
+        is PendingMatter.UnclosedCash -> HomeEffect.OpenCashClosing
+        is PendingMatter.ForgottenExits -> HomeEffect.OpenSection(AppSection.ATTENDANCE_REVIEW)
+        is PendingMatter.LowStock -> HomeEffect.OpenLowStock
     }
 
     private fun observe() {

@@ -23,15 +23,22 @@ data class HotelDay(
     val arrivalsPending: Int,
     /** The guests that leave today, or should have left, and have not checked out yet. */
     val departuresPending: Int,
-    /** The same count as the notice above every screen (RF-MAN-02), so both say the same. */
-    val urgentTasks: Int,
+    /** The same tasks as the strip above the other screens (RF-MAN-02), so both say the same. */
+    val urgentNotStarted: List<TaskListing>,
     val lateTasks: Int,
     val unassignedTasks: Int,
     val workingNow: Int,
     /** RF-ASI-06: entries without exit for longer than the parameter, which wait for the administrator. */
     val forgottenExits: Int,
     val pendingCollection: PendingCollection,
-)
+) {
+    val urgentTasks: Int get() = urgentNotStarted.size
+
+    /** The rooms nobody can sleep in until someone cleans or repairs them. */
+    val roomsNeedingWork: Int get() = ROOM_STATUSES_NEEDING_WORK.sumOf { roomsByStatus[it] ?: 0 }
+}
+
+private val ROOM_STATUSES_NEEDING_WORK = listOf(RoomStatus.DIRTY, RoomStatus.CLEANING, RoomStatus.MAINTENANCE)
 
 fun HotelDaySources.at(now: Instant): HotelDay {
     val openTasks = tasks.tasks.map { it.task }
@@ -39,7 +46,7 @@ fun HotelDaySources.at(now: Instant): HotelDay {
         roomsByStatus = board.rooms.groupingBy { it.status }.eachCount(),
         arrivalsPending = reservations.arrivals.size,
         departuresPending = reservations.departures.size,
-        urgentTasks = tasks.alerts.urgentNotStarted,
+        urgentNotStarted = tasks.urgentNotStarted,
         lateTasks = openTasks.count { tasks.isLate(it, now) },
         unassignedTasks = openTasks.count { it.state == TaskState.PENDING && it.isFree },
         workingNow = working.count { !it.entry.isForgotten(now) },

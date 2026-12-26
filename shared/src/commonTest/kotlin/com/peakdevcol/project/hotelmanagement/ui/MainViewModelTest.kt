@@ -38,8 +38,11 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskAlerts
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.fakes.damageTask
 import com.peakdevcol.project.hotelmanagement.fakes.technician
+import com.peakdevcol.project.hotelmanagement.domain.model.UrgentTask
+import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -214,9 +217,34 @@ class MainViewModelTest : MainDispatcherTest() {
 
         tasks.tasks.value = listOf(damageTask("urgent", priority = TaskPriority.URGENT), damageTask("normal", roomId = "r-305"))
 
-        assertEquals(TaskAlerts(urgentNotStarted = 1, needingAttention = 2), viewModel.state.value.taskAlerts)
+        assertEquals(TaskAlerts(urgentNotStarted = 1, needingAttention = 2, onlyUrgent = UrgentTask("urgent", 305)), viewModel.state.value.taskAlerts)
         assertEquals(2, viewModel.state.value.badgeOf(AppSection.TASKS))
         assertEquals(0, viewModel.state.value.badgeOf(AppSection.ROOMS))
+    }
+
+    @Test
+    fun theCounterOfTasksIsRedUntilTheUrgentOneIsStarted() {
+        users.save(technician("uid-1", "Ana Gómez"))
+        val viewModel = viewModel()
+        val urgent = damageTask("urgent", priority = TaskPriority.URGENT)
+
+        tasks.tasks.value = listOf(urgent, damageTask("normal"))
+        assertTrue(viewModel.state.value.isBadgeUrgent(AppSection.TASKS))
+        assertFalse(viewModel.state.value.isBadgeUrgent(AppSection.ORDERS))
+
+        tasks.tasks.value = listOf(urgent.copy(state = TaskState.IN_PROGRESS, assignedTo = "uid-1"), damageTask("normal"))
+        assertFalse(viewModel.state.value.isBadgeUrgent(AppSection.TASKS))
+    }
+
+    @Test
+    fun severalUrgentTasksAreCountedAndNoneIsNamed() {
+        users.save(technician("uid-1", "Ana Gómez"))
+        tasks.tasks.value = listOf(damageTask("one", priority = TaskPriority.URGENT), damageTask("two", priority = TaskPriority.URGENT))
+
+        val alerts = viewModel().state.value.taskAlerts
+
+        assertEquals(2, alerts.urgentNotStarted)
+        assertNull(alerts.onlyUrgent)
     }
 
     @Test

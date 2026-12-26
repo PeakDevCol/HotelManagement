@@ -107,6 +107,14 @@ sealed interface AssignTarget {
     data object Nobody : AssignTarget
 }
 
+/** What another screen asks "Tareas" to open (RF-MAN-02 and RF-EMP-08). */
+sealed interface TasksRequest {
+    /** Only the urgent tasks nobody has started. */
+    data object Urgent : TasksRequest
+    data class Detail(val taskId: String) : TasksRequest
+    data class Assign(val taskId: String) : TasksRequest
+}
+
 data class TasksState(
     val isLoading: Boolean = true,
     val loadFailed: Boolean = false,
@@ -125,6 +133,8 @@ data class TasksState(
     val lostItemRoomNumber: Int? = null,
     /** The kind of tasks the list shows, for who sees more than one (reception and the administrators); null shows all. */
     val kindFilter: TaskKind? = null,
+    /** RF-MAN-02: the list shows only the urgent tasks nobody has started. It goes away with the last one. */
+    val urgentOnly: Boolean = false,
     /** RF-TAR-02: who the open assignment form offers, the ones on shift first. Null while it is read. */
     val assignees: List<AssigneeOption>? = null,
     /** RF-MAN-03: the operational day when the block form opened, the first night it can block. */
@@ -152,11 +162,14 @@ data class TasksState(
      */
     val groups: List<Pair<TaskGroup, List<TaskListing>>>
         get() {
-            fun shown(listings: List<TaskListing>) = listings.filter { kindFilter == null || it.task.kind == kindFilter }
+            fun shown(listings: List<TaskListing>) =
+                listings.filter { (kindFilter == null || it.task.kind == kindFilter) && (!urgentOnly || it.task.isUrgentNotStarted) }
             val open = board.groups.mapNotNull { (group, listings) -> shown(listings).takeIf { it.isNotEmpty() }?.let { group to it } }
             val retry = shown(board.retryAt(now))
             return if (retry.isEmpty()) open else open + (TaskGroup.RETRY to retry)
         }
+
+    val showsFilter: Boolean get() = urgentOnly || kinds.size > 1
 
     val openTask: TaskListing? get() = openTaskId?.let(board::listingOf)
 
@@ -168,6 +181,7 @@ data class TasksState(
 }
 
 sealed interface TasksIntent {
+    data class Open(val request: TasksRequest) : TasksIntent
     data class OpenTask(val taskId: String) : TasksIntent
     data object CloseTask : TasksIntent
     data class Take(val taskId: String) : TasksIntent

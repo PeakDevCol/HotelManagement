@@ -81,7 +81,7 @@ fun MoreScreen(state: MainState, onOpenSection: (AppSection) -> Unit, onIntent: 
                                     trailing = {
                                         Row(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalAlignment = Alignment.CenterVertically) {
                                             val count = state.badgeOf(section)
-                                            if (count > 0) CountBadge(count)
+                                            if (count > 0) CountBadge(count, urgent = state.isBadgeUrgent(section))
                                             MajesticIcon(icon = MajesticIcons.chevronRight, contentDescription = null, tint = MajesticTheme.colors.inkMuted)
                                         }
                                     },

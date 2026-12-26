@@ -175,7 +175,12 @@ data class TaskAlerts(
     val urgentNotStarted: Int = 0,
     /** For maintenance, its pending tasks and the free ones; for reception and the administrators, the free ones to assign. */
     val needingAttention: Int = 0,
+    /** The urgent one not started, when there is only one, so the strip names it and opens it. */
+    val onlyUrgent: UrgentTask? = null,
 )
+
+/** The task the urgent strip names. [roomNumber] is null when its room is unknown. */
+data class UrgentTask(val id: String, val roomNumber: Int?)
 
 /**
  * RF-TAR-01: the open tasks [user] sees, live, with the [settings] that say when each one is late.
@@ -230,14 +235,20 @@ data class TaskBoard(
 
     fun isLate(task: RoomTask, now: Instant): Boolean = task.isLate(now, settings)
 
+    /** RF-MAN-02: what the urgent strip, the panel "Inicio" and the filter of the list count. */
+    val urgentNotStarted: List<TaskListing> get() = tasks.filter { it.task.isUrgentNotStarted }.sortedWith(byListing)
+
     val alerts: TaskAlerts
         get() {
             val viewer = user ?: return TaskAlerts()
             val pending = tasks.map { it.task }.filter { it.state == TaskState.PENDING }
             val attention = pending.count { it.isFree || (!viewer.seesEveryTask && it.assignedTo == viewer.id) }
-            // RF-MAN-02: the warning of urgency is of maintenance; an urgent cleaning only goes first in its list.
-            val urgent = pending.count { it.priority == TaskPriority.URGENT && it.kind == TaskKind.MAINTENANCE }
-            return TaskAlerts(urgentNotStarted = urgent, needingAttention = attention)
+            val urgent = urgentNotStarted
+            return TaskAlerts(
+                urgentNotStarted = urgent.size,
+                needingAttention = attention,
+                onlyUrgent = urgent.singleOrNull()?.let { UrgentTask(it.task.id, it.roomNumber) },
+            )
         }
 
     private fun groupOf(task: RoomTask): TaskGroup = when {

@@ -40,6 +40,10 @@ object MajesticSizes {
     val detailPane = 400.dp
     val content = 720.dp
 
+    /** A screen with two columns, from [twoColumnsWidth] on. */
+    val wideContent = 1120.dp
+    val twoColumnsWidth = 760.dp
+
     /** From this width on, side navigation instead of the bottom bar. */
     val mediumWidth = 600.dp
 
