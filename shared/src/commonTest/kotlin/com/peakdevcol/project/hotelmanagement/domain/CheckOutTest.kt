@@ -1,5 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.domain
 
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.StayPlanner
 import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCleaningRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
@@ -28,8 +30,11 @@ import com.peakdevcol.project.hotelmanagement.fakes.FakeGuestRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeOrderRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTypeRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeSettingsRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeStayChangeRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeStayPaymentRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeTaxRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeUserRepository
 import com.peakdevcol.project.hotelmanagement.fakes.clockAt
 import com.peakdevcol.project.hotelmanagement.fakes.day
@@ -65,7 +70,14 @@ class CheckOutTest {
 
     private fun preparer(userId: String) = CheckInPreparer(FakeAuthRepository(userId), users, FakeGuestRepository())
 
-    private fun checkOut(userId: String = "reception") = CheckOutUseCase(preparer(userId), settings, checkOuts, DepartureCleaningPlanner(roomTasks, FakeChecklistTemplateRepository()), clock)
+    private fun checkOut(userId: String = "reception") = CheckOutUseCase(
+        preparer(userId),
+        settings,
+        checkOuts,
+        DepartureCleaningPlanner(roomTasks, FakeChecklistTemplateRepository()),
+        ChangeCheckOutUseCase(preparer(userId), StayPlanner(rooms, FakeRoomTypeRepository(), FakeTaxRepository(), reservations, settings, clock), settings, FakeStayChangeRepository(reservations, rooms), clock),
+        clock,
+    )
 
     private fun refund(userId: String = "admin") = RegisterRefundUseCase(preparer(userId), stayPayments, clock)
 

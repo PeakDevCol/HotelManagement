@@ -9,12 +9,14 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeAndCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeOrderUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStayPaymentUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.StayPlanner
 import com.peakdevcol.project.hotelmanagement.fakes.FakeAuthRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeCheckOutRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeChecklistTemplateRepository
@@ -23,8 +25,11 @@ import com.peakdevcol.project.hotelmanagement.fakes.FakeOrderRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeReservationRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTaskRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeRoomTypeRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeSettingsRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeStayChangeRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeStayPaymentRepository
+import com.peakdevcol.project.hotelmanagement.fakes.FakeTaxRepository
 import com.peakdevcol.project.hotelmanagement.fakes.FakeUserRepository
 import com.peakdevcol.project.hotelmanagement.fakes.clockAt
 import com.peakdevcol.project.hotelmanagement.fakes.employee
@@ -52,11 +57,19 @@ class ChargeAndCheckOutUseCaseTest {
     private val orders = FakeOrderRepository().apply { openOrders.value = listOf(dinner, drinks) }
     private val checkOuts = FakeCheckOutRepository(reservations, rooms)
     private val preparer = CheckInPreparer(FakeAuthRepository("reception"), FakeUserRepository(employee("reception", "Carlos Gómez", area = UserArea.RECEPTION)), FakeGuestRepository())
+    private val changeCheckOut = ChangeCheckOutUseCase(
+        preparer,
+        StayPlanner(rooms, FakeRoomTypeRepository(), FakeTaxRepository(), reservations, settings, clock),
+        settings,
+        FakeStayChangeRepository(reservations, rooms),
+        clock,
+    )
     private val chargeAndCheckOut = ChargeAndCheckOutUseCase(
         settingsRepository = settings,
         registerStayPayment = RegisterStayPaymentUseCase(preparer, payments, clock),
         chargeOrder = ChargeOrderUseCase(FakeAuthRepository("reception"), orders),
-        checkOut = CheckOutUseCase(preparer, settings, checkOuts, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), clock),
+        checkOut = CheckOutUseCase(preparer, settings, checkOuts, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), changeCheckOut, clock),
+        changeCheckOut = changeCheckOut,
         clock = clock,
     )
 

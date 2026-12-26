@@ -1,14 +1,27 @@
 package com.peakdevcol.project.hotelmanagement.domain.model
 
 /**
- * RF-EST-07 with decision 9A of M12: the stay as it ends when the guest leaves on [today]. Before
- * the expected day it is shortened to today, with one night at least, and its total and its tax
- * follow; on the expected day or later it stays as it is (decision 3A of the third PR).
+ * RF-EST-07 with decision 9A of M12 and the one of 2026-12-26: the stay as it ends when the guest
+ * leaves on [today], or on [leftOn] when the check-out is registered after the expected day. Before
+ * the expected day it is shortened, with one night at least, and its total and its tax follow; on
+ * that day or later it stays as it is, since a later day is extended first.
  */
-fun Reservation.departingOn(today: CalendarDate): Reservation {
-    if (today >= stay.checkOut) return this
-    return withCheckOut(maxOf(today, stay.checkIn.plusDays(1)))
+fun Reservation.departingOn(today: CalendarDate, leftOn: CalendarDate? = null): Reservation {
+    val day = leftOn ?: today
+    if (day >= stay.checkOut) return this
+    return withCheckOut(maxOf(day, stay.checkIn.plusDays(1)))
 }
+
+/**
+ * Decision of 2026-12-26: once the expected day has passed, the check-out asks which day the guest
+ * left, from the morning after the first night to today. Null while the expected day has not passed.
+ */
+fun Reservation.departureDaysOn(today: CalendarDate): ClosedRange<CalendarDate>? =
+    if (state == ReservationState.CHECKED_IN && today > stay.checkOut) stay.checkIn.plusDays(1)..today else null
+
+/** Whether a check-out on [today] can say the guest left on [leftOn]: also after the stay was extended up to that day. */
+fun Reservation.canLeaveOn(leftOn: CalendarDate, today: CalendarDate): Boolean =
+    today >= stay.checkOut && leftOn in stay.checkIn.plusDays(1)..today
 
 /**
  * Decision 10A of M12: the tax a refund of [amount] gives back, rounded up and never more than the

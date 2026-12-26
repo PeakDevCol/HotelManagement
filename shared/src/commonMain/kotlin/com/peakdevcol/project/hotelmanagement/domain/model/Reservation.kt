@@ -194,6 +194,9 @@ sealed class ReservationError(message: String) : Exception(message) {
     /** RF-EST-05: the new check-out is tomorrow at least; leaving today is the check-out. */
     data object CheckOutNotAfterToday : ReservationError("The new check-out must be tomorrow or later")
 
+    /** Decision of 2026-12-26: the day the guest left is asked only once the expected day passed, up to today. */
+    data object InvalidDepartureDay : ReservationError("The guest cannot have left on that day")
+
     /** RF-EST-06: the stay has no nights left to move; it is extended first. */
     data object NoNightsLeft : ReservationError("The stay has no nights left")
 

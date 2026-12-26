@@ -1,5 +1,6 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
+import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.CheckOutBlocker
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_RESERVATION_NOTES_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDestination
@@ -13,6 +14,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
 import com.peakdevcol.project.hotelmanagement.domain.model.StayView
 import com.peakdevcol.project.hotelmanagement.domain.model.UserType
+import com.peakdevcol.project.hotelmanagement.domain.model.canLeaveOn
 import com.peakdevcol.project.hotelmanagement.domain.model.checkOutBlockerOf
 import com.peakdevcol.project.hotelmanagement.domain.model.departingOn
 import com.peakdevcol.project.hotelmanagement.domain.model.newId
@@ -100,23 +102,31 @@ class RegisterRefundUseCase(
 }
 
 /**
- * RF-EST-07 with decision 9A of M12: the guest leaves. Before the expected day the stay is
- * shortened to today and its nights released; a guest who paid more than that must be refunded
- * first (decision 10A). With something left to pay, only an administrator lets the guest leave,
- * with a reason. The room becomes free and to be cleaned.
+ * RF-EST-07 with decision 9A of M12 and the one of 2026-12-26: the guest leaves. Before the
+ * expected day the stay is shortened to today and its nights released; a guest who paid more than
+ * that must be refunded first (decision 10A). Once the expected day has passed, the stay ends on
+ * the day the guest left: shortened if earlier, extended first if later. With something left to
+ * pay, only an administrator lets the guest leave, with a reason. The room becomes free and to be cleaned.
  */
 class CheckOutUseCase(
     private val checkInPreparer: CheckInPreparer,
     private val settingsRepository: SettingsRepository,
     private val checkOutRepository: CheckOutRepository,
     private val departureCleaningPlanner: DepartureCleaningPlanner,
+    private val changeCheckOut: ChangeCheckOutUseCase,
     private val clock: Clock = Clock.System,
 ) {
-    /** [original] is the reservation as the employee saw it; [reason] only counts when something is left to pay. */
-    suspend operator fun invoke(original: Reservation, reason: String = ""): Result<Reservation> {
+    /**
+     * [original] is the reservation as the employee saw it; [reason] only counts when something is
+     * left to pay, and [leftOn] only once the expected day has passed.
+     */
+    suspend operator fun invoke(original: Reservation, reason: String = "", leftOn: CalendarDate? = null): Result<Reservation> {
         val user = checkInPreparer.receiver().getOrElse { return Result.failure(it) }
         if (original.state != ReservationState.CHECKED_IN) return Result.failure(ReservationError.Changed)
-        val departed = original.departingOn(settingsRepository.reservationToday(clock))
+        val today = settingsRepository.reservationToday(clock)
+        if (leftOn != null && !original.canLeaveOn(leftOn, today)) return Result.failure(ReservationError.InvalidDepartureDay)
+        val staying = changeCheckOut.extendUntil(original, leftOn).getOrElse { return Result.failure(it) }
+        val departed = staying.departingOn(today, leftOn)
         val cleanReason = reason.trim().take(MAX_RESERVATION_NOTES_LENGTH)
         when (val blocker = checkOutBlockerOf(departed)) {
             is CheckOutBlocker.Credit -> return Result.failure(ReservationError.CreditToRefund(blocker.amount))
@@ -126,18 +136,25 @@ class CheckOutUseCase(
             }
             null -> Unit
         }
-        val shortened = departed.stay != original.stay
+        val shortened = departed.stay != staying.stay
         val event = ReservationEvent(
             id = newId(),
             type = ReservationEventType.CHECKED_OUT,
             by = user.id,
             reason = cleanReason.takeIf { departed.balance > 0 },
-            before = original.snapshot().takeIf { shortened },
+            before = staying.snapshot().takeIf { shortened },
             after = departed.snapshot().takeIf { shortened },
         )
         val checkedOut = departed.copy(state = ReservationState.CHECKED_OUT, checkedOutBy = user.id)
         // RF-LIM-01 with decision 6A of M15: the room it leaves gets its departure in the same transaction.
-        val cleaning = departureCleaningPlanner.forRoomLeft(original.roomId, original.id, by = user.id)
-        return checkOutRepository.checkOut(original, checkedOut, event, cleaning).map { checkedOut }
+        val cleaning = departureCleaningPlanner.forRoomLeft(staying.roomId, staying.id, by = user.id)
+        return checkOutRepository.checkOut(staying, checkedOut, event, cleaning).map { checkedOut }
     }
 }
+
+/**
+ * Decision of 2026-12-26: a guest who stayed beyond the expected day is charged up to the day they
+ * left, so the stay is extended to it before anything is charged. The nights must still be free.
+ */
+internal suspend fun ChangeCheckOutUseCase.extendUntil(original: Reservation, leftOn: CalendarDate?): Result<Reservation> =
+    if (leftOn == null || leftOn <= original.stay.checkOut) Result.success(original) else invoke(original, leftOn)
