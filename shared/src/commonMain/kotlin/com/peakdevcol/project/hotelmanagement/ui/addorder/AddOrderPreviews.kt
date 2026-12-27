@@ -1,6 +1,7 @@
 package com.peakdevcol.project.hotelmanagement.ui.addorder
 
 import androidx.compose.runtime.Composable
+import com.peakdevcol.project.hotelmanagement.domain.model.DestinationDraft
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDestination
 import com.peakdevcol.project.hotelmanagement.ui.preview.ComponentPreviews
 import com.peakdevcol.project.hotelmanagement.ui.preview.PhonePreviews
@@ -28,6 +29,12 @@ private fun AddProductsPreview() = ScreenPreview {
 @Composable
 private fun ProductPickerPreview() = ScreenPreview {
     ProductPickerContent(picker = PreviewOrders.picker, onIntent = {}, onRetryCatalog = {})
+}
+
+@PhonePreviews
+@Composable
+private fun DestinationPreview() = ScreenPreview {
+    DestinationSheet(draft = DestinationDraft(), state = AddOrderState(), onIntent = {})
 }
 
 @ComponentPreviews

@@ -40,6 +40,12 @@ private fun CashClosingPreview() = ScreenPreview {
     CashClosingContent(state = cashClosingState, onIntent = {}, onBack = {})
 }
 
+@PhonePreviews
+@Composable
+private fun BalanceFiltersPreview() = ScreenPreview {
+    BalanceFiltersSheet(state = balanceState.copy(isChoosingFilters = true), onIntent = {})
+}
+
 private val totals = BalanceTotals(paymentCount = 14, salesAmount = 1_284_000, taxAmount = 94_000, tipAmount = 46_000)
 
 private val balanceState = BalanceState(
