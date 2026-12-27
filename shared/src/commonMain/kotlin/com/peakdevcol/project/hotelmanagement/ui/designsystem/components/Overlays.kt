@@ -58,7 +58,8 @@ fun SheetHeader(title: String, modifier: Modifier = Modifier, subtitle: String? 
 
 /**
  * A short task without leaving the screen, like choosing the destination or charging an order.
- * The main action goes last, large. On desktop the same task is shown as a dialog.
+ * The main action goes last, large; after a list that can grow it goes in the [footer], which
+ * stays in place while the rest scrolls. On desktop the same task is shown as a dialog.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +68,7 @@ fun MajesticBottomSheet(
     onDismiss: () -> Unit,
     subtitle: String? = null,
     header: SheetHeaderExtras = SheetHeaderExtras(),
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MajesticTheme.colors
@@ -81,18 +83,30 @@ fun MajesticBottomSheet(
             Box(Modifier.padding(top = MajesticSpacing.space3, bottom = MajesticSpacing.space2).size(width = 32.dp, height = 4.dp).background(colors.lineStrong, RoundedCornerShape(percent = 50)))
         },
     ) {
-        Column(
-            // A long task, like the filters of the balance, scrolls inside the sheet.
+        // A long task, like the filters of the balance, scrolls inside the sheet.
+        ScrollingTask(
+            footer = footer,
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(start = MajesticSpacing.space6, end = MajesticSpacing.space6, bottom = MajesticSpacing.space6),
-            verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space4),
         ) {
             SheetHeader(title = title, subtitle = subtitle, extras = header)
             content()
         }
+    }
+}
+
+/** The [content] of a task, which scrolls when it does not fit, over a [footer] that is always in sight. */
+@Composable
+private fun ScrollingTask(footer: (@Composable ColumnScope.() -> Unit)?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space4)) {
+        Column(
+            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space4),
+            content = content,
+        )
+        footer?.invoke(this)
     }
 }
 
@@ -128,7 +142,7 @@ fun ConfirmDialog(
     )
 }
 
-/** A short task as a bottom sheet on the phone, or as a dialog when [asDialog], on wide windows. */
+/** A short task as a bottom sheet on the phone, or as a dialog when [asDialog], on wide windows. The [footer] does not scroll. */
 @Composable
 fun TaskSheet(
     title: String,
@@ -136,12 +150,13 @@ fun TaskSheet(
     asDialog: Boolean,
     subtitle: String? = null,
     header: SheetHeaderExtras = SheetHeaderExtras(),
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (asDialog) {
-        TaskDialog(title = title, onDismiss = onDismiss, subtitle = subtitle, header = header, content = content)
+        TaskDialog(title = title, onDismiss = onDismiss, subtitle = subtitle, header = header, footer = footer, content = content)
     } else {
-        MajesticBottomSheet(title = title, onDismiss = onDismiss, subtitle = subtitle, header = header, content = content)
+        MajesticBottomSheet(title = title, onDismiss = onDismiss, subtitle = subtitle, header = header, footer = footer, content = content)
     }
 }
 
@@ -152,6 +167,7 @@ fun TaskDialog(
     onDismiss: () -> Unit,
     subtitle: String? = null,
     header: SheetHeaderExtras = SheetHeaderExtras(),
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MajesticTheme.colors
@@ -161,12 +177,7 @@ fun TaskDialog(
         containerColor = colors.surfaceRaised,
         title = { SheetHeader(title = title, subtitle = subtitle, extras = header) },
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space4),
-                horizontalAlignment = Alignment.Start,
-                content = content,
-            )
+            ScrollingTask(footer = footer, content = content)
         },
         confirmButton = {},
     )

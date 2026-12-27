@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.peakdevcol.project.hotelmanagement.domain.model.AvailableRoom
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.CheckOutBlocker
-import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_RESERVATION_NIGHTS
 import com.peakdevcol.project.hotelmanagement.domain.model.Order
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
@@ -15,7 +14,6 @@ import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
 import com.peakdevcol.project.hotelmanagement.domain.model.StayAccount
 import com.peakdevcol.project.hotelmanagement.domain.model.StayView
 import com.peakdevcol.project.hotelmanagement.domain.model.accountPayments
-import com.peakdevcol.project.hotelmanagement.domain.model.canBeHandedOverAnyway
 import com.peakdevcol.project.hotelmanagement.domain.model.checkOutBlockerOf
 import com.peakdevcol.project.hotelmanagement.domain.model.departureDaysOn
 import com.peakdevcol.project.hotelmanagement.domain.model.fewestNightsOn
@@ -148,22 +146,15 @@ data class StayState(
     /** RF-EST-06: while the stay has nights ahead to move. */
     val canChangeRoom: Boolean get() = today?.let { reservation?.nightsLeftOn(it) } != null
 
-    /**
-     * RF-EST-06 with decision 2A of the third PR of M12: the rooms that can be handed over for the
-     * nights left. Disponible ones and, for an administrator, free ones still being cleaned.
-     */
+    /** RF-EST-06 with the decision of 2026-12-27: only the Disponible rooms, also for an administrator. */
     val roomChoices: List<AvailableRoom>
         get() = (roomForm?.search as? RoomSearch.Found)?.rooms.orEmpty().filter { choice ->
-            choice.room.id != reservation?.roomId && (choice.room.status == RoomStatus.AVAILABLE || (byAdministrator && choice.room.canBeHandedOverAnyway))
+            choice.room.id != reservation?.roomId && choice.room.status == RoomStatus.AVAILABLE
         }
 
     val chosenRoom: AvailableRoom? get() = roomChoices.firstOrNull { it.room.id == roomForm?.roomId }
 
-    /** Decision 3A of the fourth PR of M12: a reason only for a room handed over without being ready. */
-    val needsHandoverReason: Boolean get() = chosenRoom?.room?.housekeeping?.let { it != Housekeeping.CLEAN } == true
-
-    val canConfirmRoomChange: Boolean
-        get() = chosenRoom != null && (!needsHandoverReason || roomForm?.reason?.isNotBlank() == true) && !isSaving
+    val canConfirmRoomChange: Boolean get() = chosenRoom != null && !isSaving
 
     /** RF-EST-09: while something is left to pay. */
     val canPay: Boolean get() = payableBalance > 0
@@ -262,7 +253,6 @@ sealed interface StayIntent {
     /** Also searches the rooms again after a failure. */
     data object StartRoomChange : StayIntent
     data class RoomSelect(val roomId: String) : StayIntent
-    data class RoomChangeReasonChange(val text: String) : StayIntent
     data object ConfirmRoomChange : StayIntent
 }
 
@@ -357,7 +347,6 @@ class StayViewModel(
             StayIntent.ConfirmDatesChange -> confirmDatesChange()
             StayIntent.StartRoomChange -> startRoomChange()
             is StayIntent.RoomSelect -> _state.update { it.copy(roomForm = it.roomForm?.copy(roomId = intent.roomId, error = null)) }
-            is StayIntent.RoomChangeReasonChange -> _state.update { it.copy(roomForm = it.roomForm?.copy(reason = intent.text, error = null)) }
             StayIntent.ConfirmRoomChange -> confirmRoomChange()
         }
     }
@@ -548,10 +537,9 @@ class StayViewModel(
         val state = _state.value
         val reservation = state.reservation ?: return
         val room = state.chosenRoom?.room ?: return
-        val form = state.roomForm ?: return
         if (!state.canConfirmRoomChange) return
         save(
-            action = { changeRoom(reservation, room.id, if (state.needsHandoverReason) form.reason else "") },
+            action = { changeRoom(reservation, room.id) },
             done = { StayEffect.RoomChanged(reservation.guestName, room.number) },
             failed = { error -> copy(roomForm = roomForm?.copy(error = error, roomId = roomForm.roomId.takeUnless { error.takesTheRoom })) },
             afterFailure = { error -> if (error.takesTheRoom) searchRooms() },

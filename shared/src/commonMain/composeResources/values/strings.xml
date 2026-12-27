@@ -1342,11 +1342,8 @@
     <string name="stay_dates_confirm">Guardar salida</string>
     <string name="stay_dates_done">%1$s sale ahora el %2$s.</string>
     <string name="stay_room_hint">Las noches desde hoy pasan a la habitación nueva, con la misma tarifa. La %1$d queda por limpiar.</string>
-    <string name="stay_room_choices">Habitaciones libres para %1$s</string>
-    <string name="stay_room_choices_empty">No hay otra habitación libre para esas noches.</string>
-    <string name="stay_room_option">%1$s · %2$s</string>
-    <string name="stay_room_reason">Por qué se entrega sin estar lista</string>
-    <string name="stay_room_reason_error">Escribe por qué se entrega sin estar lista.</string>
+    <string name="stay_room_choices">Habitaciones disponibles para %1$s</string>
+    <string name="stay_room_choices_empty">No hay otra habitación disponible para esas noches.</string>
     <string name="stay_room_done">%1$s pasó a la habitación %2$d.</string>
     <plurals name="stay_room_unpaid_orders">
         <item quantity="one">La %2$d tiene %1$d pedido sin pagar, por %3$s. Se queda en la %2$d y se cobra aparte.</item>

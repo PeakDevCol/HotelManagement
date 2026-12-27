@@ -42,7 +42,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -255,6 +261,9 @@ import com.peakdevcol.project.hotelmanagement.ui.reservations.StayContent
 import com.peakdevcol.project.hotelmanagement.ui.reservations.EarlyCheckOutFields
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RefundFields
 import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomChangeFields
+import com.peakdevcol.project.hotelmanagement.ui.reservations.RoomChangeFooter
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StayIntent
+import com.peakdevcol.project.hotelmanagement.ui.reservations.StaySheets
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayDatesFields
 import com.peakdevcol.project.hotelmanagement.ui.reservations.WithoutChargeFields
 import com.peakdevcol.project.hotelmanagement.ui.reservations.StayState
@@ -343,6 +352,7 @@ import com.peakdevcol.project.hotelmanagement.ui.addorder.OrderRoomChoice
 import com.peakdevcol.project.hotelmanagement.ui.reservations.toOption
 import com.peakdevcol.project.hotelmanagement.domain.model.UrgentTask
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -2647,22 +2657,49 @@ class ScreensLayoutTest {
         EditorFrame { StayDatesFields(state = StayState(isLoading = false, view = paidAll, datesForm = form, isSaving = true), onIntent = {}) }
     }
 
+    private fun disponibleRooms(count: Int) = RoomSearch.Found(
+        List(count) { index -> AvailableRoom(Room("r-$index", 9_900 + index, "suite", floor = 99), suite, nightlyRate = 1_284_000, taxRate = 1_900) },
+    )
+
     @Test
     fun stayRoomChange() = checkEveryFrame("cambiar de habitación") {
-        val search = RoomSearch.Found(
-            List(6) { index ->
-                val housekeeping = if (index % 2 == 0) Housekeeping.CLEAN else Housekeeping.CLEANING
-                AvailableRoom(Room("r-$index", 9_990 + index, "suite", floor = 99, housekeeping = housekeeping), suite, nightlyRate = 1_284_000, taxRate = 1_900)
-            },
-        )
-        val form = RoomChangeForm(search = search, roomId = "r-1", reason = reservationsList.first().notes, error = ReservationError.RoomNotReady(RoomStatus.OCCUPIED))
-        EditorFrame { RoomChangeFields(state = StayState(isLoading = false, view = longStayView, roomForm = form), onIntent = {}) }
+        val form = RoomChangeForm(search = disponibleRooms(6), roomId = "r-1", error = ReservationError.RoomNotReady(RoomStatus.OCCUPIED))
+        val state = StayState(isLoading = false, view = longStayView, roomForm = form)
+        EditorFrame {
+            RoomChangeFields(state = state, onIntent = {})
+            RoomChangeFooter(state = state, onIntent = {})
+        }
     }
 
     @Test
     fun stayRoomChangeWithoutRooms() = checkEveryFrame("cambiar de habitación sin habitaciones") {
-        val form = RoomChangeForm(search = RoomSearch.Found(emptyList()))
-        EditorFrame { RoomChangeFields(state = StayState(isLoading = false, view = longStayView.copy(byAdministrator = false), roomForm = form), onIntent = {}) }
+        val state = StayState(isLoading = false, view = longStayView, roomForm = RoomChangeForm(search = disponibleRooms(0)))
+        EditorFrame {
+            RoomChangeFields(state = state, onIntent = {})
+            RoomChangeFooter(state = state, onIntent = {})
+        }
+    }
+
+    // Decision of 2026-12-27: the rooms may be many, and the change is confirmed without scrolling.
+    @Test
+    fun stayRoomChangeConfirmsWithoutScrolling() = listOf(false, true).forEach { isWide ->
+        runDesktopComposeUiTest(width = if (isWide) 1024 else 360, height = 700) {
+            val intents = mutableListOf<StayIntent>()
+            val form = RoomChangeForm(search = disponibleRooms(60), roomId = "r-1")
+            setContent {
+                MajesticTheme {
+                    CompositionLocalProvider(LocalWideWindow provides isWide) {
+                        StaySheets(state = StayState(isLoading = false, view = longStayView, roomForm = form), onIntent = { intents += it })
+                    }
+                }
+            }
+            waitForIdle()
+
+            onNodeWithText("9959", substring = true).assertIsNotDisplayed()
+            onNode(hasText("Cambiar habitación") and hasClickAction()).assertIsDisplayed().performClick()
+
+            assertEquals(listOf<StayIntent>(StayIntent.ConfirmRoomChange), intents.toList())
+        }
     }
 
     @Test
