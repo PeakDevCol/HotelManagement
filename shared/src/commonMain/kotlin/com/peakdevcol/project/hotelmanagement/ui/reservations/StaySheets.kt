@@ -30,7 +30,12 @@ internal fun StaySheets(state: StayState, onIntent: (StayIntent) -> Unit) {
         }
         state.refundForm != null -> StaySheet(stringResource(Res.string.stay_refund), view, onIntent) { RefundFields(state, onIntent) }
         state.datesForm != null -> StaySheet(stringResource(Res.string.stay_change_dates), view, onIntent) { StayDatesFields(state, onIntent) }
-        state.roomForm != null -> StaySheet(stringResource(Res.string.stay_change_room), view, onIntent) { RoomChangeFields(state, onIntent) }
+        state.roomForm != null -> StaySheet(
+            title = stringResource(Res.string.stay_change_room),
+            view = view,
+            onIntent = onIntent,
+            footer = { RoomChangeFooter(state, onIntent) },
+        ) { RoomChangeFields(state, onIntent) }
         state.checkOutForm?.withoutCharge == true -> StaySheet(stringResource(Res.string.check_out_without_charge), view, onIntent) { WithoutChargeFields(state, onIntent) }
         state.isEarlyNoticeOpen -> StaySheet(stringResource(Res.string.stay_early_title), view, onIntent) { EarlyCheckOutFields(view, onIntent) }
         state.isConfirmingCheckOut -> ConfirmCheckOutDialog(state, onIntent)
@@ -45,12 +50,19 @@ internal fun StaySheets(state: StayState, onIntent: (StayIntent) -> Unit) {
 }
 
 @Composable
-private fun StaySheet(title: String, view: StayView, onIntent: (StayIntent) -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun StaySheet(
+    title: String,
+    view: StayView,
+    onIntent: (StayIntent) -> Unit,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     TaskSheet(
         title = title,
         subtitle = "${view.reservation.guestName} · ${stringResource(Res.string.destination_room_number, view.reservation.roomNumber)}",
         onDismiss = { onIntent(StayIntent.DismissForm) },
         asDialog = LocalWideWindow.current,
+        footer = footer,
         content = content,
     )
 }

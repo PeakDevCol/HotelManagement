@@ -2,16 +2,12 @@ package com.peakdevcol.project.hotelmanagement.ui.reservations
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.peakdevcol.project.hotelmanagement.domain.model.AvailableRoom
-import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.formatDayRange
 import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
 import com.peakdevcol.project.hotelmanagement.domain.model.nightsLeftOn
-import com.peakdevcol.project.hotelmanagement.domain.model.status
 import com.peakdevcol.project.hotelmanagement.resources.Res
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_nights
 import com.peakdevcol.project.hotelmanagement.resources.new_reservation_room_title
@@ -26,9 +22,6 @@ import com.peakdevcol.project.hotelmanagement.resources.stay_refund
 import com.peakdevcol.project.hotelmanagement.resources.stay_room_choices
 import com.peakdevcol.project.hotelmanagement.resources.stay_room_choices_empty
 import com.peakdevcol.project.hotelmanagement.resources.stay_room_hint
-import com.peakdevcol.project.hotelmanagement.resources.stay_room_option
-import com.peakdevcol.project.hotelmanagement.resources.stay_room_reason
-import com.peakdevcol.project.hotelmanagement.resources.stay_room_reason_error
 import com.peakdevcol.project.hotelmanagement.resources.stay_room_unpaid_orders
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerTone
@@ -40,13 +33,11 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ListRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticIcon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticLoading
-import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticTextField
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.SectionLabel
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticSizes
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
 import com.peakdevcol.project.hotelmanagement.ui.rooms.capacityLabel
-import com.peakdevcol.project.hotelmanagement.ui.rooms.label
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -85,8 +76,8 @@ internal fun StayDatesFields(state: StayState, onIntent: (StayIntent) -> Unit) {
 }
 
 /**
- * RF-EST-06 with decisions 11A of M12 and 3A and 5A of its fourth PR: the rooms free for the
- * nights left, the reason for one that is not ready, and the orders that stay in the room it leaves.
+ * RF-EST-06 with decisions 11A of M12 and 5A of its fourth PR: the Disponible rooms that are free
+ * for the nights left, and the orders that stay in the room it leaves.
  */
 @Composable
 internal fun RoomChangeFields(state: StayState, onIntent: (StayIntent) -> Unit) {
@@ -111,19 +102,12 @@ internal fun RoomChangeFields(state: StayState, onIntent: (StayIntent) -> Unit) 
         is RoomSearch.Failed -> Banner(tone = BannerTone.Danger, message = search.error.text(), actionText = stringResource(Res.string.retry), onAction = { onIntent(StayIntent.StartRoomChange) })
         is RoomSearch.Found -> RoomChoices(state, onIntent)
     }
-    if (state.needsHandoverReason) {
-        MajesticTextField(
-            value = form.reason,
-            onValueChange = { onIntent(StayIntent.RoomChangeReasonChange(it)) },
-            label = stringResource(Res.string.stay_room_reason),
-            error = if (form.error == ReservationError.BlankReason) stringResource(Res.string.stay_room_reason_error) else null,
-            singleLine = false,
-            minLines = 2,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-    form.error?.takeUnless { it == ReservationError.BlankReason }?.let { error -> Banner(tone = BannerTone.Danger, message = error.text()) }
+}
+
+/** Always in sight under the rooms, however many there are, with why the last change failed. */
+@Composable
+internal fun RoomChangeFooter(state: StayState, onIntent: (StayIntent) -> Unit) {
+    state.roomForm?.error?.let { error -> Banner(tone = BannerTone.Danger, message = error.text()) }
     StayFormButtons(
         confirm = stringResource(Res.string.stay_change_room),
         canConfirm = state.canConfirmRoomChange,
@@ -150,12 +134,12 @@ private fun RoomChoices(state: StayState, onIntent: (StayIntent) -> Unit) {
     }
 }
 
-// Decision 11A of M12: the stay keeps its rate, so the room shows its status and not its price.
+// Decision 11A of M12: the stay keeps its rate, so the room does not show its price.
 @Composable
 private fun RoomChoice(room: AvailableRoom, selected: Boolean, onClick: () -> Unit) {
     ListRow(
         title = stringResource(Res.string.new_reservation_room_title, room.room.number, room.type.name),
-        subtitle = stringResource(Res.string.stay_room_option, capacityLabel(room.type.capacity), stringResource(room.room.status.label())),
+        subtitle = capacityLabel(room.type.capacity),
         leading = { MajesticIcon(icon = if (selected) MajesticIcons.roomFilled else MajesticIcons.room, contentDescription = null, tint = MajesticTheme.colors.inkMuted) },
         trailing = if (selected) ({ MajesticIcon(icon = MajesticIcons.checkCircle, contentDescription = null, tint = MajesticTheme.colors.primary) }) else null,
         onClick = onClick,

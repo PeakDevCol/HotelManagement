@@ -50,12 +50,10 @@ data class CheckOutForm(
 data class StayDatesForm(val nights: Int, val error: ReservationError? = null)
 
 /**
- * RF-EST-06: the rooms free for the nights left, the one chosen and, for an administrator who
- * hands over one that is not ready, the reason.
+ * RF-EST-06: the rooms free for the nights left, the one chosen and why the last change failed.
  */
 data class RoomChangeForm(
     val search: RoomSearch = RoomSearch.Searching,
     val roomId: String? = null,
-    val reason: String = "",
     val error: ReservationError? = null,
 )
