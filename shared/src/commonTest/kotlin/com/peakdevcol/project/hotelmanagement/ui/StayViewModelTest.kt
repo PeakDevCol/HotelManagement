@@ -436,7 +436,7 @@ class StayViewModelTest : MainDispatcherTest() {
         assertFalse(viewModel.state.value.canConfirmDates)
     }
 
-    // ---- RF-EST-06 with decision 3A of the fourth PR
+    // ---- RF-EST-06
 
     @Test
     fun receptionChoosesAmongTheDisponibleRooms() = runTest {
@@ -446,7 +446,6 @@ class StayViewModelTest : MainDispatcherTest() {
         assertIs<RoomSearch.Found>(viewModel.state.value.roomForm?.search)
         assertEquals(listOf(102), viewModel.state.value.roomChoices.map { it.room.number })
         viewModel.onIntent(StayIntent.RoomSelect("r-102"))
-        assertFalse(viewModel.state.value.needsHandoverReason)
 
         viewModel.onIntent(StayIntent.ConfirmRoomChange)
 
@@ -454,16 +453,18 @@ class StayViewModelTest : MainDispatcherTest() {
         assertEquals(102, reservations.reservations.value.single().roomNumber)
     }
 
+    // Decision of 2026-12-27: before, an administrator also chose among the rooms to be cleaned.
     @Test
-    fun anAdministratorHandsOverARoomBeingCleanedWithAReason() {
+    fun anAdministratorChoosesAmongTheSameRooms() {
         val viewModel = viewModel("admin")
         viewModel.onIntent(StayIntent.StartRoomChange)
-        assertEquals(listOf(102, 103), viewModel.state.value.roomChoices.map { it.room.number })
+
+        assertEquals(listOf(102), viewModel.state.value.roomChoices.map { it.room.number })
+        assertFalse(viewModel.state.value.canConfirmRoomChange)
 
         viewModel.onIntent(StayIntent.RoomSelect("r-103"))
-        assertTrue(viewModel.state.value.needsHandoverReason)
         assertFalse(viewModel.state.value.canConfirmRoomChange)
-        viewModel.onIntent(StayIntent.RoomChangeReasonChange("Aire dañado"))
+        viewModel.onIntent(StayIntent.RoomSelect("r-102"))
         assertTrue(viewModel.state.value.canConfirmRoomChange)
     }
 

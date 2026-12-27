@@ -1,21 +1,19 @@
 package com.peakdevcol.project.hotelmanagement.domain.usecase
 
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
-import com.peakdevcol.project.hotelmanagement.domain.model.Housekeeping
 import com.peakdevcol.project.hotelmanagement.domain.model.MAX_RESERVATION_NIGHTS
-import com.peakdevcol.project.hotelmanagement.domain.model.MAX_RESERVATION_NOTES_LENGTH
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEvent
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationEventType
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationState
+import com.peakdevcol.project.hotelmanagement.domain.model.RoomStatus
 import com.peakdevcol.project.hotelmanagement.domain.model.Stay
-import com.peakdevcol.project.hotelmanagement.domain.model.UserType
-import com.peakdevcol.project.hotelmanagement.domain.model.checkInBlocker
 import com.peakdevcol.project.hotelmanagement.domain.model.checkPeople
 import com.peakdevcol.project.hotelmanagement.domain.model.newId
 import com.peakdevcol.project.hotelmanagement.domain.model.nightsLeftOn
 import com.peakdevcol.project.hotelmanagement.domain.model.snapshot
+import com.peakdevcol.project.hotelmanagement.domain.model.status
 import com.peakdevcol.project.hotelmanagement.domain.model.withCheckOut
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTypeRepository
@@ -64,10 +62,10 @@ class ChangeCheckOutUseCase(
 }
 
 /**
- * RF-EST-06 with decision 11A of M12 and 2A and 3A of its third and fourth PR: the guest moves to
- * another room for the nights left, at the same rate. The room must be Disponible and free for
- * those nights; an administrator hands over one that is being cleaned, with a reason. The room
- * it leaves becomes free and to be cleaned, and the nights before stay in it.
+ * RF-EST-06 with decision 11A of M12 and the one of 2026-12-27: the guest moves to another room
+ * for the nights left, at the same rate. The room must be Disponible and free for those nights,
+ * whoever makes the change. The room it leaves becomes free and to be cleaned, and the nights
+ * before stay in it.
  */
 class ChangeRoomUseCase(
     private val checkInPreparer: CheckInPreparer,
@@ -79,8 +77,8 @@ class ChangeRoomUseCase(
     private val departureCleaningPlanner: DepartureCleaningPlanner,
     private val clock: Clock = Clock.System,
 ) {
-    /** [original] is the reservation as the employee saw it; [reason] only counts for a room that is not ready. */
-    suspend operator fun invoke(original: Reservation, roomId: String, reason: String = ""): Result<Reservation> {
+    /** [original] is the reservation as the employee saw it. */
+    suspend operator fun invoke(original: Reservation, roomId: String): Result<Reservation> {
         val user = checkInPreparer.receiver().getOrElse { return Result.failure(it) }
         if (original.state != ReservationState.CHECKED_IN) return Result.failure(ReservationError.Changed)
         if (roomId == original.roomId) return Result.success(original)
@@ -88,14 +86,13 @@ class ChangeRoomUseCase(
         val room = roomRepository.observeRooms().first().firstOrNull { it.id == roomId && it.active } ?: return Result.failure(ReservationError.MissingRoom)
         val type = roomTypeRepository.observeRoomTypes().first().firstOrNull { it.id == room.roomTypeId } ?: return Result.failure(ReservationError.MissingRoom)
         checkPeople(original.adults, original.children, type.capacity)?.let { return Result.failure(it) }
-        room.checkInBlocker(byAdministrator = user.type == UserType.ADMIN, handoverReason = reason)?.let { return Result.failure(it) }
+        if (room.status != RoomStatus.AVAILABLE) return Result.failure(ReservationError.RoomNotReady(room.status))
         stayPlanner.nightsTaken(room.id, nightsLeft, changing = original).getOrElse { return Result.failure(it) }?.let { return Result.failure(it) }
         val moved = original.copy(roomId = room.id, roomNumber = room.number)
         val event = ReservationEvent(
             id = newId(),
             type = ReservationEventType.MODIFIED,
             by = user.id,
-            reason = reason.trim().take(MAX_RESERVATION_NOTES_LENGTH).takeIf { room.housekeeping != Housekeeping.CLEAN },
             before = original.snapshot(),
             after = moved.snapshot(),
         )

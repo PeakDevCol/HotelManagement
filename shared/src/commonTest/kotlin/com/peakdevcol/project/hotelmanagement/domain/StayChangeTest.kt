@@ -180,15 +180,13 @@ class StayChangeTest {
         assertEquals(pedro.nightlyRates, changeRoom()(pedro, "r-301").getOrThrow().nightlyRates)
     }
 
+    // Decision of 2026-12-27: an administrator no longer moves a guest to a room that is not ready.
     @Test
-    fun aRoomNotReadyIsOnlyHandedOverByAnAdministratorWithAReason() = runTest {
-        assertEquals(ReservationError.RoomNotReady(RoomStatus.OCCUPIED), changeRoom()(pedro, "r-104").exceptionOrNull())
-        assertEquals(ReservationError.RoomNotReady(RoomStatus.DIRTY), changeRoom()(pedro, "r-103").exceptionOrNull())
-        assertEquals(ReservationError.BlankReason, changeRoom("admin")(pedro, "r-103").exceptionOrNull())
-
-        changeRoom("admin")(pedro, "r-103", "  Aire dañado en la 101  ").getOrThrow()
-
-        assertEquals("Aire dañado en la 101", reservations.events.getValue("pedro").single().reason)
+    fun aRoomThatIsNotDisponibleIsRejectedForEveryone() = runTest {
+        listOf("reception", "admin").forEach { userId ->
+            assertEquals(ReservationError.RoomNotReady(RoomStatus.OCCUPIED), changeRoom(userId)(pedro, "r-104").exceptionOrNull())
+            assertEquals(ReservationError.RoomNotReady(RoomStatus.DIRTY), changeRoom(userId)(pedro, "r-103").exceptionOrNull())
+        }
     }
 
     @Test

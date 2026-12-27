@@ -51,8 +51,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.peakdevcol.project.hotelmanagement.domain.model.OrderDestination
@@ -116,6 +119,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskSta
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticIcons
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.MajesticTheme
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.theme.icon
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.PhotoThumbnail
 import androidx.compose.runtime.remember
@@ -125,6 +129,7 @@ import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MonthSw
 import com.peakdevcol.project.hotelmanagement.domain.model.ReportMonth
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomChoiceTile
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.RoomChoiceTileMinWidth
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TaskSheet
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.TileGrid
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -729,6 +734,30 @@ class DesignSystemLayoutTest {
             )
             SideNavigation(sections = sections, selected = "orders", onSelect = {}, employeeName = "Laura Méndez Restrepo de la Cruz", employeeArea = "Administración", onLogOut = {}, modifier = Modifier.height(420.dp), version = "Versión 10.99.999 · pruebas")
             SideNavigation(sections = sections, selected = "cash", onSelect = {}, employeeName = "Laura Méndez", employeeArea = "Administración", onLogOut = {}, modifier = Modifier.height(420.dp), compact = true, version = "10.99.999 · pruebas")
+        }
+    }
+
+    // Decision of 2026-12-27: the footer of a sheet or a dialog stays in sight under a list of any length.
+    @Test
+    fun theFooterOfATaskStaysInSight() = listOf(320 to false, 360 to false, 720 to true).forEach { (width, asDialog) ->
+        runDesktopComposeUiTest(width = width, height = 640) {
+            setContent {
+                MajesticTheme {
+                    TaskSheet(
+                        title = "Cambiar habitación",
+                        onDismiss = {},
+                        asDialog = asDialog,
+                        footer = { MajesticButton(text = "Confirmar", onClick = {}) },
+                    ) {
+                        repeat(60) { index -> ListRow(title = "Habitación ${101 + index}") }
+                    }
+                }
+            }
+            waitForIdle()
+
+            onNodeWithText("Habitación 101").assertIsDisplayed()
+            onNodeWithText("Habitación 160").assertIsNotDisplayed()
+            onNodeWithText("Confirmar").assertIsDisplayed()
         }
     }
 
