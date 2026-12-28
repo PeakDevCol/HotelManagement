@@ -1,4 +1,5 @@
 import java.util.Properties
+import org.jetbrains.compose.desktop.application.dsl.AotMode
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -87,6 +88,15 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.peakdevcol.project.hotelmanagement.desktop.MainKt"
+
+        // Decision of 2026-12-28: the .msi carries a cache with the app already loaded once, so it opens
+        // faster on the modest computers of the hotel. Packaging opens the app for some seconds to
+        // record it, and needs JDK 25 and a screen.
+        buildTypes.release {
+            aot { mode = AotMode.AotPrebuild }
+            // Off, as in every installer before this one: Firebase and Koin have no shrinking rules here.
+            proguard { isEnabled = false }
+        }
 
         nativeDistributions {
             // P10: the desktop app goes to the Windows computers of the hotel, with a .msi
