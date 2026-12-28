@@ -31,7 +31,9 @@ val keystoreProperties = file("keystore.properties").takeIf { it.exists() }?.let
 
 android {
     namespace = "com.peakdevcol.project.hotelmanagement.android"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) { minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt() }
+    }
 
     defaultConfig {
         // Must match the Android app registered in Firebase, or google-services.json does not apply.
