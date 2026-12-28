@@ -41,7 +41,6 @@ import dev.gitlive.firebase.firestore.Transaction
 import dev.gitlive.firebase.firestore.code
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -78,7 +77,7 @@ internal class FirestoreOrderRepository(
             .where { "idEmployee" equalTo employeeId }
             .where { "state" equalTo OrderState.IN_PROGRESS.code() }
             .snapshots(includeMetadataChanges = true)
-            .map { orders -> orders.documents.count { it.metadata.hasPendingWrites } }
+            .mapInBackground { orders -> orders.documents.count { it.metadata.hasPendingWrites } }
             .distinctUntilChanged()
 
     // RNF-12: only what is open is listened to. Paid and cancelled orders leave the query by themselves.
@@ -87,21 +86,21 @@ internal class FirestoreOrderRepository(
             .collection(FirestorePaths.ORDERS)
             .where { "state" inArray OPEN_STATES }
             .snapshots(includeMetadataChanges = true)
-            .map { orders -> orders.documents.mapNotNull { it.toOrder() } }
+            .mapInBackground { orders -> orders.documents.mapNotNull { it.toOrder() } }
 
     override fun observeOrder(orderId: String): Flow<Order?> =
         firestore.value
             .collection(FirestorePaths.ORDERS)
             .document(orderId)
             .snapshots(includeMetadataChanges = true)
-            .map { snapshot -> if (snapshot.exists) snapshot.toOrder() else null }
+            .mapInBackground { snapshot -> if (snapshot.exists) snapshot.toOrder() else null }
 
     override fun observeOrderEvents(orderId: String): Flow<List<OrderEvent>> =
         orderDocument(orderId)
             .collection(FirestorePaths.ORDER_EVENTS)
             .orderBy("at", Direction.ASCENDING)
             .snapshots
-            .map { events ->
+            .mapInBackground { events ->
                 events.documents.mapNotNull { it.data<OrderEventDto>(ServerTimestampBehavior.ESTIMATE).toEvent() }
             }
 

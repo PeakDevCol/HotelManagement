@@ -70,6 +70,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.binds
 import org.koin.dsl.module
+import kotlinx.coroutines.Dispatchers
 
 /** Phase 4 (M14 and M15): the tasks of the rooms, in their own module so the main one does not keep growing. */
 internal val roomTasksModule = module {
@@ -132,6 +133,7 @@ internal val roomTasksModule = module {
             settingsRepository = get(),
             roomBlockRepository = get(),
             roomNightRepository = get(),
+            background = Dispatchers.Default,
         )
     }
     factoryOf(::ObserveTaskHistoryUseCase)

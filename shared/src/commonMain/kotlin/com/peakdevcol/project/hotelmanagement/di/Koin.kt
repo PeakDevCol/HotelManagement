@@ -223,6 +223,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.KoinAppDeclaration
 import org.koin.dsl.module
+import kotlinx.coroutines.Dispatchers
 
 private const val PENDING_ADDITIONS_FILE = "pending-additions"
 private const val ACCOUNT_CREATION_APP = "account-creation"
@@ -348,6 +349,7 @@ private val domainModule = module {
             observeTaskBoard = get(),
             observeWhoIsWorking = get(),
             observePendingCollection = get(),
+            background = Dispatchers.Default,
         )
     }
     factory { LoadDayMoneyUseCase(settingsRepository = get(), paymentTotalsRepository = get(), cashClosingRepository = get()) }
@@ -386,6 +388,7 @@ private val domainModule = module {
             observeRoomActivity = get(),
             roomBlockRepository = get(),
             settingsRepository = get(),
+            background = Dispatchers.Default,
         )
     }
     factoryOf(::ObserveRoomActivityUseCase)
@@ -417,12 +420,28 @@ private val domainModule = module {
     factoryOf(::CancelReservationUseCase)
     factory { MarkNoShowUseCase(authRepository = get(), userRepository = get(), changeRepository = get(), settingsRepository = get()) }
     factory { ObserveTodayReservationsUseCase(reservationRepository = get(), roomRepository = get(), settingsRepository = get()) }
-    factoryOf(::ObserveFrontDeskUseCase)
+    factory {
+        ObserveFrontDeskUseCase(
+            observeTodayReservations = get(),
+            orderRepository = get(),
+            roomTaskRepository = get(),
+            roomBlockRepository = get(),
+            background = Dispatchers.Default,
+        )
+    }
     factoryOf(::IsDayPanelHiddenUseCase)
     factoryOf(::SaveDayPanelHiddenUseCase)
     factoryOf(::LoadReservationToChangeUseCase)
     factoryOf(::LoadReservationHistoryUseCase)
-    factoryOf(::ObserveOccupancyUseCase)
+    factory {
+        ObserveOccupancyUseCase(
+            reservationRepository = get(),
+            roomRepository = get(),
+            roomTypeRepository = get(),
+            roomBlockRepository = get(),
+            background = Dispatchers.Default,
+        )
+    }
     factory { ObserveUpcomingReservationsUseCase(reservationRepository = get(), settingsRepository = get()) }
     factory { LoadLaterReservationsUseCase(reservationRepository = get(), settingsRepository = get()) }
     factoryOf(::CheckInPreparer)

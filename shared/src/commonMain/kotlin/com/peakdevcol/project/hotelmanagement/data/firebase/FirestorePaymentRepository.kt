@@ -41,7 +41,7 @@ internal class FirestorePaymentRepository(
     private suspend fun read(query: Query): Result<List<Payment>> = try {
         withTimeoutOrNull(serverWait) { query.get(Source.SERVER) }
             ?.let { snapshot ->
-                Result.success(snapshot.documents.mapNotNull { it.data<PaymentDto>(ServerTimestampBehavior.ESTIMATE).toPayment(it.id) })
+                Result.success(convertInBackground { snapshot.documents.mapNotNull { it.data<PaymentDto>(ServerTimestampBehavior.ESTIMATE).toPayment(it.id) } })
             }
             ?: Result.failure(PaymentReadError.NoConnection)
     } catch (e: CancellationException) {

@@ -11,6 +11,9 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.SettingsReposito
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Clock
 
 /**
@@ -23,6 +26,7 @@ class ObserveHotelDayUseCase(
     private val observeTaskBoard: ObserveTaskBoardUseCase,
     private val observeWhoIsWorking: ObserveWhoIsWorkingUseCase,
     private val observePendingCollection: ObservePendingCollectionUseCase,
+    private val background: CoroutineContext = EmptyCoroutineContext,
 ) {
     operator fun invoke(): Flow<HotelDaySources> = combine(
         observeRoomBoard(),
@@ -32,7 +36,7 @@ class ObserveHotelDayUseCase(
         observePendingCollection(),
     ) { board, reservations, tasks, working, pending ->
         HotelDaySources(board, reservations, tasks, working.orEmpty(), pending)
-    }
+    }.flowOn(background)
 }
 
 /**

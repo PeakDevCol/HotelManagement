@@ -11,8 +11,11 @@ import com.peakdevcol.project.hotelmanagement.domain.model.byRoomNumber
 import com.peakdevcol.project.hotelmanagement.domain.repository.OrderRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomBlockRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTaskRepository
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 
 /**
  * RF-RES-09 with the redesign of 2026-12-26: the day of the reception, live, with what each guest
@@ -24,6 +27,7 @@ class ObserveFrontDeskUseCase(
     private val orderRepository: OrderRepository,
     private val roomTaskRepository: RoomTaskRepository,
     private val roomBlockRepository: RoomBlockRepository,
+    private val background: CoroutineContext = EmptyCoroutineContext,
 ) {
     operator fun invoke(): Flow<TodayReservations> = combine(
         observeTodayReservations(),
@@ -37,7 +41,7 @@ class ObserveFrontDeskUseCase(
             arrivals = day.arrivals.map { arrival -> arrival.inRoom(cleanings[arrival.reservation.roomId].orEmpty(), blockedTonight) },
             unpaidOrders = orders.byRoomNumber(),
         )
-    }
+    }.flowOn(background)
 
     private fun TodayArrival.inRoom(cleanings: List<RoomTask>, blockedTonight: Set<String>): TodayArrival = copy(
         roomStatus = if (reservation.roomId in blockedTonight) RoomStatus.MAINTENANCE else roomStatus,

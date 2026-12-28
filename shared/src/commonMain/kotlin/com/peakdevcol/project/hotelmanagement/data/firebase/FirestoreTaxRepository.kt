@@ -7,7 +7,6 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Tax
 import com.peakdevcol.project.hotelmanagement.domain.repository.TaxRepository
 import dev.gitlive.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlin.time.Duration
 
 internal class FirestoreTaxRepository(
@@ -18,7 +17,7 @@ internal class FirestoreTaxRepository(
     private val taxes get() = firestore.value.collection(FirestorePaths.TAXES)
 
     override fun observeTaxes(): Flow<List<Tax>> =
-        taxes.snapshots.map { snapshot -> snapshot.documents.map { it.data<TaxDto>().toTax(it.id) } }
+        taxes.snapshots.mapInBackground { snapshot -> snapshot.documents.map { it.data<TaxDto>().toTax(it.id) } }
 
     override suspend fun save(tax: Tax): Result<Unit> = inventoryWrite(serverWait) {
         firestore.value.batch()

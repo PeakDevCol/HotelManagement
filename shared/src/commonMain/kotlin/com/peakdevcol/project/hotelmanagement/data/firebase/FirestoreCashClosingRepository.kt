@@ -44,7 +44,7 @@ internal class FirestoreCashClosingRepository(
         withTimeoutOrNull(serverWait) { query.get(Source.SERVER) }
             ?.let { snapshot ->
                 Result.success(
-                    snapshot.documents.mapNotNull { it.data<CashClosingDto>(ServerTimestampBehavior.ESTIMATE).toCashClosing(it.id) },
+                    convertInBackground { snapshot.documents.mapNotNull { it.data<CashClosingDto>(ServerTimestampBehavior.ESTIMATE).toCashClosing(it.id) } },
                 )
             }
             ?: Result.failure(CashClosingError.NoConnection)

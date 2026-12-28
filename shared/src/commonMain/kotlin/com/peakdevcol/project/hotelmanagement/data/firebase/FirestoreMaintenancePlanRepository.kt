@@ -19,7 +19,6 @@ import dev.gitlive.firebase.firestore.Transaction
 import dev.gitlive.firebase.firestore.code
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -37,11 +36,11 @@ internal class FirestoreMaintenancePlanRepository(
     private val tasks get() = firestore.value.collection(FirestorePaths.ROOM_TASKS)
 
     override fun observePlans(): Flow<List<MaintenancePlan>> =
-        plans.snapshots.map { snapshot -> snapshot.documents.mapNotNull { it.data<MaintenancePlanDto>(ServerTimestampBehavior.ESTIMATE).toPlan(it.id) } }
+        plans.snapshots.mapInBackground { snapshot -> snapshot.documents.mapNotNull { it.data<MaintenancePlanDto>(ServerTimestampBehavior.ESTIMATE).toPlan(it.id) } }
 
     override suspend fun activePlans(): Result<List<MaintenancePlan>> = try {
         withTimeoutOrNull(transactionWait) { plans.where { PLAN_ACTIVE_FIELD equalTo true }.get() }
-            ?.let { snapshot -> Result.success(snapshot.documents.mapNotNull { it.data<MaintenancePlanDto>().toPlan(it.id) }) }
+            ?.let { snapshot -> Result.success(convertInBackground { snapshot.documents.mapNotNull { it.data<MaintenancePlanDto>().toPlan(it.id) } }) }
             ?: Result.failure(TaskError.NoConnection)
     } catch (e: CancellationException) {
         throw e

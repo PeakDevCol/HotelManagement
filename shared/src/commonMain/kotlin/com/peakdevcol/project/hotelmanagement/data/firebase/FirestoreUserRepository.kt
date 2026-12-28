@@ -15,7 +15,6 @@ import dev.gitlive.firebase.firestore.Transaction
 import dev.gitlive.firebase.firestore.code
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 
@@ -28,13 +27,13 @@ internal class FirestoreUserRepository(
             .collection(FirestorePaths.USERS)
             .document(userId)
             .snapshots
-            .map { snapshot -> if (snapshot.exists) snapshot.data<UserDto>().toUser(userId) else null }
+            .mapInBackground { snapshot -> if (snapshot.exists) snapshot.data<UserDto>().toUser(userId) else null }
 
     override fun observeEmployees(): Flow<List<User>> =
         firestore.value
             .collection(FirestorePaths.USERS)
             .snapshots
-            .map { employees -> employees.documents.mapNotNull { it.data<UserDto>().toUser(it.id) } }
+            .mapInBackground { employees -> employees.documents.mapNotNull { it.data<UserDto>().toUser(it.id) } }
 
     override suspend fun createProfile(user: User, createdBy: String): Result<Unit> = write {
         withDirectoryEntryOf(user) { set(users.document(user.id), user.toNewUserDto(createdBy)) }

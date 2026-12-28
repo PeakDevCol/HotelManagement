@@ -23,7 +23,6 @@ import dev.gitlive.firebase.firestore.Transaction
 import dev.gitlive.firebase.firestore.code
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -37,7 +36,7 @@ internal class FirestoreStockMovementRepository(
 
     // RNF-13: only the movements shown, with the index productId + createdAt descending.
     override fun observeMovements(productId: String, limit: Int): Flow<List<StockMovement>> =
-        newestFirst(productId).limit(limit).snapshots.map { it.toMovements() }
+        newestFirst(productId).limit(limit).snapshots.mapInBackground { it.toMovements() }
 
     // Decision 6A of the reads plan: the older pages are read once, after the oldest movement shown.
     override suspend fun movementsBefore(productId: String, before: StockMovement, limit: Int): Result<List<StockMovement>> = try {
@@ -45,7 +44,7 @@ internal class FirestoreStockMovementRepository(
         withTimeoutOrNull(transactionWait) {
             newestFirst(productId).startAfter(Timestamp(createdAt.epochSeconds, createdAt.nanosecondsOfSecond), before.id).limit(limit).get(Source.SERVER)
         }
-            ?.let { Result.success(it.toMovements()) }
+            ?.let { Result.success(convertInBackground { it.toMovements() }) }
             ?: Result.failure(InventoryError.NoConnection)
     } catch (e: CancellationException) {
         throw e

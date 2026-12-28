@@ -10,7 +10,6 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import dev.gitlive.firebase.firestore.FirebaseFirestore
 import dev.gitlive.firebase.firestore.ServerTimestampBehavior
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlin.time.Duration
 
 internal class FirestoreRoomRepository(
@@ -23,12 +22,12 @@ internal class FirestoreRoomRepository(
     // RNF-12: a few dozen rooms, each one a read when it changes. The time of a mark that has not
     // reached the server yet is estimated, so the board says when it was marked right away.
     override fun observeRooms(): Flow<List<Room>> =
-        rooms.snapshots.map { snapshot -> snapshot.documents.map { it.data<RoomDto>(ServerTimestampBehavior.ESTIMATE).toRoom(it.id) } }
+        rooms.snapshots.mapInBackground { snapshot -> snapshot.documents.map { it.data<RoomDto>(ServerTimestampBehavior.ESTIMATE).toRoom(it.id) } }
 
     // RNF-12: only while an order's room is being chosen, and only the occupied ones.
     override fun observeOccupiedRooms(): Flow<List<Room>> =
         rooms.where { ROOM_OCCUPANCY_FIELD equalTo Occupancy.OCCUPIED.code() }
-            .snapshots.map { snapshot -> snapshot.documents.map { it.data<RoomDto>(ServerTimestampBehavior.ESTIMATE).toRoom(it.id) } }
+            .snapshots.mapInBackground { snapshot -> snapshot.documents.map { it.data<RoomDto>(ServerTimestampBehavior.ESTIMATE).toRoom(it.id) } }
 
     override suspend fun create(room: Room): Result<Unit> = roomWrite(serverWait) {
         rooms.document(room.id).set(room.toDto())
