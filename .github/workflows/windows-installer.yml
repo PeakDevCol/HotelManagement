@@ -18,7 +18,9 @@ on:
     branches: [develop]
     paths:
       - '.github/workflows/windows-installer.yml'
-      - 'desktopApp/build.gradle.kts'
+      - 'scripts/check-windows-startup.ps1'
+      - 'desktopApp/**'
+      - 'gradle/libs.versions.toml'
       - 'gradle.properties'
 
 concurrency:
@@ -82,13 +84,18 @@ jobs:
           printf 'applicationId=%s\napiKey=%s\nprojectId=%s\nstorageBucket=%s\n' "$APP_ID" "$API_KEY" "$PROJECT_ID" "$STORAGE_BUCKET" > "$FILE"
 
       - name: Build the installer
-        run: .\gradlew.bat :desktopApp:packageMsi "-Pfirebase.env=$env:FIREBASE_ENV"
+        run: .\gradlew.bat :desktopApp:packageReleaseMsi "-Pfirebase.env=$env:FIREBASE_ENV"
+
+      # Windows ignores the startup cache without a warning if the installed files do not match it.
+      - name: Check the startup of the installed app
+        shell: pwsh
+        run: ./scripts/check-windows-startup.ps1
 
       - name: Keep the installer
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: HotelManagement-msi-${{ env.FIREBASE_ENV }}
-          path: desktopApp/build/compose/binaries/main/msi/*.msi
+          path: desktopApp/build/compose/binaries/main-release/msi/*.msi
           if-no-files-found: error
           retention-days: 30
