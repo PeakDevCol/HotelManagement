@@ -29,8 +29,7 @@ fun main() {
             onCloseRequest = ::exitApplication,
             title = windowTitle(generatedEnvironment),
         ) {
-            App(usesPointer = true)
-            if (isStartupTraining) CloseAfterStartupTraining(onClose = ::exitApplication)
+            if (isStartupTraining) StartupTraining(onFinish = ::exitApplication) else App(usesPointer = true)
         }
     }
 }
