@@ -17,5 +17,5 @@ mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/late
 
 SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 yes | "$SDKMANAGER" --licenses > /dev/null || true
-# The versions of gradle/libs.versions.toml (android-compileSdk) and of the Android Gradle plugin.
-"$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
+# The versions of gradle/libs.versions.toml (android-compileSdk and android-compileSdkMinor) and of the Android Gradle plugin.
+"$SDKMANAGER" "platform-tools" "platforms;android-37.1" "build-tools;36.0.0" > /dev/null
