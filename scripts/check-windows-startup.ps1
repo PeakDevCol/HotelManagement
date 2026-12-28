@@ -30,17 +30,10 @@ function Measure-Startup([string] $executable, [string] $aotMode) {
     }
 }
 
-# The hotel is in Colombia and this computer is not: installing can shift the dates of the files with
-# the time zone, and Java compares them with the cache.
-Set-TimeZone -Id 'SA Pacific Standard Time'
-
 $installer = Get-ChildItem desktopApp/build/compose/binaries/main-release/msi/*.msi | Select-Object -First 1
 $install = Start-Process msiexec -ArgumentList '/i', "`"$($installer.FullName)`"", '/qn', '/norestart' -Wait -PassThru
 if ($install.ExitCode -ne 0) { throw "The installer failed with code $($install.ExitCode)." }
 $executable = Join-Path $env:ProgramFiles 'HotelManagement/HotelManagement.exe'
-
-Get-ChildItem desktopApp/build/compose/binaries/main-release/app/HotelManagement/app/shared-jvm*.jar, "$env:ProgramFiles/HotelManagement/app/shared-jvm*.jar" |
-    ForEach-Object { Write-Host $_.FullName $_.LastWriteTimeUtc.ToString('o') $_.Length }
 
 $withCache = 1..$runs | ForEach-Object { Measure-Startup $executable 'on' }
 $withoutCache = 1..$runs | ForEach-Object { Measure-Startup $executable 'off' }

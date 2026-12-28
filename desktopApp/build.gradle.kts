@@ -123,3 +123,15 @@ compose.desktop {
         }
     }
 }
+
+/*
+ * A .msi keeps the date of each file in steps of two seconds, and Java ignores the startup cache if the
+ * date of a .jar is not the one it was recorded with. So the dates are rounded before recording it.
+ */
+val packagedApp = layout.buildDirectory.dir("compose/binaries/main-release/app")
+tasks.matching { it.name == "createReleaseAotArchive" }.configureEach {
+    val packagedJars = packagedApp.map { directory -> directory.asFileTree.matching { include("**/*.jar") } }
+    doFirst {
+        packagedJars.get().forEach { jar -> jar.setLastModified(jar.lastModified() / 2_000 * 2_000) }
+    }
+}

@@ -38,16 +38,18 @@ jobs:
     name: Windows installer
     runs-on: windows-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        java: [temurin, jetbrains]
     steps:
+      # A .msi keeps the dates of the files in local time. Java ignores the startup cache if those dates
+      # change, so the installer is built with the time of Colombia, the one of the hotel's computers.
+      - name: Time zone of the hotel
+        shell: pwsh
+        run: Set-TimeZone -Id 'SA Pacific Standard Time'
+
       - uses: actions/checkout@v7
 
       - uses: actions/setup-java@v6
         with:
-          distribution: ${{ matrix.java }}
+          distribution: temurin
           java-version: '25'
 
       - uses: gradle/actions/setup-gradle@v6
