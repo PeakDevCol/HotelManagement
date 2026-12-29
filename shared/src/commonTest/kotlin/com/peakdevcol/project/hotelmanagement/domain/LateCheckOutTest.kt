@@ -11,6 +11,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.departureDaysOn
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeAndCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeOrderUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeStayUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
@@ -63,8 +64,7 @@ class LateCheckOutTest {
     private val checkOut = CheckOutUseCase(preparer, settings, FakeCheckOutRepository(reservations, rooms), DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), changeCheckOut, clock)
     private val chargeAndCheckOut = ChargeAndCheckOutUseCase(
         settings,
-        RegisterStayPaymentUseCase(preparer, payments, clock),
-        ChargeOrderUseCase(FakeAuthRepository("reception"), FakeOrderRepository()),
+        ChargeStayUseCase(RegisterStayPaymentUseCase(preparer, payments, clock), ChargeOrderUseCase(FakeAuthRepository("reception"), FakeOrderRepository())),
         checkOut,
         changeCheckOut,
         clock,

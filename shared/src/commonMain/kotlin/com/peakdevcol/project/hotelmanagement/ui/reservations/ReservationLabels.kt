@@ -70,6 +70,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import com.peakdevcol.project.hotelmanagement.resources.reservation_error_paid_but_not_checked_out
+import com.peakdevcol.project.hotelmanagement.resources.reservation_error_partly_charged
 
 fun GuestError.message(): StringResource = when (this) {
     GuestError.BlankName -> Res.string.guest_error_blank_name
@@ -113,6 +114,7 @@ fun ReservationError.text(): String = when (this) {
     is ReservationError.BalanceNotSettled -> stringResource(Res.string.reservation_error_balance_not_settled, formatPesos(balance))
     is ReservationError.CreditToRefund -> stringResource(Res.string.reservation_error_credit_to_refund, formatPesos(credit))
     is ReservationError.PaidButNotCheckedOut -> stringResource(Res.string.reservation_error_paid_but_not_checked_out, formatPesos(amount), checkOutError.text())
+    is ReservationError.PartlyCharged -> stringResource(Res.string.reservation_error_partly_charged, formatPesos(amount), chargeError.text())
     ReservationError.OrdersChanged -> stringResource(Res.string.reservation_error_orders_changed)
     ReservationError.ChargeChanged -> stringResource(Res.string.reservation_error_charge_changed)
     ReservationError.CheckOutNotAfterToday -> stringResource(Res.string.reservation_error_check_out_not_after_today)

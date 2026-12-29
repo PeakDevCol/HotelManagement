@@ -2621,7 +2621,15 @@ class ScreensLayoutTest {
     @Test
     fun stayPayment() = checkEveryFrame("registrar pago de la estadía") {
         val form = StayPaymentForm(amountDigits = "9999999999", method = PaymentMethod.TRANSFER, error = ReservationError.InvalidPaymentAmount)
-        EditorFrame { StayPaymentFields(form = form, balance = 9_999_999_999, canConfirm = false, isPaying = true, onIntent = {}) }
+        EditorFrame { StayPaymentFields(state = StayState(isLoading = false, view = longStayView.copy(unpaidOrders = emptyList()), paymentForm = form, isSaving = true), onIntent = {}) }
+    }
+
+    // Decision of 2026-12-29: the orders to the room are charged with the payment.
+    @Test
+    fun stayPaymentWithOrders() = checkEveryFrame("registrar pago de la estadía con pedidos") {
+        val error = ReservationError.PartlyCharged(9_999_999_999, ReservationError.OrdersChanged)
+        val form = StayPaymentForm(amountDigits = "9999999999", method = PaymentMethod.TRANSFER, error = error, ordersApart = setOf(leavingView.unpaidOrders.last().id))
+        EditorFrame { StayPaymentFields(state = StayState(isLoading = false, view = leavingView, paymentForm = form), onIntent = {}) }
     }
 
     @Test
@@ -2645,7 +2653,7 @@ class ScreensLayoutTest {
     @Test
     fun stayArrivalPayment() = checkEveryFrame("cobro de llegada") {
         val form = StayPaymentForm(amountDigits = "9999999999", atArrival = true)
-        EditorFrame { StayPaymentFields(form = form, balance = 9_999_999_999, canConfirm = false, isPaying = false, onIntent = {}) }
+        EditorFrame { StayPaymentFields(state = StayState(isLoading = false, view = longStayView, paymentForm = form), onIntent = {}) }
     }
 
     // ---- RF-EST-05 and RF-EST-06, with the longest stay and the largest amounts
