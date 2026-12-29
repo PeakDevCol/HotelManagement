@@ -35,7 +35,7 @@ internal class FirestoreHousekeepingRepository(
     override suspend fun openCleanings(roomId: String): Result<List<RoomTask>> = try {
         val openTasks = tasks.where { STATE_FIELD inArray OPEN_STATES }
         val snapshot = fromServer { openTasks.get(Source.SERVER) } ?: openTasks.get(Source.CACHE)
-        Result.success(snapshot.toTasks().filter { it.roomId == roomId && it.kind == TaskKind.CLEANING })
+        Result.success(convertInBackground { snapshot.toTasks().filter { it.roomId == roomId && it.kind == TaskKind.CLEANING } })
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

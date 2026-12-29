@@ -16,7 +16,6 @@ import dev.gitlive.firebase.firestore.FirestoreExceptionCode
 import dev.gitlive.firebase.firestore.code
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -31,17 +30,17 @@ internal class FirestoreProductRepository(
 
     // RNF-12: the whole catalog is one small collection, read once and then kept up to date from the cache.
     override fun observeProducts(): Flow<List<InventoryProduct>> =
-        products.snapshots.map { snapshot -> snapshot.documents.map { it.data<InventoryProductDto>().toProduct(it.id) } }
+        products.snapshots.mapInBackground { snapshot -> snapshot.documents.map { it.data<InventoryProductDto>().toProduct(it.id) } }
 
     // Decision 8A of 2026-12-11: one reading per product that keeps stock, and one per change of its stock.
     override fun observeTrackedProducts(): Flow<List<InventoryProduct>> =
-        products.where { ProductStockFields.TRACKS_STOCK equalTo true }.snapshots.map { snapshot ->
+        products.where { ProductStockFields.TRACKS_STOCK equalTo true }.snapshots.mapInBackground { snapshot ->
             snapshot.documents.map { it.data<InventoryProductDto>().toProduct(it.id) }
         }
 
     // The same query as the products, so Firestore listens to it only once.
     override fun observeIsUpToDate(): Flow<Boolean> =
-        products.snapshots(includeMetadataChanges = true).map { snapshot -> !snapshot.metadata.isFromCache }
+        products.snapshots(includeMetadataChanges = true).mapInBackground { snapshot -> !snapshot.metadata.isFromCache }
 
     // Merging leaves the stock and its last movement as the server has them (decision 2A of 2026-12-11).
     override suspend fun save(product: InventoryProduct): Result<Unit> = inventoryWrite(serverWait) {

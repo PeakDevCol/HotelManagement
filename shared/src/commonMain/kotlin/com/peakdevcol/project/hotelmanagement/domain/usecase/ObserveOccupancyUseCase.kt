@@ -14,8 +14,11 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.ReservationRepos
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomBlockRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTypeRepository
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /**
@@ -27,6 +30,7 @@ class ObserveOccupancyUseCase(
     private val roomRepository: RoomRepository,
     private val roomTypeRepository: RoomTypeRepository,
     private val roomBlockRepository: RoomBlockRepository,
+    private val background: CoroutineContext = EmptyCoroutineContext,
 ) {
     operator fun invoke(period: OccupancyPeriod, today: CalendarDate): Flow<OccupancyCalendar> {
         val isAlreadyListenedTo = period.firstDay >= today && period.lastDay < liveUntil(today)
@@ -54,7 +58,7 @@ class ObserveOccupancyUseCase(
                     )
                 }
             OccupancyCalendar(period = period, rooms = shown)
-        }
+        }.flowOn(background)
     }
 
     /**

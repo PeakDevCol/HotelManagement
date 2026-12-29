@@ -61,7 +61,7 @@ internal class FirestoreTaskQueryRepository(
 
     private suspend fun read(query: Query): Result<List<RoomTask>> = try {
         withTimeoutOrNull(serverWait) { query.get(Source.SERVER) }
-            ?.let { snapshot -> Result.success(snapshot.toTasks()) }
+            ?.let { snapshot -> Result.success(convertInBackground { snapshot.toTasks() }) }
             ?: Result.failure(TaskError.NoConnection)
     } catch (e: CancellationException) {
         throw e

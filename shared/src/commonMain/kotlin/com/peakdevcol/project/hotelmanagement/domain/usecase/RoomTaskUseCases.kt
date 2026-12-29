@@ -45,6 +45,8 @@ import com.peakdevcol.project.hotelmanagement.domain.repository.RoomNightReposit
 import com.peakdevcol.project.hotelmanagement.domain.repository.TouchUpRepository
 import com.peakdevcol.project.hotelmanagement.domain.repository.ChecklistTemplateRepository
 import com.peakdevcol.project.hotelmanagement.domain.model.ChecklistTemplates
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -52,6 +54,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 
 /**
  * RF-TAR-01: the open tasks the employee sees, with the number of their room and who has each one,
@@ -68,6 +71,7 @@ class ObserveTaskBoardUseCase(
     private val roomBlockRepository: RoomBlockRepository,
     private val roomNightRepository: RoomNightRepository,
     private val clock: Clock = Clock.System,
+    private val background: CoroutineContext = EmptyCoroutineContext,
 ) {
     operator fun invoke(): Flow<TaskBoard> = flow {
         val userId = authRepository.currentUserId()
@@ -97,7 +101,7 @@ class ObserveTaskBoardUseCase(
             TaskBoard(user = user, tasks = visible(open) { it.isOpen }, settings = settings, waiting = visible(waiting) { it.isWaitingToRetry })
         }
         emitAll(combine(board, roomNightRepository.observeArrivals(today)) { current, arrivals -> current.copy(arrivalsToday = arrivals.map { it.roomId }.toSet()) })
-    }
+    }.flowOn(background)
 }
 
 /** The history of a task, with the name of who made each change (RNF-11). */

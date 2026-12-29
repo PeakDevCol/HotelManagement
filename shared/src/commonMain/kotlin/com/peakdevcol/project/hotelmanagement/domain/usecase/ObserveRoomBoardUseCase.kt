@@ -19,7 +19,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Clock
 
 /**
@@ -38,6 +41,7 @@ class ObserveRoomBoardUseCase(
     private val roomBlockRepository: RoomBlockRepository,
     private val settingsRepository: SettingsRepository,
     private val clock: Clock = Clock.System,
+    private val background: CoroutineContext = EmptyCoroutineContext,
 ) {
     operator fun invoke(): Flow<RoomBoard> = flow {
         val userId = authRepository.currentUserId()
@@ -85,7 +89,7 @@ class ObserveRoomBoardUseCase(
                 )
             },
         )
-    }
+    }.flowOn(background)
 }
 
 private fun RoomActivity.cleanerOf(room: Room): String? =

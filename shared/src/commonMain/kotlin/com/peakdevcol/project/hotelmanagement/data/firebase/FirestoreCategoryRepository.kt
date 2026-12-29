@@ -7,7 +7,6 @@ import com.peakdevcol.project.hotelmanagement.domain.model.Category
 import com.peakdevcol.project.hotelmanagement.domain.repository.CategoryRepository
 import dev.gitlive.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlin.time.Duration
 
 internal class FirestoreCategoryRepository(
@@ -18,7 +17,7 @@ internal class FirestoreCategoryRepository(
     private val categories get() = firestore.value.collection(FirestorePaths.CATEGORIES)
 
     override fun observeCategories(): Flow<List<Category>> =
-        categories.snapshots.map { snapshot -> snapshot.documents.map { it.data<CategoryDto>().toCategory(it.id) } }
+        categories.snapshots.mapInBackground { snapshot -> snapshot.documents.map { it.data<CategoryDto>().toCategory(it.id) } }
 
     override suspend fun save(categories: List<Category>): Result<Unit> = inventoryWrite(serverWait) {
         val batch = firestore.value.batch()

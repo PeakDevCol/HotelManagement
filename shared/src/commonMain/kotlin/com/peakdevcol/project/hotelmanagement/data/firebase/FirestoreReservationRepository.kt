@@ -22,7 +22,6 @@ import dev.gitlive.firebase.firestore.ServerTimestampBehavior
 import dev.gitlive.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
@@ -40,7 +39,7 @@ internal class FirestoreReservationRepository(
         confirmedArrivingFrom(from)
             .where { RESERVATION_CHECK_IN_FIELD lessThan until.isoText }
             .snapshots
-            .map { it.toReservations() }
+            .mapInBackground { it.toReservations() }
 
     // By the id too, so two reservations of the same day never hide each other between pages. The
     // same index: Firestore adds the id to it.
@@ -48,7 +47,7 @@ internal class FirestoreReservationRepository(
         val byArrival = confirmedArrivingFrom(from).orderBy(RESERVATION_CHECK_IN_FIELD).orderBy(FieldPath.documentId)
         val page = if (after != null) byArrival.startAfter(after.stay.checkIn.isoText, after.id) else byArrival
         withTimeoutOrNull(serverWait) { page.limit(limit).get(Source.SERVER) }
-            ?.let { snapshot -> Result.success(snapshot.toReservations()) }
+            ?.let { snapshot -> Result.success(convertInBackground { snapshot.toReservations() }) }
             ?: Result.failure(ReservationError.NoConnection)
     }
 
@@ -71,7 +70,7 @@ internal class FirestoreReservationRepository(
                 )
             }
             .snapshots
-            .map { it.toReservations() }
+            .mapInBackground { it.toReservations() }
 
     // RF-RES-04: a range on a single field, no composite index. Cancelled ones come too and are
     // left out on the device: a state filter would need an index for a handful of documents.
@@ -79,11 +78,11 @@ internal class FirestoreReservationRepository(
         reservations
             .where { all(RESERVATION_CHECK_IN_FIELD greaterThanOrEqualTo from.isoText, RESERVATION_CHECK_IN_FIELD lessThan until.isoText) }
             .snapshots
-            .map { it.toReservations() }
+            .mapInBackground { it.toReservations() }
 
     // At most one per room: a single field, no composite index.
     override fun observeCheckedIn(): Flow<List<Reservation>> =
-        reservations.where { RESERVATION_STATE_FIELD equalTo ReservationState.CHECKED_IN.code() }.snapshots.map { it.toReservations() }
+        reservations.where { RESERVATION_STATE_FIELD equalTo ReservationState.CHECKED_IN.code() }.snapshots.mapInBackground { it.toReservations() }
 
     override suspend fun reservation(reservationId: String): Result<Reservation?> = guarded {
         withTimeoutOrNull(serverWait) { reservations.document(reservationId).get(Source.SERVER) }
@@ -124,7 +123,7 @@ internal class FirestoreRoomNightRepository(
                 .where { all(ROOM_NIGHT_DATE_FIELD greaterThanOrEqualTo from.isoText, ROOM_NIGHT_DATE_FIELD lessThan until.isoText) }
                 .get(Source.SERVER)
         }
-            ?.let { snapshot -> Result.success(snapshot.documents.mapNotNull { it.data<RoomNightDto>().toRoomNight() }) }
+            ?.let { snapshot -> Result.success(convertInBackground { snapshot.documents.mapNotNull { it.data<RoomNightDto>().toRoomNight() } }) }
             ?: Result.failure(ReservationError.NoConnection)
     }
 
@@ -133,7 +132,7 @@ internal class FirestoreRoomNightRepository(
         nights
             .where { all(ROOM_NIGHT_DATE_FIELD equalTo date.isoText, ROOM_NIGHT_ARRIVAL_FIELD equalTo true) }
             .snapshots
-            .map { snapshot -> snapshot.documents.mapNotNull { it.data<RoomNightDto>().toRoomNight() } }
+            .mapInBackground { snapshot -> snapshot.documents.mapNotNull { it.data<RoomNightDto>().toRoomNight() } }
 
     // Decision 3A of the fifth PR of M14: the nights of one room, with the composite index of
     // `roomId` and `date`, so it reads only that room and not the whole hotel.
@@ -149,7 +148,7 @@ internal class FirestoreRoomNightRepository(
                 }
                 .get(Source.SERVER)
         }
-            ?.let { snapshot -> Result.success(snapshot.documents.mapNotNull { it.data<RoomNightDto>().toRoomNight() }) }
+            ?.let { snapshot -> Result.success(convertInBackground { snapshot.documents.mapNotNull { it.data<RoomNightDto>().toRoomNight() } }) }
             ?: Result.failure(ReservationError.NoConnection)
     }
 
@@ -160,7 +159,7 @@ internal class FirestoreRoomNightRepository(
                 .where { all(ROOM_NIGHT_ROOM_FIELD equalTo roomId, ROOM_NIGHT_DATE_FIELD greaterThanOrEqualTo from.isoText) }
                 .get(Source.SERVER)
         }
-            ?.let { snapshot -> Result.success(snapshot.documents.mapNotNull { it.data<RoomNightDto>().toRoomNight() }) }
+            ?.let { snapshot -> Result.success(convertInBackground { snapshot.documents.mapNotNull { it.data<RoomNightDto>().toRoomNight() } }) }
             ?: Result.failure(ReservationError.NoConnection)
     }
 }

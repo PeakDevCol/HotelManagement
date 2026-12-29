@@ -9,7 +9,6 @@ import dev.gitlive.firebase.firestore.FirebaseFirestore
 import dev.gitlive.firebase.firestore.ServerTimestampBehavior
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -23,11 +22,11 @@ internal class FirestoreDeviceRepository(
 
     // A handful of computers: the whole collection is listened to.
     override fun observeDevices(): Flow<List<AuthorizedDevice>> =
-        devices.snapshots.map { snapshot -> snapshot.documents.map { it.data<DeviceDto>(ServerTimestampBehavior.ESTIMATE).toDevice(it.id) } }
+        devices.snapshots.mapInBackground { snapshot -> snapshot.documents.map { it.data<DeviceDto>(ServerTimestampBehavior.ESTIMATE).toDevice(it.id) } }
 
     // The rules let any employee read a computer by its id, but only an administrator list them.
     override fun observeDevice(deviceId: String): Flow<AuthorizedDevice?> =
-        devices.document(deviceId).snapshots.map { snapshot ->
+        devices.document(deviceId).snapshots.mapInBackground { snapshot ->
             if (snapshot.exists) snapshot.data<DeviceDto>(ServerTimestampBehavior.ESTIMATE).toDevice(snapshot.id) else null
         }
 

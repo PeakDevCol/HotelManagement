@@ -16,7 +16,6 @@ import dev.gitlive.firebase.firestore.Source
 import dev.gitlive.firebase.firestore.code
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -32,17 +31,17 @@ internal class FirestoreShiftRepository(
 
     // A range on a single field needs no composite index.
     override fun observeShifts(from: Instant, to: Instant): Flow<List<Shift>> =
-        between(shifts, from, to).snapshots.map { it.toShifts() }
+        between(shifts, from, to).snapshots.mapInBackground { it.toShifts() }
 
     // The rules only let an employee list their own shifts, so the query asks for them by employee.
     // Needs the composite index (employeeId, startAt) of firestore.indexes.json.
     override fun observeShiftsOf(employeeId: String, from: Instant, to: Instant): Flow<List<Shift>> =
-        between(shifts.where { EMPLOYEE_FIELD equalTo employeeId }, from, to).snapshots.map { it.toShifts() }
+        between(shifts.where { EMPLOYEE_FIELD equalTo employeeId }, from, to).snapshots.mapInBackground { it.toShifts() }
 
     // Source.SERVER: copying a week from a partial cache would leave shifts out without saying so.
     override suspend fun shifts(from: Instant, to: Instant): Result<List<Shift>> = try {
         withTimeoutOrNull(readWait) { between(shifts, from, to).get(Source.SERVER) }
-            ?.let { Result.success(it.toShifts()) }
+            ?.let { Result.success(convertInBackground { it.toShifts() }) }
             ?: Result.failure(ScheduleError.Network)
     } catch (e: CancellationException) {
         throw e

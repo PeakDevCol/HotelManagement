@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -37,12 +36,12 @@ internal class FirestoreEmployeeDirectoryRepository(
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeDirectory(): Flow<List<Employee>> =
         directory.snapshots
-            .map { snapshot -> if (snapshot.exists) snapshot.data<EmployeeDirectoryDto>().toEmployees() else null }
+            .mapInBackground { snapshot -> if (snapshot.exists) snapshot.data<EmployeeDirectoryDto>().toEmployees() else null }
             .distinctUntilChanged()
             .flatMapLatest { employees -> employees?.let(::flowOf) ?: observeProfiles() }
 
     private fun observeProfiles(): Flow<List<Employee>> =
-        profiles.snapshots.map { snapshot -> snapshot.documents.mapNotNull { it.data<UserDto>().toUser(it.id)?.toEmployee() } }
+        profiles.snapshots.mapInBackground { snapshot -> snapshot.documents.mapNotNull { it.data<UserDto>().toUser(it.id)?.toEmployee() } }
 
     override suspend fun storedDirectory(): Result<List<Employee>?> = withServer {
         val snapshot = directory.get(Source.SERVER)

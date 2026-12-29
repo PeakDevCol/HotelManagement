@@ -14,7 +14,6 @@ import dev.gitlive.firebase.firestore.FirebaseFirestore
 import dev.gitlive.firebase.firestore.Timestamp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlin.time.Duration
@@ -41,7 +40,7 @@ internal class FirestoreChecklistRepository(
     private val tasks get() = firestore.value.collection(FirestorePaths.ROOM_TASKS)
 
     override fun observeTemplates(): Flow<Map<TaskType, List<ChecklistItem>>> =
-        templates.snapshots.map { snapshot ->
+        templates.snapshots.mapInBackground { snapshot ->
             snapshot.documents.mapNotNull { document ->
                 val type = TaskType.entries.firstOrNull { it.code() == document.id } ?: return@mapNotNull null
                 type to document.data<ChecklistTemplateDto>().items.map { ChecklistItem(it.text, it.required) }

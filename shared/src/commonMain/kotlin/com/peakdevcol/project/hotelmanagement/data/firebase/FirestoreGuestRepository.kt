@@ -28,13 +28,13 @@ internal class FirestoreGuestRepository(
     // Guests are looked up to reserve, which needs connection anyway (RNF-04).
     override suspend fun search(key: String, limit: Int): Result<List<Guest>> = guarded {
         withTimeoutOrNull(serverWait) { guests.where { GUEST_SEARCH_KEYS_FIELD contains key }.limit(limit).get(Source.SERVER) }
-            ?.let { snapshot -> Result.success(snapshot.documents.map { it.data<GuestDto>(ServerTimestampBehavior.ESTIMATE).toGuest(it.id) }) }
+            ?.let { snapshot -> Result.success(convertInBackground { snapshot.documents.map { it.data<GuestDto>(ServerTimestampBehavior.ESTIMATE).toGuest(it.id) } }) }
             ?: Result.failure(GuestError.NoConnection)
     }
 
     override suspend fun recent(limit: Int): Result<List<Guest>> = guarded {
         withTimeoutOrNull(serverWait) { guests.orderBy(GUEST_CREATED_AT_FIELD, Direction.DESCENDING).limit(limit).get(Source.SERVER) }
-            ?.let { snapshot -> Result.success(snapshot.documents.map { it.data<GuestDto>(ServerTimestampBehavior.ESTIMATE).toGuest(it.id) }) }
+            ?.let { snapshot -> Result.success(convertInBackground { snapshot.documents.map { it.data<GuestDto>(ServerTimestampBehavior.ESTIMATE).toGuest(it.id) } }) }
             ?: Result.failure(GuestError.NoConnection)
     }
 

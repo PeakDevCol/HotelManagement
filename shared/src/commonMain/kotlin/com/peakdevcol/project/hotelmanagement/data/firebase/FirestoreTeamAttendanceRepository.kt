@@ -11,7 +11,6 @@ import dev.gitlive.firebase.firestore.Source
 import dev.gitlive.firebase.firestore.code
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -27,7 +26,7 @@ internal class FirestoreTeamAttendanceRepository(
     // One equality needs no composite index. The rules let reception read only these, so the
     // query asks for exactly them.
     override fun observeOpenEntries(): Flow<List<AttendanceRecord>> =
-        attendance.where { CLOCK_OUT_AT_FIELD equalTo null }.snapshots.map { it.toRecords() }
+        attendance.where { CLOCK_OUT_AT_FIELD equalTo null }.snapshots.mapInBackground { it.toRecords() }
 
     // A range on a single field needs no composite index. Source.SERVER: hours added up from a
     // partial cache would leave marks out without saying so.
@@ -36,7 +35,7 @@ internal class FirestoreTeamAttendanceRepository(
             attendance
                 .where { all(CLOCK_IN_AT_FIELD greaterThanOrEqualTo from.toTimestamp(), CLOCK_IN_AT_FIELD lessThan to.toTimestamp()) }
                 .get(Source.SERVER)
-        }?.let { Result.success(it.toRecords()) } ?: Result.failure(ReportError.Network)
+        }?.let { Result.success(convertInBackground { it.toRecords() }) } ?: Result.failure(ReportError.Network)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

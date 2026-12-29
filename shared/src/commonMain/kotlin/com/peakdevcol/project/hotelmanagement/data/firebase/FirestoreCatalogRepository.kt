@@ -36,7 +36,7 @@ internal class FirestoreCatalogRepository(
 
     override fun observeCatalog(): Flow<Inventory> =
         versionDocument.snapshots
-            .map { snapshot -> snapshot.catalogVersion() }
+            .mapInBackground { snapshot -> snapshot.catalogVersion() }
             .distinctUntilChanged()
             .map { version -> catalogAt(version) }
 
@@ -64,10 +64,12 @@ internal class FirestoreCatalogRepository(
         val categories = firestore.collection(FirestorePaths.CATEGORIES).get(source)
         val products = firestore.collection(FirestorePaths.PRODUCTS).get(source)
         val taxes = firestore.collection(FirestorePaths.TAXES).get(source)
-        return Inventory(
-            categories = categories.documents.map { it.data<CategoryDto>().toCategory(it.id) },
-            products = products.documents.map { it.data<InventoryProductDto>().toProduct(it.id) },
-            taxes = taxes.documents.map { it.data<TaxDto>().toTax(it.id) },
-        )
+        return convertInBackground {
+            Inventory(
+                categories = categories.documents.map { it.data<CategoryDto>().toCategory(it.id) },
+                products = products.documents.map { it.data<InventoryProductDto>().toProduct(it.id) },
+                taxes = taxes.documents.map { it.data<TaxDto>().toTax(it.id) },
+            )
+        }
     }
 }

@@ -103,9 +103,11 @@ internal class FirestoreReservationHistoryRepository(
         }
             ?.let { snapshot ->
                 Result.success(
-                    snapshot.documents
-                        .mapNotNull { it.data<ReservationEventDto>(ServerTimestampBehavior.ESTIMATE).toEvent(it.id) }
-                        .sortedBy { it.at },
+                    convertInBackground {
+                        snapshot.documents
+                            .mapNotNull { it.data<ReservationEventDto>(ServerTimestampBehavior.ESTIMATE).toEvent(it.id) }
+                            .sortedBy { it.at }
+                    },
                 )
             }
             ?: Result.failure(ReservationError.NoConnection)

@@ -7,7 +7,6 @@ import com.peakdevcol.project.hotelmanagement.domain.model.RoomType
 import com.peakdevcol.project.hotelmanagement.domain.repository.RoomTypeRepository
 import dev.gitlive.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlin.time.Duration
 
 internal class FirestoreRoomTypeRepository(
@@ -19,7 +18,7 @@ internal class FirestoreRoomTypeRepository(
 
     // A handful of types: the whole collection is listened to.
     override fun observeRoomTypes(): Flow<List<RoomType>> =
-        types.snapshots.map { snapshot -> snapshot.documents.map { it.data<RoomTypeDto>().toRoomType(it.id) } }
+        types.snapshots.mapInBackground { snapshot -> snapshot.documents.map { it.data<RoomTypeDto>().toRoomType(it.id) } }
 
     override suspend fun save(type: RoomType): Result<Unit> = roomWrite(serverWait) {
         types.document(type.id).set(type.toDto())

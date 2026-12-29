@@ -20,7 +20,6 @@ import dev.gitlive.firebase.firestore.Timestamp
 import dev.gitlive.firebase.firestore.code
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -41,14 +40,14 @@ internal class FirestoreLostItemRepository(
         items
             .where { STATE_FIELD equalTo LostItemState.STORED.code() }
             .snapshots(includeMetadataChanges = true)
-            .map { snapshot -> snapshot.documents.mapNotNull { it.toLostItem() } }
+            .mapInBackground { snapshot -> snapshot.documents.mapNotNull { it.toLostItem() } }
 
     // A range on a single field needs no composite index.
     override suspend fun closedBetween(from: Instant, until: Instant): Result<List<LostItem>> = guardedLostItem {
         withTimeoutOrNull(readWait) {
             items.where { all(CLOSED_AT_FIELD greaterThanOrEqualTo from.toTimestamp(), CLOSED_AT_FIELD lessThan until.toTimestamp()) }.get(Source.SERVER)
         }
-            ?.let { snapshot -> Result.success(snapshot.documents.mapNotNull { it.toLostItem() }) }
+            ?.let { snapshot -> Result.success(convertInBackground { snapshot.documents.mapNotNull { it.toLostItem() } }) }
             ?: Result.failure(LostItemError.NoConnection)
     }
 

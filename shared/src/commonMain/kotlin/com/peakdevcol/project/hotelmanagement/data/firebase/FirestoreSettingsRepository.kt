@@ -13,7 +13,6 @@ import dev.gitlive.firebase.firestore.ServerTimestampBehavior
 import dev.gitlive.firebase.firestore.code
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 
@@ -24,7 +23,7 @@ internal class FirestoreSettingsRepository(
     private val hotelSettings get() = firestore.value.collection(FirestorePaths.SETTINGS).document(SettingsDocuments.HOTEL)
 
     override fun observeSettings(): Flow<HotelSettings> =
-        hotelSettings.snapshots.map { snapshot ->
+        hotelSettings.snapshots.mapInBackground { snapshot ->
             if (snapshot.exists) snapshot.data<SettingsDto>(ServerTimestampBehavior.ESTIMATE).toSettings() else HotelSettings()
         }
 

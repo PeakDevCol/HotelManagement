@@ -39,7 +39,6 @@ import dev.gitlive.firebase.firestore.Transaction
 import dev.gitlive.firebase.firestore.code
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -63,7 +62,7 @@ internal class FirestoreRoomTaskRepository(
         tasks
             .where { STATE_FIELD inArray OPEN_STATES }
             .snapshots(includeMetadataChanges = true)
-            .map { snapshot -> snapshot.documents.mapNotNull { it.toRoomTask() } }
+            .mapInBackground { snapshot -> snapshot.documents.mapNotNull { it.toRoomTask() } }
 
     // Decision 8A of M15: only the ones of today, with the composite index of `notDoneReason` and `notDoneAt`.
     override fun observeWaitingTasks(since: Instant): Flow<List<RoomTask>> =
@@ -75,14 +74,14 @@ internal class FirestoreRoomTaskRepository(
                 )
             }
             .snapshots(includeMetadataChanges = true)
-            .map { snapshot -> snapshot.documents.mapNotNull { it.toRoomTask() } }
+            .mapInBackground { snapshot -> snapshot.documents.mapNotNull { it.toRoomTask() } }
 
     override fun observeEvents(taskId: String): Flow<List<TaskEvent>> =
         tasks.document(taskId)
             .collection(TASK_EVENTS)
             .orderBy("at", Direction.ASCENDING)
             .snapshots
-            .map { events -> events.documents.mapNotNull { it.data<TaskEventDto>(ServerTimestampBehavior.ESTIMATE).toEvent(it.id) } }
+            .mapInBackground { events -> events.documents.mapNotNull { it.data<TaskEventDto>(ServerTimestampBehavior.ESTIMATE).toEvent(it.id) } }
 
     // RF-TAR-07 with decision 2A of the fourth PR of M14: the photo travels with its report, also without connection.
     override suspend fun report(task: RoomTask, photo: Photo?): Result<Unit> = offlineWrite {
