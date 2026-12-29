@@ -75,6 +75,19 @@ class BalanceUseCasesTest {
     }
 
     @Test
+    fun aClosingSavedAfterThePeriodTakesTheMarkOffItsLastDay() = runTest {
+        val october = BalancePeriod(CalendarDate(2026, 10, 1), CalendarDate(2026, 10, 31))
+        closings.closings = emptyList()
+        val report = loadBalance()(october).getOrThrow()
+        assertEquals(setOf(CalendarDate(2026, 10, 31)), report.daysWithoutDailyClosing())
+
+        closings.closings = listOf(cashClosing(number = 1, to = "2026-11-01T10:59:00Z", createdAt = "2026-11-01T15:00:00Z"))
+
+        assertTrue(loadBalance()(october).getOrThrow().daysWithoutDailyClosing().isEmpty())
+        assertTrue(RefreshBalanceUseCase(payments, closings, now)(report).getOrThrow().daysWithoutDailyClosing().isEmpty())
+    }
+
+    @Test
     fun withoutConnectionToTheClosingsNothingIsShown() = runTest {
         closings.failure = CashClosingError.NoConnection
 

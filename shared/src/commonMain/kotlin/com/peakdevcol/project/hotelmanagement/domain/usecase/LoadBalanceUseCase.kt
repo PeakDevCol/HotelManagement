@@ -32,8 +32,8 @@ class LoadBalanceUseCase(
         val from = chosenPeriod.startsAt(dayStartMinutes)
         val until = chosenPeriod.endsAt(dayStartMinutes)
         val payments = paymentRepository.paymentsReceived(from, until).getOrElse { return Result.failure(it) }
-        // RF-BAL-06: the closings of the period tell which days ended without a daily closing.
-        val closings = cashClosingRepository.closingsCreated(from, until).getOrElse { return Result.failure(it.toPaymentReadError()) }
+        // RF-BAL-06: the closings tell which days ended without a daily closing.
+        val closings = cashClosingRepository.closingsOfPeriod(from, until, now).getOrElse { return Result.failure(it.toPaymentReadError()) }
         return Result.success(
             BalanceReport(
                 period = chosenPeriod,
