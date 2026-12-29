@@ -3,7 +3,6 @@ package com.peakdevcol.project.hotelmanagement.domain.usecase
 import com.peakdevcol.project.hotelmanagement.domain.model.CalendarDate
 import com.peakdevcol.project.hotelmanagement.domain.model.CheckOutBlocker
 import com.peakdevcol.project.hotelmanagement.domain.model.Order
-import com.peakdevcol.project.hotelmanagement.domain.model.OrderActionError
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
@@ -22,15 +21,13 @@ data class ChargedCheckOut(val checkedOut: Reservation, val amount: Long)
 /**
  * RF-EST-07 and RF-EST-09 with decisions 1A and 4A of 2026-12-12 and the one of 2026-12-23:
  * reception charges what is left of the stay as it ends today and the orders to its room, with the
- * same method, and checks the guest out in one step. Several transactions, one after the other, so
- * the rules and the balance stay as they are: each order keeps its own payment, without a tip. If
- * something fails once a payment is in, what was charged stays charged and only the rest is missing.
+ * same method ([ChargeStayUseCase]), and checks the guest out in one step. If something fails once a
+ * payment is in, what was charged stays charged and only the rest is missing.
  * Nothing is charged when the amount is no longer the one the employee saw (2026-12-26).
  */
 class ChargeAndCheckOutUseCase(
     private val settingsRepository: SettingsRepository,
-    private val registerStayPayment: RegisterStayPaymentUseCase,
-    private val chargeOrder: ChargeOrderUseCase,
+    private val chargeStay: ChargeStayUseCase,
     private val checkOut: CheckOutUseCase,
     private val changeCheckOut: ChangeCheckOutUseCase,
     private val clock: Clock = Clock.System,
@@ -60,28 +57,14 @@ class ChargeAndCheckOutUseCase(
         val balance = departed.balance
         if (balance <= 0 && orders.isEmpty()) return Result.failure(ReservationError.InvalidPaymentAmount)
 
-        // The stay goes first: it checks who charges and that the reservation is still as they saw it.
-        val paid = if (balance > 0) registerStayPayment(staying, balance, method).getOrElse { return Result.failure(it) } else staying
-        var charged = balance.coerceAtLeast(0)
-        orders.forEach { order ->
-            chargeOrder(order, method, expectedAmount = order.totalAmount).onFailure { return Result.failure(it.toReservationError().afterCharging(charged)) }
-            charged += order.totalAmount
-        }
+        val paid = chargeStay(staying, balance.coerceAtLeast(0), orders, method).getOrElse { return Result.failure(it.asCheckOutError()) }
+        val charged = balance.coerceAtLeast(0) + orders.sumOf { it.totalAmount }
         return checkOut(paid, leftOn = leftOn).fold(
             onSuccess = { checkedOut -> Result.success(ChargedCheckOut(checkedOut, charged)) },
-            onFailure = { error -> Result.failure(error.toReservationError().afterCharging(charged)) },
+            onFailure = { error -> Result.failure(ReservationError.PaidButNotCheckedOut(charged, checkOutError = error as? ReservationError ?: ReservationError.Unknown)) },
         )
     }
 
-    private fun ReservationError.afterCharging(amount: Long): ReservationError =
-        if (amount > 0) ReservationError.PaidButNotCheckedOut(amount, checkOutError = this) else this
-
-    private fun Throwable.toReservationError(): ReservationError = when (this) {
-        is ReservationError -> this
-        OrderActionError.NoConnection -> ReservationError.NoConnection
-        OrderActionError.NoSession -> ReservationError.NoSession
-        // The rules also deny an order that another device changed first (V9).
-        is OrderActionError.StateChanged, OrderActionError.AmountChanged, OrderActionError.NotFound, OrderActionError.NotAllowed -> ReservationError.OrdersChanged
-        else -> ReservationError.Unknown
-    }
+    private fun Throwable.asCheckOutError(): Throwable =
+        if (this is ReservationError.PartlyCharged) ReservationError.PaidButNotCheckedOut(amount, checkOutError = chargeError) else this
 }

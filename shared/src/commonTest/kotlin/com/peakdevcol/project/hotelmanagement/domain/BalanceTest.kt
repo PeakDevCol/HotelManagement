@@ -58,6 +58,15 @@ class BalanceTest {
     }
 
     @Test
+    fun putsTheLatestDayFirst() {
+        val nextDay = payment("order_c", "2026-11-18T20:00:00Z", lines = listOf(beer))
+
+        val byDay = reportOf(beerInCash, nextDay).summary(BalanceFilter(), names).byDay
+
+        assertEquals(listOf(CalendarDate(2026, 11, 18), CalendarDate(2026, 11, 16)), byDay.map { it.date })
+    }
+
+    @Test
     fun showsEveryMethodAlsoWithoutPayments() {
         val byMethod = reportOf(beerInCash).summary(BalanceFilter(), names).byMethod
 
@@ -112,24 +121,39 @@ class BalanceTest {
         assertTrue(report.summary(BalanceFilter(), names).byProduct.isEmpty())
     }
 
+    private val threeDays = reportOf(
+        payment("order_15", "2026-11-15T20:00:00Z"),
+        payment("order_16", "2026-11-16T20:00:00Z"),
+        payment("order_17", "2026-11-17T20:00:00Z"),
+    ).copy(today = CalendarDate(2026, 11, 17))
+
     @Test
     fun marksTheDaysWithPaymentsThatEndedWithoutADailyClosing() {
-        val report = reportOf(
-            payment("order_15", "2026-11-15T20:00:00Z"),
-            payment("order_16", "2026-11-16T20:00:00Z"),
-            payment("order_17", "2026-11-17T20:00:00Z"),
-        ).copy(
+        val report = threeDays.copy(
             closings = listOf(
+                // 2:00 a. m. of 16 nov is still the operational day of 15 nov.
+                cashClosing(number = 1, to = "2026-11-15T20:00:00Z", createdAt = "2026-11-16T07:00:00Z"),
                 // A shift closing does not count as the closing of the day.
-                cashClosing(number = 1, to = "2026-11-15T20:00:00Z", createdAt = "2026-11-15T22:00:00Z", type = CashClosingType.MANUAL),
-                // 2:00 a. m. of 17 nov is still the operational day of 16 nov.
-                cashClosing(number = 2, to = "2026-11-16T20:00:00Z", createdAt = "2026-11-17T07:00:00Z"),
+                cashClosing(number = 2, to = "2026-11-16T20:00:00Z", createdAt = "2026-11-16T22:00:00Z", type = CashClosingType.MANUAL),
             ),
-            today = CalendarDate(2026, 11, 17),
         )
 
         // Today has not ended, so it is not marked yet.
-        assertEquals(setOf(CalendarDate(2026, 11, 15)), report.daysWithoutDailyClosing())
+        assertEquals(setOf(CalendarDate(2026, 11, 16)), report.daysWithoutDailyClosing())
+    }
+
+    @Test
+    fun aLateDailyClosingTakesTheMarkOffTheDaysItCovers() {
+        val late = threeDays.copy(closings = listOf(cashClosing(number = 1, to = "2026-11-16T20:00:00Z", createdAt = "2026-11-17T15:00:00Z")))
+
+        assertTrue(late.daysWithoutDailyClosing().isEmpty())
+    }
+
+    @Test
+    fun aDailyClosingLeavesMarkedALaterDayItDoesNotCover() {
+        val report = threeDays.copy(closings = listOf(cashClosing(number = 1, to = "2026-11-15T20:00:00Z", createdAt = "2026-11-15T22:00:00Z")))
+
+        assertEquals(setOf(CalendarDate(2026, 11, 16)), report.daysWithoutDailyClosing())
     }
 
     @Test

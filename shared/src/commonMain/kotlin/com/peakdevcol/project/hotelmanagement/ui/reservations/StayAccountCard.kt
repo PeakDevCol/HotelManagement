@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.peakdevcol.project.hotelmanagement.domain.model.Order
 import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.StayAccount
 import com.peakdevcol.project.hotelmanagement.domain.model.StayAccountPayment
@@ -39,7 +40,6 @@ import com.peakdevcol.project.hotelmanagement.resources.stay_method_missing
 import com.peakdevcol.project.hotelmanagement.resources.stay_method_question
 import com.peakdevcol.project.hotelmanagement.resources.stay_paid
 import com.peakdevcol.project.hotelmanagement.resources.stay_partial_payment_long
-import com.peakdevcol.project.hotelmanagement.resources.stay_payment_covers
 import com.peakdevcol.project.hotelmanagement.resources.stay_refund_first
 import com.peakdevcol.project.hotelmanagement.resources.stay_room_left_free
 import com.peakdevcol.project.hotelmanagement.resources.stay_settled
@@ -127,23 +127,37 @@ internal fun StayChargePanel(view: StayView, state: StayState, onIntent: (StayIn
 private fun StayOrders(state: StayState, onIntent: (StayIntent) -> Unit) {
     state.view?.unpaidOrders.orEmpty().forEach { order ->
         val form = state.checkOutForm
-        val label = order.createdAt?.let { stringResource(Res.string.stay_account_order, formatDayAndMonth(operationalDateOf(it, dayStartMinutes = 0))) }
-            ?: stringResource(Res.string.stay_account_order_undated)
-        val products = order.products.joinToString { "${it.quantity} ${it.name}" }
         if (form == null || state.creditToRefund > 0) {
-            AccountRow(label = label, amount = order.totalAmount, supporting = products)
+            AccountRow(label = order.accountLabel(), amount = order.totalAmount, supporting = order.productsLine())
         } else {
-            AccountCheckRow(
-                label = label,
-                amount = order.totalAmount,
-                supporting = products,
+            OrderCheckRow(
+                order = order,
                 checked = order.id !in form.ordersApart,
-                onCheckedChange = { onIntent(StayIntent.CheckOutOrderToggle(order.id)) },
                 enabled = !state.isSaving,
+                onToggle = { onIntent(StayIntent.CheckOutOrderToggle(order.id)) },
             )
         }
     }
 }
+
+/** An order to the room that is charged with the check-out or with a payment, unless it is left aside. */
+@Composable
+internal fun OrderCheckRow(order: Order, checked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+    AccountCheckRow(
+        label = order.accountLabel(),
+        amount = order.totalAmount,
+        supporting = order.productsLine(),
+        checked = checked,
+        onCheckedChange = { onToggle() },
+        enabled = enabled,
+    )
+}
+
+@Composable
+private fun Order.accountLabel(): String = createdAt?.let { stringResource(Res.string.stay_account_order, formatDayAndMonth(operationalDateOf(it, dayStartMinutes = 0))) }
+    ?: stringResource(Res.string.stay_account_order_undated)
+
+private fun Order.productsLine(): String = products.joinToString { "${it.quantity} ${it.name}" }
 
 /** Decision 3A of 2026-12-12: the method is chosen each time, without one already marked. */
 @Composable
@@ -179,7 +193,6 @@ private fun StayingOnActions(state: StayState, onIntent: (StayIntent) -> Unit) {
             icon = MajesticIcons.payments,
             modifier = Modifier.fillMaxWidth(),
         )
-        if (state.view?.unpaidOrders.orEmpty().isNotEmpty()) ActionHint(stringResource(Res.string.stay_payment_covers))
     }
     MajesticButton(
         text = stringResource(Res.string.stay_check_out_today),

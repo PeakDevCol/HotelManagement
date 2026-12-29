@@ -188,7 +188,10 @@ sealed class ReservationError(message: String) : Exception(message) {
     /** Decision 4A of 2026-12-12: [amount] was charged, of the stay or its orders, but what followed failed with [checkOutError]. */
     data class PaidButNotCheckedOut(val amount: Long, val checkOutError: ReservationError) : ReservationError("The payment went in, the check-out did not")
 
-    /** RF-EST-07: an order to the room was charged, reopened or cancelled on another device before the check-out charged it. */
+    /** Decision of 2026-12-29: [amount] was charged, of the stay or its orders, but the next order failed with [chargeError]. */
+    data class PartlyCharged(val amount: Long, val chargeError: ReservationError) : ReservationError("Part of the payment went in, the rest did not")
+
+    /** RF-EST-07 and RF-EST-09: an order to the room was charged, reopened or cancelled on another device before it was charged here. */
     data object OrdersChanged : ReservationError("The orders to the room changed in the meantime")
 
     /** Redesign of 2026-12-26: what is owed is no longer what the button said, so nothing was charged. */

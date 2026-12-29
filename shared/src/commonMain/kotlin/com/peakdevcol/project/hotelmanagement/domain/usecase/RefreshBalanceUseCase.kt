@@ -22,8 +22,9 @@ class RefreshBalanceUseCase(
         val until = report.period.endsAt(report.dayStartMinutes)
         val newestPayment = report.payments.maxOfOrNull { it.receivedAt } ?: from
         val payments = paymentRepository.paymentsReceived(newestPayment, until).getOrElse { return Result.failure(it) }
-        val newestClosing = report.closings.mapNotNull { it.createdAt }.maxOrNull() ?: from
-        val closings = cashClosingRepository.closingsCreated(newestClosing, until).getOrElse { return Result.failure(it.toPaymentReadError()) }
-        return Result.success(report.withNew(payments, closings, operationalDateOf(clock.now(), report.dayStartMinutes)))
+        val now = clock.now()
+        val newestClosing = report.closings.mapNotNull { it.createdAt }.filter { it < until }.maxOrNull() ?: from
+        val closings = cashClosingRepository.closingsOfPeriod(newestClosing, until, now).getOrElse { return Result.failure(it.toPaymentReadError()) }
+        return Result.success(report.withNew(payments, closings, operationalDateOf(now, report.dayStartMinutes)))
     }
 }

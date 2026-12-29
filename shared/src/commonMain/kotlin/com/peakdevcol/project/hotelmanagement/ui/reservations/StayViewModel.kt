@@ -23,12 +23,12 @@ import com.peakdevcol.project.hotelmanagement.domain.model.withCheckOut
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeAndCheckOutUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeStayUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.FindAvailableRoomsUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.LoadReservationHistoryUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ObserveStayUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterRefundUseCase
-import com.peakdevcol.project.hotelmanagement.domain.usecase.RegisterStayPaymentUseCase
 import com.peakdevcol.project.hotelmanagement.ui.ScreenListeners
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -156,8 +156,19 @@ data class StayState(
 
     val canConfirmRoomChange: Boolean get() = chosenRoom != null && !isSaving
 
-    /** RF-EST-09: while something is left to pay. */
-    val canPay: Boolean get() = payableBalance > 0
+    /** RF-EST-09: while something is left to pay. The orders alone, only while the guest stays: the check-out already charges them. */
+    val canPay: Boolean get() = payableBalance > 0 || (isStayingOn && view?.unpaidOrders.orEmpty().isNotEmpty())
+
+    /** Decision of 2026-12-29: the orders a payment can include. An order found at the arrival is of an earlier guest. */
+    val payableOrders: List<Order> get() = if (paymentForm?.atArrival != false) emptyList() else view?.unpaidOrders.orEmpty()
+
+    /** The orders the payment charges, all but the ones left apart. */
+    val paymentOrders: List<Order> get() = payableOrders.filterNot { it.id in paymentForm?.ordersApart.orEmpty() }
+
+    /** What the payment covers of the lodging: none once it is paid, whatever was typed before. */
+    val lodgingPayment: Long get() = if (payableBalance > 0) paymentForm?.amount ?: 0 else 0
+
+    val paymentTotal: Long get() = lodgingPayment + paymentOrders.sumOf { it.totalAmount }
 
     /** Decision 4A of the third PR of M12: only an administrator, while something was paid. */
     val canRefund: Boolean get() = byAdministrator && (reservation?.paidAmount ?: 0) > 0
@@ -168,8 +179,7 @@ data class StayState(
     val canConfirmPayment: Boolean
         get() {
             val form = paymentForm ?: return false
-            val amount = form.amount ?: return false
-            return form.method != null && amount in 1..payableBalance && !isSaving
+            return form.method != null && lodgingPayment <= payableBalance && paymentTotal > 0 && !isSaving
         }
 
     val canConfirmRefund: Boolean
@@ -220,6 +230,9 @@ sealed interface StayIntent {
     data object StartPayment : StayIntent
     data class PaymentAmountChange(val digits: String) : StayIntent
     data class PaymentMethodSelect(val method: PaymentMethod) : StayIntent
+
+    /** Charges an order with the payment, or leaves it apart. */
+    data class PaymentOrderToggle(val orderId: String) : StayIntent
     data object ConfirmPayment : StayIntent
 
     data object StartRefund : StayIntent
@@ -275,7 +288,7 @@ class StayViewModel(
     private val opening: StayOpening,
     private val observeStay: ObserveStayUseCase,
     private val loadReservationHistory: LoadReservationHistoryUseCase,
-    private val registerStayPayment: RegisterStayPaymentUseCase,
+    private val chargeStay: ChargeStayUseCase,
     private val registerRefund: RegisterRefundUseCase,
     private val checkOut: CheckOutUseCase,
     private val chargeAndCheckOut: ChargeAndCheckOutUseCase,
@@ -309,6 +322,7 @@ class StayViewModel(
             StayIntent.StartPayment -> startPayment()
             is StayIntent.PaymentAmountChange -> _state.update { it.copy(paymentForm = it.paymentForm?.copy(amountDigits = digitsOf(intent.digits), error = null)) }
             is StayIntent.PaymentMethodSelect -> _state.update { it.copy(paymentForm = it.paymentForm?.copy(method = intent.method, error = null)) }
+            is StayIntent.PaymentOrderToggle -> _state.update { it.copy(paymentForm = it.paymentForm?.let { form -> form.copy(ordersApart = form.ordersApart.toggling(intent.orderId), error = null) }) }
             StayIntent.ConfirmPayment -> confirmPayment()
             StayIntent.StartRefund -> startRefund()
             is StayIntent.RefundAmountChange -> _state.update { it.copy(refundForm = it.refundForm?.copy(amountDigits = digitsOf(intent.digits), error = null)) }
@@ -327,8 +341,7 @@ class StayViewModel(
             is StayIntent.CheckOutMethodSelect -> _state.update { it.copy(checkOutForm = it.checkOutForm?.copy(method = intent.method, error = null)) }
             is StayIntent.CheckOutOrderToggle -> _state.update { state ->
                 val form = state.checkOutForm ?: return@update state
-                val apart = if (intent.orderId in form.ordersApart) form.ordersApart - intent.orderId else form.ordersApart + intent.orderId
-                state.copy(checkOutForm = form.copy(ordersApart = apart, error = null))
+                state.copy(checkOutForm = form.copy(ordersApart = form.ordersApart.toggling(intent.orderId), error = null))
             }
             is StayIntent.CheckOutWithoutChargeChange -> _state.update { state ->
                 if (intent.withoutCharge && !state.canLeaveWithoutCharge) return@update state
@@ -412,9 +425,11 @@ class StayViewModel(
         checkOutForm = checkOutForm?.copy(withoutCharge = false, reason = "", error = null),
     )
 
-    // Decision 1A of the second PR of M12: the form starts with the whole balance.
+    // Decision 1A of the second PR of M12: the form starts with the whole balance, and since 2026-12-29 with every order the check-out does not leave apart.
     private fun startPayment(atArrival: Boolean = false) = _state.update { state ->
-        if (!state.canPay) state else state.closingSheets().copy(paymentForm = StayPaymentForm(amountDigits = state.payableBalance.toString(), atArrival = atArrival))
+        if (!state.canPay || (atArrival && state.payableBalance == 0L)) return@update state
+        val form = StayPaymentForm(amountDigits = state.payableBalance.toString(), atArrival = atArrival, ordersApart = state.checkOutForm?.ordersApart.orEmpty())
+        state.closingSheets().copy(paymentForm = form)
     }
 
     private fun startCheckOut() = _state.update { state ->
@@ -443,11 +458,17 @@ class StayViewModel(
         val state = _state.value
         val reservation = state.reservation ?: return
         val form = state.paymentForm ?: return
+        val method = form.method ?: return
         if (!state.canConfirmPayment) return
         save(
-            action = { registerStayPayment(reservation, form.amount ?: 0, form.method ?: return@save Result.failure(ReservationError.Unknown)) },
-            done = { StayEffect.Paid(reservation.guestName, form.amount ?: 0) },
-            failed = { error -> copy(paymentForm = paymentForm?.copy(error = error)) },
+            action = { chargeStay(reservation, state.lodgingPayment, state.paymentOrders, method) },
+            done = { StayEffect.Paid(reservation.guestName, state.paymentTotal) },
+            failed = { error ->
+                // The lodging goes first, so it is already in: trying again must not charge it twice.
+                val amountLeft = if (error is ReservationError.PartlyCharged) "" else paymentForm?.amountDigits.orEmpty()
+                copy(paymentForm = paymentForm?.copy(error = error, amountDigits = amountLeft))
+            },
+            afterFailure = { error -> if (error is ReservationError.PartlyCharged) readHistory(reservation) },
         )
     }
 
@@ -575,6 +596,8 @@ class StayViewModel(
             )
         }
     }
+
+    private fun Set<String>.toggling(id: String): Set<String> = if (id in this) this - id else this + id
 
     private fun digitsOf(text: String) = text.filter(Char::isDigit).take(MAX_AMOUNT_DIGITS)
 

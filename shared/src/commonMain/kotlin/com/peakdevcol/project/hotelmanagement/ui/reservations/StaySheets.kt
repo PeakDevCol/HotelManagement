@@ -26,7 +26,7 @@ internal fun StaySheets(state: StayState, onIntent: (StayIntent) -> Unit) {
     val payment = state.paymentForm
     when {
         payment != null -> StaySheet(stringResource(if (payment.atArrival) Res.string.stay_arrival_charge else Res.string.reservation_pay), view, onIntent) {
-            StayPaymentFields(payment, state.payableBalance, state.canConfirmPayment, state.isSaving, onIntent)
+            StayPaymentFields(state, onIntent)
         }
         state.refundForm != null -> StaySheet(stringResource(Res.string.stay_refund), view, onIntent) { RefundFields(state, onIntent) }
         state.datesForm != null -> StaySheet(stringResource(Res.string.stay_change_dates), view, onIntent) { StayDatesFields(state, onIntent) }

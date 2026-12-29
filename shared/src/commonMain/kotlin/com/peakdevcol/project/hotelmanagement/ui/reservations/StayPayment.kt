@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,6 +14,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.PaymentMethod
 import com.peakdevcol.project.hotelmanagement.domain.model.Reservation
 import com.peakdevcol.project.hotelmanagement.domain.model.formatPesos
 import com.peakdevcol.project.hotelmanagement.resources.Res
+import com.peakdevcol.project.hotelmanagement.resources.order_charge_title
 import com.peakdevcol.project.hotelmanagement.resources.payment_form_amount
 import com.peakdevcol.project.hotelmanagement.resources.payment_form_amount_help
 import com.peakdevcol.project.hotelmanagement.resources.payment_form_back
@@ -22,10 +22,15 @@ import com.peakdevcol.project.hotelmanagement.resources.payment_form_method
 import com.peakdevcol.project.hotelmanagement.resources.reservation_pay
 import com.peakdevcol.project.hotelmanagement.resources.stay_balance
 import com.peakdevcol.project.hotelmanagement.resources.stay_paid
+import com.peakdevcol.project.hotelmanagement.resources.stay_payment_lodging
+import com.peakdevcol.project.hotelmanagement.resources.stay_payment_orders
+import com.peakdevcol.project.hotelmanagement.resources.stay_payment_orders_hint
 import com.peakdevcol.project.hotelmanagement.resources.stay_settled
 import com.peakdevcol.project.hotelmanagement.ui.currentorders.label
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AmountRow
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.AmountText
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.Banner
+import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.BannerTone
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.ButtonStyle
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.FieldLabel
 import com.peakdevcol.project.hotelmanagement.ui.designsystem.components.MajesticButton
@@ -72,19 +77,27 @@ private fun Settled() {
 
 /**
  * RF-EST-09 with decisions 7A of M12 and 1A of its second PR: the amount, from $1 up to the
- * balance, and the method, chosen each time. There is no tip.
+ * balance, and the method, chosen each time. There is no tip. With orders to the room, they are
+ * charged with it unless they are left apart, as in the check-out (decision of 2026-12-29).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun StayPaymentFields(form: StayPaymentForm, balance: Long, canConfirm: Boolean, isPaying: Boolean, onIntent: (StayIntent) -> Unit) {
-    MoneyField(
-        digits = form.amountDigits,
-        onDigitsChange = { onIntent(StayIntent.PaymentAmountChange(it)) },
-        label = stringResource(Res.string.payment_form_amount),
-        help = stringResource(Res.string.payment_form_amount_help, formatPesos(balance)),
-        error = form.error?.text(),
-        modifier = Modifier.fillMaxWidth(),
-    )
+internal fun StayPaymentFields(state: StayState, onIntent: (StayIntent) -> Unit) {
+    val form = state.paymentForm ?: return
+    val withOrders = state.payableOrders.isNotEmpty()
+    // With orders, an error may be of any of them, so it does not go under the amount of the lodging.
+    if (withOrders) form.error?.let { error -> Banner(tone = BannerTone.Danger, message = error.text()) }
+    if (state.payableBalance > 0 || !withOrders) {
+        MoneyField(
+            digits = form.amountDigits,
+            onDigitsChange = { onIntent(StayIntent.PaymentAmountChange(it)) },
+            label = stringResource(if (withOrders) Res.string.stay_payment_lodging else Res.string.payment_form_amount),
+            help = stringResource(Res.string.payment_form_amount_help, formatPesos(state.payableBalance)),
+            error = if (withOrders) null else form.error?.text(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    if (withOrders) PaymentOrders(state, form, onIntent)
     Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
         FieldLabel(text = stringResource(Res.string.payment_form_method))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2), verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
@@ -93,18 +106,44 @@ internal fun StayPaymentFields(form: StayPaymentForm, balance: Long, canConfirm:
             }
         }
     }
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2, Alignment.End)) {
+    // The amount can take the whole width of a narrow phone, so the buttons go on two lines there.
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(MajesticSpacing.space2, Alignment.End),
+        verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2),
+    ) {
         MajesticButton(
             text = stringResource(if (form.atArrival) Res.string.stay_arrival_charge_later else Res.string.payment_form_back),
             onClick = { onIntent(StayIntent.DismissForm) },
             style = ButtonStyle.Text,
-            modifier = Modifier.weight(1f, fill = false),
         )
         MajesticButton(
-            text = stringResource(Res.string.reservation_pay),
+            text = if (withOrders) stringResource(Res.string.order_charge_title, formatPesos(state.paymentTotal)) else stringResource(Res.string.reservation_pay),
             onClick = { onIntent(StayIntent.ConfirmPayment) },
-            enabled = canConfirm,
-            loading = isPaying,
+            enabled = state.canConfirmPayment,
+            loading = state.isSaving,
+        )
+    }
+}
+
+@Composable
+private fun PaymentOrders(state: StayState, form: StayPaymentForm, onIntent: (StayIntent) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(MajesticSpacing.space2)) {
+        FieldLabel(text = stringResource(Res.string.stay_payment_orders))
+        state.payableOrders.forEach { order ->
+            OrderCheckRow(
+                order = order,
+                checked = order.id !in form.ordersApart,
+                enabled = !state.isSaving,
+                onToggle = { onIntent(StayIntent.PaymentOrderToggle(order.id)) },
+            )
+        }
+        Text(
+            text = stringResource(Res.string.stay_payment_orders_hint),
+            style = MajesticTheme.typography.caption,
+            color = MajesticTheme.colors.inkMuted,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

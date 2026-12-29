@@ -6,13 +6,15 @@ import com.peakdevcol.project.hotelmanagement.domain.model.ReservationError
 
 /**
  * RF-EST-09: a payment of the stay being typed. The method is chosen each time, so a transfer is
- * never taken for cash. [atArrival] when it opens by itself right after the check-in (decision 5A of 2026-12-12).
+ * never taken for cash. The orders to the room are charged with it, except [ordersApart], as in the
+ * check-out (decision of 2026-12-29). [atArrival] when it opens by itself right after the check-in (decision 5A of 2026-12-12).
  */
 data class StayPaymentForm(
     val amountDigits: String,
     val method: PaymentMethod? = null,
     val error: ReservationError? = null,
     val atArrival: Boolean = false,
+    val ordersApart: Set<String> = emptySet(),
 ) {
     val amount: Long? get() = amountDigits.toLongOrNull()
 }

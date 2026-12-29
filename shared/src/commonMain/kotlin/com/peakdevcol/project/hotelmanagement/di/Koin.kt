@@ -81,6 +81,7 @@ import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCa
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeRoomUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeAndCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeOrderUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeStayUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
@@ -466,9 +467,10 @@ private val domainModule = module {
     }
     factory { WalkInUseCase(checkInPreparer = get(), stayPlanner = get(), settingsRepository = get(), checkInRepository = get()) }
     factory { RegisterStayPaymentUseCase(checkInPreparer = get(), stayPaymentRepository = get()) }
+    factory { ChargeStayUseCase(registerStayPayment = get(), chargeOrder = get()) }
     factory { RegisterRefundUseCase(checkInPreparer = get(), stayPaymentRepository = get()) }
     factory { CheckOutUseCase(checkInPreparer = get(), settingsRepository = get(), checkOutRepository = get(), departureCleaningPlanner = get(), changeCheckOut = get()) }
-    factory { ChargeAndCheckOutUseCase(settingsRepository = get(), registerStayPayment = get(), chargeOrder = get(), checkOut = get(), changeCheckOut = get()) }
+    factory { ChargeAndCheckOutUseCase(settingsRepository = get(), chargeStay = get(), checkOut = get(), changeCheckOut = get()) }
     factory { ChangeCheckOutUseCase(checkInPreparer = get(), stayPlanner = get(), settingsRepository = get(), stayChangeRepository = get()) }
     factory {
         ChangeRoomUseCase(
@@ -544,7 +546,7 @@ private val uiModule = module {
             opening = parameters.getOrNull() ?: StayOpening.DETAIL,
             observeStay = get(),
             loadReservationHistory = get(),
-            registerStayPayment = get(),
+            chargeStay = get(),
             registerRefund = get(),
             checkOut = get(),
             chargeAndCheckOut = get(),

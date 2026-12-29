@@ -317,7 +317,7 @@
     <string name="cash_closing_type">Tipo de cierre</string>
     <string name="cash_closing_type_daily">Cierre del día</string>
     <string name="cash_closing_type_manual">Cierre de turno</string>
-    <string name="cash_closing_type_hint">El cierre del día se hace antes de que termine el día operativo. Si se hace después, el balance marca ese día como sin cierre.</string>
+    <string name="cash_closing_type_hint">El cierre del día se hace antes de que termine el día operativo. Si se hace después, el balance marca ese día como sin cierre hasta que un cierre del día cubra sus pagos.</string>
     <string name="cash_closing_counted">Efectivo contado</string>
     <string name="cash_closing_difference_none">Cuadra: no hay diferencia.</string>
     <string name="cash_closing_difference_over">Sobran %1$s.</string>
@@ -1278,7 +1278,9 @@
     <string name="stay_refund_first">Primero se registra la devolución.</string>
     <string name="stay_partial_payment">Pago parcial</string>
     <string name="stay_partial_payment_long">Registrar un pago parcial</string>
-    <string name="stay_payment_covers">El pago cubre el alojamiento. Los pedidos se cobran en el check-out o desde Pedidos.</string>
+    <string name="stay_payment_lodging">Monto del alojamiento</string>
+    <string name="stay_payment_orders">Pedidos a la habitación</string>
+    <string name="stay_payment_orders_hint">Cada pedido se cobra completo y sin propina. Desmarca el que no se paga ahora.</string>
     <string name="stay_check_out_today">Hacer check-out hoy</string>
     <string name="stay_early_title">Check-out antes de lo previsto</string>
     <string name="stay_early_message">La salida prevista es el %1$s. Si sale hoy, la estadía queda en %2$s.</string>
@@ -1331,6 +1333,7 @@
     <string name="reservation_error_invalid_refund_amount">La devolución debe ser de $1 hasta lo pagado.</string>
     <string name="reservation_error_balance_not_settled">Queda un saldo de %1$s. Registra el pago antes del check-out.</string>
     <string name="reservation_error_credit_to_refund">Pagó %1$s de más: primero se registra la devolución.</string>
+    <string name="reservation_error_partly_charged">Se registró el pago de %1$s, pero falta el resto: %2$s</string>
     <string name="reservation_error_paid_but_not_checked_out">Se registró el pago de %1$s, pero el check-out no se hizo: %2$s</string>
     <!-- M12: extend or shorten and room change (RF-EST-05 and RF-EST-06) -->
     <string name="stay_change_dates">Cambiar salida</string>

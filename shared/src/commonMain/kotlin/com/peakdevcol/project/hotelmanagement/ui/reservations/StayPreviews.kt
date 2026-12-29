@@ -32,10 +32,7 @@ private fun StayInHousePreview() = ScreenPreview {
 @Composable
 private fun StayPaymentPreview() = SheetPreview {
     StayPaymentFields(
-        form = StayPaymentForm(amountDigits = "160000", method = PaymentMethod.TRANSFER),
-        balance = PreviewReservations.marta.balance,
-        canConfirm = true,
-        isPaying = false,
+        state = leavingToday.copy(paymentForm = StayPaymentForm(amountDigits = "160000", method = PaymentMethod.TRANSFER)),
         onIntent = {},
     )
 }

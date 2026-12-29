@@ -12,6 +12,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChangeCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeAndCheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeOrderUseCase
+import com.peakdevcol.project.hotelmanagement.domain.usecase.ChargeStayUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckInPreparer
 import com.peakdevcol.project.hotelmanagement.domain.usecase.CheckOutUseCase
 import com.peakdevcol.project.hotelmanagement.domain.usecase.DepartureCleaningPlanner
@@ -66,8 +67,7 @@ class ChargeAndCheckOutUseCaseTest {
     )
     private val chargeAndCheckOut = ChargeAndCheckOutUseCase(
         settingsRepository = settings,
-        registerStayPayment = RegisterStayPaymentUseCase(preparer, payments, clock),
-        chargeOrder = ChargeOrderUseCase(FakeAuthRepository("reception"), orders),
+        chargeStay = ChargeStayUseCase(RegisterStayPaymentUseCase(preparer, payments, clock), ChargeOrderUseCase(FakeAuthRepository("reception"), orders)),
         checkOut = CheckOutUseCase(preparer, settings, checkOuts, DepartureCleaningPlanner(FakeRoomTaskRepository(), FakeChecklistTemplateRepository()), changeCheckOut, clock),
         changeCheckOut = changeCheckOut,
         clock = clock,

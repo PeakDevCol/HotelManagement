@@ -64,7 +64,7 @@ data class ProductSales(
 /** RF-BAL-01 and RF-BAL-03: the totals of the period and their breakdowns, after the filters. */
 data class BalanceSummary(
     val totals: BalanceTotals,
-    /** Only the days with payments, the oldest first. */
+    /** Only the days with payments, the latest first. */
     val byDay: List<DaySales>,
     /** Every method, also those without payments. */
     val byMethod: List<MethodSales>,
@@ -84,7 +84,7 @@ data class BalanceReport(
     val period: BalancePeriod,
     val dayStartMinutes: Int,
     val payments: List<Payment>,
-    /** The closings saved during the period. */
+    /** The closings saved during the period and, once it has ended, the latest ones: a late one may cover its last days. */
     val closings: List<CashClosing> = emptyList(),
     /** The operational day when the report was read, which has not ended yet. */
     val today: CalendarDate? = null,
@@ -98,17 +98,19 @@ data class BalanceReport(
 
     /**
      * RF-BAL-06: the operational days that had payments and ended without a "Cierre del día".
-     * A daily closing belongs to the operational day in which it is saved.
+     * A daily closing belongs to the operational day in which it is saved and, since the decision of
+     * 2026-12-29, one saved later also closes the days whose payments it leaves behind.
      */
     fun daysWithoutDailyClosing(): Set<CalendarDate> {
-        val daysWithDailyClosing = closings
-            .filter { it.type == CashClosingType.DAILY }
+        val dailyClosings = closings.filter { it.type == CashClosingType.DAILY }
+        val closedThrough = dailyClosings.mapNotNull { it.to }.maxOrNull()
+        val daysWithDailyClosing = dailyClosings
             .mapNotNull { closing -> closing.createdAt?.let { operationalDateOf(it, dayStartMinutes) } }
             .toSet()
-        return payments.map { operationalDateOf(it.receivedAt, dayStartMinutes) }
-            .filter { day -> today == null || day < today }
-            .filterNot { it in daysWithDailyClosing }
-            .toSet()
+        return payments.groupBy { operationalDateOf(it.receivedAt, dayStartMinutes) }
+            .filterKeys { day -> (today == null || day < today) && day !in daysWithDailyClosing }
+            .filterValues { ofTheDay -> closedThrough == null || ofTheDay.any { it.receivedAt > closedThrough } }
+            .keys
     }
 
     /** Who received payments in the period, by name. */
@@ -130,7 +132,7 @@ data class BalanceReport(
             totals = sales.totals(),
             byDay = sales.groupBy { operationalDateOf(it.receivedAt, dayStartMinutes) }
                 .map { (date, payments) -> DaySales(date, payments.totals()) }
-                .sortedBy { it.date },
+                .sortedByDescending { it.date },
             byMethod = PaymentMethod.entries.map { method -> MethodSales(method, sales.filter { it.method == method }.totals()) },
             byEmployee = sales.groupBy { it.receivedBy }
                 .map { (employeeId, payments) -> EmployeeSales(employeeId, employeeNames[employeeId], payments.totals()) }
