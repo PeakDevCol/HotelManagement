@@ -240,23 +240,23 @@ private fun TaskBoardBody(state: TasksState, detailBeside: Boolean, onIntent: (T
     }
 }
 
-/** What the list shows: every task, the urgent ones someone came to see, or one kind. */
+/** What the list shows: every task, the urgent ones nobody has started, or one kind. */
 private sealed interface TaskFilter {
     data object All : TaskFilter
     data object Urgent : TaskFilter
     data class Kind(val kind: TaskKind) : TaskFilter
 }
 
-/** For who sees cleaning and maintenance, reception and the administrators, and for anyone who came to see the urgent ones. */
+/** For who sees cleaning and maintenance, reception and the administrators, and for anyone while there is an urgent one. */
 @Composable
 private fun TaskFilters(state: TasksState, showsCounts: Boolean, onIntent: (TasksIntent) -> Unit, modifier: Modifier = Modifier) {
     FilterSegments(
-        options = listOfNotNull(TaskFilter.All, TaskFilter.Urgent.takeIf { state.urgentOnly }) + state.kinds.map(TaskFilter::Kind),
+        options = listOfNotNull(TaskFilter.All, TaskFilter.Urgent.takeIf { state.offersUrgent }) + state.kindsToFilter.map(TaskFilter::Kind),
         selected = if (state.urgentOnly) TaskFilter.Urgent else state.kindFilter?.let(TaskFilter::Kind) ?: TaskFilter.All,
         onSelect = { filter ->
             when (filter) {
                 TaskFilter.All -> onIntent(TasksIntent.SelectKind(null))
-                TaskFilter.Urgent -> Unit
+                TaskFilter.Urgent -> onIntent(TasksIntent.SelectUrgent)
                 is TaskFilter.Kind -> onIntent(TasksIntent.SelectKind(filter.kind))
             }
         },

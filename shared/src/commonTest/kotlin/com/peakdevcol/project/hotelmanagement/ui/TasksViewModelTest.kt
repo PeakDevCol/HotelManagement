@@ -197,6 +197,40 @@ class TasksViewModelTest : MainDispatcherTest() {
     }
 
     @Test
+    fun theUrgentFilterIsOfferedWithoutComingFromAWarning() {
+        tasks.tasks.value += listOf(urgent, cleaning("c1").copy(priority = TaskPriority.URGENT))
+        val viewModel = viewModel("admin")
+        assertTrue(viewModel.state.value.offersUrgent)
+        assertFalse(viewModel.state.value.urgentOnly)
+
+        viewModel.onIntent(TasksIntent.SelectUrgent)
+        assertEquals(setOf("urgent", "c1"), viewModel.state.value.groups.flatMap { it.second }.map { it.task.id }.toSet())
+
+        viewModel.onIntent(TasksIntent.SelectKind(TaskKind.CLEANING))
+        assertTrue(viewModel.state.value.offersUrgent)
+        assertEquals(listOf("c1"), viewModel.state.value.groups.flatMap { it.second }.map { it.task.id })
+    }
+
+    @Test
+    fun withoutUrgentTasksTheirFilterIsNotOffered() {
+        val viewModel = viewModel("admin")
+
+        viewModel.onIntent(TasksIntent.SelectUrgent)
+
+        assertFalse(viewModel.state.value.offersUrgent)
+        assertFalse(viewModel.state.value.urgentOnly)
+    }
+
+    @Test
+    fun aSingleKindIsNotOfferedBesideTheUrgentFilter() {
+        tasks.tasks.value += urgent
+        val state = viewModel().state.value
+
+        assertTrue(state.showsFilter)
+        assertTrue(state.kindsToFilter.isEmpty())
+    }
+
+    @Test
     fun opensTheDetailOrTheAssignmentOfATask() {
         val viewModel = viewModel("admin")
 

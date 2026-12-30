@@ -265,7 +265,7 @@ fun TaskListing.rowSupporting(state: TasksState): String = listOfNotNull(
 ).joinToString(" · ")
 
 fun TaskListing.rowTone(state: TasksState): TaskRowTone = when {
-    task.priority == TaskPriority.URGENT && task.state == TaskState.PENDING -> TaskRowTone.Urgent
+    task.isUrgentNotStarted -> TaskRowTone.Urgent
     state.isLate(this) || state.board.arrivesToday(task) || hasPendingBlock -> TaskRowTone.Warning
     else -> TaskRowTone.Quiet
 }

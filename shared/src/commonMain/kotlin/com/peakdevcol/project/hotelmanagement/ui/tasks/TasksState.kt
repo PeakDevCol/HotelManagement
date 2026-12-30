@@ -173,7 +173,13 @@ data class TasksState(
     /** How many tasks the list has of [kind], or of all of them with null, whatever the filter is. */
     fun countOf(kind: TaskKind?): Int = (board.tasks + board.retryAt(now)).count { kind == null || it.task.kind == kind }
 
-    val showsFilter: Boolean get() = urgentOnly || kinds.size > 1
+    /** Decision of 2026-12-30: offered while there is an urgent one, however the list was opened. */
+    val offersUrgent: Boolean get() = board.urgentNotStarted.isNotEmpty()
+
+    /** The kinds to choose from. A single one would show the same as all, unless it is the one chosen. */
+    val kindsToFilter: List<TaskKind> get() = kinds.takeIf { it.size > 1 || kindFilter != null }.orEmpty()
+
+    val showsFilter: Boolean get() = offersUrgent || kinds.size > 1
 
     val openTask: TaskListing? get() = openTaskId?.let(board::listingOf)
 
@@ -247,6 +253,7 @@ sealed interface TasksIntent {
     /** RF-LIM-02 with decision 7A of M15. */
     data class Prioritize(val taskId: String) : TasksIntent
     data class SelectKind(val kind: TaskKind?) : TasksIntent
+    data object SelectUrgent : TasksIntent
 
     /** RF-LIM-04: checks or unchecks a point of the list of a cleaning in progress. */
     data class ToggleChecklistItem(val taskId: String, val index: Int) : TasksIntent
