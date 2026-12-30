@@ -163,6 +163,7 @@ class TasksViewModel(
             is TasksIntent.SelectNotDoneReason -> editForm { (it as? TaskForm.NotDone)?.copy(reason = intent.reason, error = null) }
             is TasksIntent.Prioritize -> act(intent.taskId, TaskAction.PRIORITIZE) { prioritizeTask(it) }
             is TasksIntent.SelectKind -> _state.update { it.copy(kindFilter = intent.kind, urgentOnly = false) }
+            TasksIntent.SelectUrgent -> showOnlyUrgent()
             is TasksIntent.ToggleChecklistItem -> saveChecklist(intent.taskId) { checkItem(it, intent.index) }
             is TasksIntent.CheckAllItems -> saveChecklist(intent.taskId) { checkAllItems(it) }
             is TasksIntent.RegisterLostItem -> _state.update { it.leavingDetail().copy(lostItemRoomNumber = intent.roomNumber, form = null) }
@@ -247,10 +248,14 @@ class TasksViewModel(
         if (!isThere) return
         closeTask()
         when (request) {
-            TasksRequest.Urgent -> _state.update { it.copy(kindFilter = null, urgentOnly = true) }
+            TasksRequest.Urgent -> showOnlyUrgent()
             is TasksRequest.Detail -> openTask(request.taskId)
             is TasksRequest.Assign -> openAssignment(request.taskId)
         }
+    }
+
+    private fun showOnlyUrgent() {
+        _state.update { it.copy(kindFilter = null, urgentOnly = it.offersUrgent) }
     }
 
     private fun openTask(taskId: String) {

@@ -13,6 +13,7 @@ import com.peakdevcol.project.hotelmanagement.domain.model.TaskListing
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskPriority
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskState
 import com.peakdevcol.project.hotelmanagement.domain.model.TaskType
+import com.peakdevcol.project.hotelmanagement.domain.model.UrgentTask
 import com.peakdevcol.project.hotelmanagement.domain.model.UserArea
 import com.peakdevcol.project.hotelmanagement.domain.model.actionsFor
 import com.peakdevcol.project.hotelmanagement.domain.model.dailyCleaningOf
@@ -167,12 +168,13 @@ class CleaningTaskTest {
     }
 
     @Test
-    fun aCleaningIsNeverLateNorRaisesTheWarningOfUrgency() {
+    fun anUrgentCleaningRaisesTheWarningOfUrgencyButIsNeverLate() {
         val urgent = cleaning("c1", createdAt = Instant.parse("2026-11-01T11:00:00Z")).copy(priority = TaskPriority.URGENT)
         val board = TaskBoard(user = rita, tasks = listOf(TaskListing(urgent, 305, null)))
 
         assertFalse(urgent.isLate(Instant.parse("2026-12-02T15:00:00Z"), HotelSettings()))
-        assertEquals(0, board.alerts.urgentNotStarted)
+        assertEquals(1, board.alerts.urgentNotStarted)
+        assertEquals(UrgentTask("c1", 305), board.alerts.onlyUrgent)
         assertEquals(1, board.alerts.needingAttention)
     }
 }
